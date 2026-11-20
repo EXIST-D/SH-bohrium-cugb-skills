@@ -1,0 +1,76 @@
+=== entity
+name: Convolutional Neural Network
+type: Method
+aliases: CNN
+ev: E004.1
+=== entity
+name: ConcreteCracks-5k
+type: Dataset
+ev: E004.2
+=== entity
+name: Otsu thresholding
+type: Method
+ev: E004.3
+=== entity
+name: F1
+type: Metric
+ev: E004.2
+=== entity
+name: crack detection
+type: Task
+ev: E004.1
+=== entity
+name: bridge decks
+type: Material
+ev: E006.1
+=== entity
+name: Adeyemi
+type: Researcher
+ev: E005.1
+
+=== edge
+s: CNN
+p: evaluated_on
+o: ConcreteCracks-5k
+ev: E004.2
+quote: The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset
+=== edge
+s: CNN
+p: measured_by
+o: F1
+cond: F1 0.91 on ConcreteCracks-5k
+ev: E004.2
+quote: The CNN reaches an F1 score of 0.91
+=== edge
+s: CNN
+p: outperforms
+o: Otsu thresholding
+cond: ConcreteCracks-5k; by 0.12 F1; daylight images
+evtype: indirect
+ev: E004.2, E004.3
+quote: The CNN reaches an F1 score of 0.91 ||| It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1
+=== edge
+s: CNN
+p: trained_on
+o: ConcreteCracks-5k
+ev: E005.1
+quote: We trained the CNN on the ConcreteCracks-5k dataset
+=== edge
+s: CNN
+p: applies_to
+o: crack detection
+ev: E004.1
+quote: We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces
+=== edge
+s: ConcreteCracks-5k
+p: proposed_by
+o: Adeyemi
+origin: cited
+ev: E005.1
+quote: which was introduced by Adeyemi and Moreau [1]
+=== edge
+s: CNN
+p: applies_to
+o: bridge decks
+ev: E006.1
+quote: The CNN may generalise to bridge decks

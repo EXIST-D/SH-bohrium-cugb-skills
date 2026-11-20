@@ -1,0 +1,75 @@
+=== entity
+name: BERT
+type: Method
+surface: BERT
+ev: E012.1
+definition: Bidirectional Encoder Representations from Transformers
+=== entity
+name: Transformer
+type: Method
+ev: E031.2
+=== entity
+name: OpenAI GPT
+type: Method
+ev: E031.1
+=== entity
+name: General Language Understanding Evaluation
+type: Dataset
+aliases: GLUE
+ev: E052.1
+=== entity
+name: masked language model
+type: Method
+aliases: MLM
+ev: E012.2
+=== entity
+name: left-to-right model
+type: Method
+aliases: LTR
+ev: E092.4
+=== entity
+name: top ensemble system
+type: Method
+ev: E071.2
+
+=== edge
+s: BERT
+p: uses
+o: Transformer
+cond: bidirectional self-attention
+ev: E031.2
+quote: the BERT Transformer uses bidirectional self-attention
+=== edge
+s: BERT
+p: compares_with
+o: OpenAI GPT
+cond: GLUE leaderboard scores 80.5 (BERT-large) vs 72.8
+ev: E059.4
+quote: BERTLARGE obtains a score of 80.5, compared to OpenAI GPT, which obtains 72.8
+=== edge
+s: BERT
+p: evaluated_on
+o: GLUE
+cond: official GLUE leaderboard
+ev: E059.4
+quote: On the official GLUE leaderboard10, BERTLARGE obtains a score of 80.5
+=== edge
+s: BERT
+p: outperforms
+o: top ensemble system
+cond: SQuAD v1.1; F1; single BERT model
+ev: E071.2
+quote: our single BERT model outperforms the top ensemble system in terms of F1 score
+=== edge
+s: MLM
+p: outperforms
+o: LTR
+cond: pre-training ablation; all tasks
+ev: E092.4
+quote: The LTR model performs worse than the MLM model on all tasks
+=== edge
+s: BERT
+p: uses
+o: masked language model
+ev: E012.2
+quote: using a “masked language model”

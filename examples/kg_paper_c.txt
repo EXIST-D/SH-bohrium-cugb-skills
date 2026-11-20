@@ -1,0 +1,17 @@
+=== entity
+name: CNN
+type: Organization
+aliases: Cable News Network
+ev: E004.2
+=== entity
+name: other network
+type: Organization
+ev: E004.3
+
+=== edge
+s: CNN
+p: outperforms
+o: other network
+cond: number of failures reported; in the authors' sample
+ev: E004.3
+quote: CNN reported more failures than any other network in our sample

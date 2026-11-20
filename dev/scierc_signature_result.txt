@@ -1,0 +1,7 @@
+gold relation instances with typed endpoints: 2377; consistent with the signature table: 2368 (100%)
+  HYPONYM-OF     273 /  273  (100%)
+  USED-FOR      1589 / 1589  (100%)
+  PART-OF        171 /  171  (100%)
+  EVALUATE-FOR   226 /  235  (96%)
+  COMPARE        109 /  109  (100%)
+most frequent mismatches: [(('EVALUATE-FOR', 'Metric', 'Material'), 4), (('EVALUATE-FOR', 'Metric', 'Task'), 3), (('EVALUATE-FOR', 'Metric', 'Method'), 2)]

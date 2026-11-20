@@ -1,0 +1,64 @@
+=== entity
+name: CNN
+type: Method
+ev: E004.2
+=== entity
+name: ConcreteCracks 5k
+type: Dataset
+ev: E004.2
+=== entity
+name: Otsu thresholding
+type: Method
+ev: E004.2
+=== entity
+name: F1
+type: Metric
+ev: E004.2
+=== entity
+name: quantised CNN
+type: Method
+ev: E004.3
+=== entity
+name: Jetson-X board
+type: Tool
+ev: E004.3
+=== entity
+name: convolutional neural networks
+type: Method
+ev: E005.1
+=== entity
+name: labelled images
+type: Material
+ev: E005.2
+=== entity
+name: training data
+type: Material
+ev: E005.2
+
+=== edge
+s: Otsu thresholding
+p: outperforms
+o: CNN
+cond: ConcreteCracks 5k; under low light; by 0.08 F1
+ev: E004.2
+quote: Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1
+=== edge
+s: quantised CNN
+p: evaluated_on
+o: Jetson-X board
+cond: 30 frames per second
+ev: E004.3
+quote: A quantised CNN runs at 30 frames per second on the Jetson-X board
+=== edge
+s: CNN
+p: requires
+o: labelled images
+ev: E005.2
+quote: The CNN requires labelled images
+=== edge
+s: Otsu thresholding
+p: requires
+o: training data
+polarity: negative
+ev: E005.2
+quote: whereas Otsu thresholding requires no training data

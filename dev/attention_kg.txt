@@ -1,0 +1,85 @@
+=== entity
+name: Transformer
+type: Method
+surface: Transformer
+ev: E027.1
+=== entity
+name: attention mechanism
+type: Concept
+ev: E027.1
+=== entity
+name: recurrence
+type: Concept
+ev: E027.1
+=== entity
+name: WMT 2014 English-to-German translation task
+type: Task
+ev: E104.1
+=== entity
+name: BLEU
+type: Metric
+ev: E104.1
+=== entity
+name: best previously reported models
+type: Method
+ev: E104.1
+=== entity
+name: English constituency parsing
+type: Task
+ev: E115.1
+=== entity
+name: factorization tricks
+type: Method
+ev: E025.4
+=== entity
+name: computational efficiency
+type: Concept
+ev: E025.4
+
+=== edge
+s: Transformer
+p: uses
+o: attention mechanism
+cond: replaces recurrence entirely
+ev: E027.1
+quote: relying entirely on an attention mechanism
+=== edge
+s: Transformer
+p: uses
+o: recurrence
+polarity: negative
+ev: E027.1
+quote: a model architecture eschewing recurrence and instead relying entirely on an attention mechanism
+=== edge
+s: Transformer
+p: outperforms
+o: best previously reported models
+cond: WMT 2014 English-to-German translation task; by more than 2.0 BLEU
+ev: E104.1
+quote: outperforms the best previously reported models (including ensembles) by more than 2.0 BLEU
+=== edge
+s: Transformer
+p: evaluated_on
+o: WMT 2014 English-to-German translation task
+ev: E104.1
+quote: On the WMT 2014 English-to-German translation task, the big transformer model (Transformer (big) in Table 2)
+=== edge
+s: Transformer
+p: measured_by
+o: BLEU
+cond: 28.4 BLEU on WMT 2014 English-to-German
+ev: E104.1
+quote: establishing a new state-of-the-art BLEU score of 28.4
+=== edge
+s: Transformer
+p: evaluated_on
+o: English constituency parsing
+ev: E115.1
+quote: To evaluate if the Transformer can generalize to other tasks we performed experiments on English constituency parsing
+=== edge
+s: factorization tricks
+p: increases
+o: computational efficiency
+origin: cited
+ev: E025.4
+quote: Recent work has achieved significant improvements in computational efficiency through factorization tricks [21]

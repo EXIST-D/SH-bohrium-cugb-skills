@@ -1,0 +1,27 @@
+flowchart LR
+  n0["Convolutional Neural Network<br/><i>Method</i>"]
+  n1["Otsu thresholding<br/><i>Method</i>"]
+  n2["ConcreteCracks-5k<br/><i>Dataset</i>"]
+  n3["F1<br/><i>Metric</i>"]
+  n4["crack detection<br/><i>Task</i>"]
+  n5["quantised CNN<br/><i>Method</i>"]
+  n6["Jetson-X board<br/><i>Tool</i>"]
+  n7["labelled images<br/><i>Material</i>"]
+  n8["training data<br/><i>Material</i>"]
+  n9["CNN<br/><i>Organization</i>"]
+  n10["other network<br/><i>Organization</i>"]
+  n11["bridge decks<br/><i>Material</i>"]
+  n12["Adeyemi<br/><i>Researcher</i>"]
+  n0 -->|"outperforms [strong]"| n1
+  n0 -->|"evaluated_on [strong]"| n2
+  n0 -->|"measured_by [strong]"| n3
+  n0 -->|"trained_on [strong]"| n2
+  n0 -->|"applies_to [strong]"| n4
+  n1 -->|"outperforms [strong]"| n0
+  n5 -->|"evaluated_on [strong]"| n6
+  n0 -->|"requires [strong]"| n7
+  n1 -->|"NOT requires [strong]"| n8
+  n9 -->|"outperforms [strong]"| n10
+  n0 -->|"evaluated_on [strong]"| n11
+  n0 -->|"applies_to [moderate]"| n11
+  n2 -.->|"proposed_by [weak]"| n12

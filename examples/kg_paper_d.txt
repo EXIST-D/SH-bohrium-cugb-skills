@@ -1,0 +1,32 @@
+=== entity
+name: Convolutional Neural Network
+type: Method
+aliases: CNN
+ev: E004.1
+=== entity
+name: ConcreteCracks-5k
+type: Dataset
+ev: E004.2
+=== entity
+name: Otsu thresholding
+type: Method
+ev: E004.2
+=== entity
+name: bridge decks
+type: Material
+ev: E004.3
+
+=== edge
+s: CNN
+p: outperforms
+o: Otsu thresholding
+cond: ConcreteCracks-5k; by 0.10 F1; in daylight
+ev: E004.2
+quote: The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight
+=== edge
+s: CNN
+p: evaluated_on
+o: bridge decks
+cond: F1 0.84
+ev: E004.3
+quote: We also evaluate the CNN on bridge decks

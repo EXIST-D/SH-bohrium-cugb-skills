@@ -1,0 +1,27 @@
+// paper knowledge graph - Cypher import (CREATE statements); ids are stable
+CREATE (:Researcher {id:'Nbb0fd3f5', name:'Adeyemi', aliases:'', papers:'Pbbfba05c'});
+CREATE (:Material {id:'Nb4ba62bb', name:'bridge decks', aliases:'', papers:'Pbbfba05c P345b6c52'});
+CREATE (:Dataset {id:'Nce746fe0', name:'ConcreteCracks-5k', aliases:'', papers:'Pbbfba05c P18f95842 P345b6c52'});
+CREATE (:Method {id:'N376eed59', name:'Convolutional Neural Network', aliases:'CNN', papers:'Pbbfba05c P18f95842 P345b6c52'});
+CREATE (:Task {id:'Nc856792a', name:'crack detection', aliases:'', papers:'Pbbfba05c'});
+CREATE (:Metric {id:'Nb746875b', name:'F1', aliases:'', papers:'Pbbfba05c P18f95842'});
+CREATE (:Method {id:'Ne4bc1182', name:'Otsu thresholding', aliases:'', papers:'Pbbfba05c P18f95842 P345b6c52'});
+CREATE (:Tool {id:'N003be3c3', name:'Jetson-X board', aliases:'', papers:'P18f95842'});
+CREATE (:Material {id:'N219abe48', name:'labelled images', aliases:'', papers:'P18f95842'});
+CREATE (:Method {id:'Nb428c380', name:'quantised CNN', aliases:'', papers:'P18f95842'});
+CREATE (:Material {id:'Nb78b9a42', name:'training data', aliases:'', papers:'P18f95842'});
+CREATE (:Organization {id:'N69ada8f2', name:'CNN', aliases:'Cable News Network', papers:'P2150be6a'});
+CREATE (:Organization {id:'N0ca33b90', name:'other network', aliases:'', papers:'P2150be6a'});
+MATCH (a {id:'N376eed59'}), (b {id:'Nce746fe0'}) CREATE (a)-[:EVALUATED_ON {id:'X6e4ee1fc4f', polarity:'positive', strength:'strong', conditions:'', papers:'Pbbfba05c', unit:'E004', page:'None', quote:'The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Nb746875b'}) CREATE (a)-[:MEASURED_BY {id:'Xe728fbdfea', polarity:'positive', strength:'strong', conditions:'F1 0.91 on ConcreteCracks-5k', papers:'Pbbfba05c', unit:'E004', page:'None', quote:'The CNN reaches an F1 score of 0.91'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Ne4bc1182'}) CREATE (a)-[:OUTPERFORMS {id:'Xee104d3a19', polarity:'positive', strength:'strong', conditions:'ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images', papers:'P345b6c52 Pbbfba05c', unit:'E004', page:'None', quote:'The CNN reaches an F1 score of 0.91'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Nce746fe0'}) CREATE (a)-[:TRAINED_ON {id:'X4085763de1', polarity:'positive', strength:'strong', conditions:'', papers:'Pbbfba05c', unit:'E005', page:'None', quote:'We trained the CNN on the ConcreteCracks-5k dataset'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Nc856792a'}) CREATE (a)-[:APPLIES_TO {id:'Xcafd25c0f1', polarity:'positive', strength:'strong', conditions:'', papers:'Pbbfba05c', unit:'E004', page:'None', quote:'We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces'}]->(b);
+MATCH (a {id:'Nce746fe0'}), (b {id:'Nbb0fd3f5'}) CREATE (a)-[:PROPOSED_BY {id:'Xa1de554550', polarity:'positive', strength:'weak', conditions:'', papers:'Pbbfba05c', unit:'E005', page:'None', quote:'which was introduced by Adeyemi and Moreau [1]'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Nb4ba62bb'}) CREATE (a)-[:APPLIES_TO {id:'X31622aecfd', polarity:'positive', strength:'moderate', conditions:'', papers:'Pbbfba05c', unit:'E006', page:'None', quote:'The CNN may generalise to bridge decks'}]->(b);
+MATCH (a {id:'Ne4bc1182'}), (b {id:'N376eed59'}) CREATE (a)-[:OUTPERFORMS {id:'Xdb0c1e43d1', polarity:'positive', strength:'strong', conditions:'ConcreteCracks 5k; under low light; by 0.08 F1', papers:'P18f95842', unit:'E004', page:'None', quote:'Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1'}]->(b);
+MATCH (a {id:'Nb428c380'}), (b {id:'N003be3c3'}) CREATE (a)-[:EVALUATED_ON {id:'X22b7ae709d', polarity:'positive', strength:'strong', conditions:'30 frames per second', papers:'P18f95842', unit:'E004', page:'None', quote:'A quantised CNN runs at 30 frames per second on the Jetson-X board'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'N219abe48'}) CREATE (a)-[:REQUIRES {id:'X5d96786f5a', polarity:'positive', strength:'strong', conditions:'', papers:'P18f95842', unit:'E005', page:'None', quote:'The CNN requires labelled images'}]->(b);
+MATCH (a {id:'Ne4bc1182'}), (b {id:'Nb78b9a42'}) CREATE (a)-[:REQUIRES {id:'Xf81e700278', polarity:'negative', strength:'strong', conditions:'', papers:'P18f95842', unit:'E005', page:'None', quote:'whereas Otsu thresholding requires no training data'}]->(b);
+MATCH (a {id:'N69ada8f2'}), (b {id:'N0ca33b90'}) CREATE (a)-[:OUTPERFORMS {id:'X28e9e02d6e', polarity:'positive', strength:'strong', conditions:'number of failures reported; in the authors\' sample', papers:'P2150be6a', unit:'E004', page:'None', quote:'CNN reported more failures than any other network in our sample'}]->(b);
+MATCH (a {id:'N376eed59'}), (b {id:'Nb4ba62bb'}) CREATE (a)-[:EVALUATED_ON {id:'Xc5ad47a2c8', polarity:'positive', strength:'strong', conditions:'F1 0.84', papers:'P345b6c52', unit:'E004', page:'None', quote:'We also evaluate the CNN on bridge decks'}]->(b);
