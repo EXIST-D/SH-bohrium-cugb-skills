@@ -101,3 +101,7 @@ quote: "outperforms the best previously reported models (including ensembles) by
 
 ## 版本与维护
 `kgb.py` 1.0.0 · schema `paper-kg/1`（图），`paper-kg-builder/1`（导出）· 问题与改进请在 GitHub 仓库提 issue。
+
+
+## 示例文件的后缀
+平台只接受部分文件类型作为 Skill 资源，所以示例里这些文件的名字后面加了 `.txt`：`examples/example_output/changes.jsonl`、`examples/example_output/graph.cypher`、`examples/example_output/graph.graphml`、`examples/example_output/graph.mmd`。去掉 `.txt` 就是脚本实际读写的文件名；脚本本身的输出文件名没有变。
