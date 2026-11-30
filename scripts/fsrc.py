@@ -31,8 +31,13 @@ def stem(path):
 
 
 def _num(s):
+    t = str(s).replace("−", "-").replace("\u00a0", "").replace(" ", "").strip()
     try:
-        return float(str(s).replace(",", "").replace("−", "-").strip())
+        if re.fullmatch(r"[-+]?\d{1,3}(,\d{3})+(\.\d+)?", t):  # 1,234.5 -> thousands separators
+            t = t.replace(",", "")
+        elif re.fullmatch(r"[-+]?\d+,\d+", t):  # 1,5 -> decimal comma
+            t = t.replace(",", ".")
+        return float(t)
     except Exception:
         return None
 
@@ -42,7 +47,14 @@ def read_table(path):
     rows = []
     if ext in (".csv", ".tsv"):
         raw = open(path, encoding="utf-8-sig", errors="replace").read()
-        dialect = csv.excel_tab if ext == ".tsv" or raw.count("\t") > raw.count(",") else csv.excel
+        if ext == ".tsv" or raw.count("\t") > max(raw.count(","), raw.count(";")):
+            dialect = csv.excel_tab
+        elif raw.count(";") > raw.count(","):
+            class _Semi(csv.excel):
+                delimiter = ";"
+            dialect = _Semi
+        else:
+            dialect = csv.excel
         rows = [r for r in csv.reader(io.StringIO(raw), dialect) if any(c.strip() for c in r)]
     elif ext == ".json":
         obj = json.load(open(path, encoding="utf-8"))
@@ -164,8 +176,8 @@ def discover(inp):
                 res["texts"].append(p)
             elif e in (".csv", ".tsv", ".xlsx"):
                 res["tables"].append(p)
-            elif e == ".json" and f not in ("case.json", "material.json") and "workorder" not in f.lower():
-                res["tables"].append(p)
+            elif e == ".json" and f != "case.json" and "workorder" not in f.lower():
+                res["tables"].append(p)  # a list of records (also in material.json) is a data table; anything else is ignored by read_table
             elif e == ".svg":
                 res["svgs"].append(p)
             elif e in (".png", ".jpg", ".jpeg"):
