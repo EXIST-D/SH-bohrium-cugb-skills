@@ -20,7 +20,7 @@ ROLES = ("title", "context", "problem", "method", "result", "limitation", "concl
 MAIN_ROLES = ("problem", "method", "result", "limitation", "conclusion")
 KINDS = ("own", "prior", "schematic")
 UNITS = r"(?:%|‰|°C|°|µm|μm|nm|mm|cm|km|m|kg|mg|g|ms|µs|μs|s|min|h|Hz|kHz|MHz|GHz|dB|GB|MB|KB|Gb|Mb|K|eV|keV|MeV|GeV|mol|M|mM|µM|Pa|kPa|MPa|GPa|W|kW|V|mV|A|mA|px|fps|epochs?|samples?|stations?|events?|years?|days?|hours?)"
-NUM_UNIT = re.compile(r"(?<![\w.])([-−–+±]?\d+(?:[.,]\d+)*)\s?(" + UNITS + r")(?![A-Za-zµμ])")
+NUM_UNIT = re.compile(r"(?<![A-Za-z0-9_.])([-−–+±]?\d+(?:[.,]\d+)*)\s?(" + UNITS + r")(?![A-Za-zµμ])")
 FIGREF = re.compile(r"(?:\b(Fig(?:ure)?s?\.?|Table|Tab\.?)\s*(S?\d+[A-Za-z]?|[IVX]{1,4})\b)|(?:(图|表)\s*(S?\d+[A-Za-z]?))")
 ANCH_TOKEN = re.compile(r"@((?:E\d{3,}(?:\.\d+(?:-\d+)?)?)|(?:fig:S?\d+[A-Za-z]?)|(?:tab:[A-Za-z]?\d+|tab:tbl\d+)|(?:p:\d+)|(?:sec:[\w.\-]+)|(?:eq:\d+))")
 
@@ -257,7 +257,13 @@ def verify_slide(s, ix, limits):
         out = []
         for k1, n1, k2, n2 in FIGREF.findall(txt):
             kind, lab = (k1, n1) if k1 else (k2, n2)
-            out.append((evid.label_of("tab" if (kind.lower().startswith("tab") or kind == "表") else "fig", lab), kind, lab))
+            kk = "tab" if (kind.lower().startswith("tab") or kind == "表") else "fig"
+            label = evid.label_of(kk, lab)
+            known = ix.tabs if kk == "tab" else ix.figs
+            m = re.fullmatch(r"(S?\d+)[A-Za-z]", lab)
+            if label not in known and m and evid.label_of(kk, m.group(1)) in known:
+                label = evid.label_of(kk, m.group(1))  # a panel (Figure 2c) belongs to its figure (fig:2)
+            out.append((label, kind, lab))
         return out
     on_slide = {x[0] for x in refs(slide_text(s))}
     for label, kind, lab in refs(texts):

@@ -15,8 +15,25 @@ sys.path.insert(0, HERE)
 import nlib  # noqa: E402
 
 
+BORING = re.compile(r"informed consent|written consent|ethic|approved by|institutional review|review board|helsinki|funding|funded by|grant|conflict of interest|competing interest|data availability|code availability|were paid|compensat|acknowledg|\bIRB\b|知情同意|伦理|资助|基金", re.I)
+
+
 def _short(sent, limit=26):
-    return nlib.wcount(sent) <= limit and len(sent) > 25
+    return nlib.wcount(sent) <= limit and len(sent) > 25 and not BORING.search(sent)
+
+
+def claim_title(sent, max_words=16):
+    """a result sentence -> a claim-style slide title (the paper's own words, statistics and figure pointers left to the bullets)"""
+    t = re.sub(r"\s*[\(\[][^\)\]]*(?:\d|fig|table|see|p\s*[<=>])[^\)\]]*[\)\]]", "", sent, flags=re.I)
+    t = re.sub(r"^(?:most importantly|importantly|in addition|additionally|moreover|furthermore|overall|notably|finally|first|second|third|here|thus|therefore|however)\s*,\s*", "", t.strip(), flags=re.I)
+    t = re.split(r";|\s[—–-]\s|,\s(?:which|whereas|while|indicating|suggesting|consistent with)\b", t)[0].strip().rstrip(".:,")
+    words = t.split()
+    if len(words) > max_words:
+        cut = " ".join(words[:max_words])
+        k = max(cut.rfind(","), cut.rfind(" and "))
+        t = cut[:k] if k > len(cut) * 0.5 else cut
+    t = t.strip().rstrip(",;:")
+    return t[:1].upper() + t[1:] if t else ""
 
 
 def _caption_title(cap):
@@ -109,7 +126,9 @@ def autodraft(ev, ix, constraints=None, meta=None):
         rc = pick(["result"], n=2, page_range=(max(obj["page"] - 1, 1), obj["page"] + 1))
         if not rc:
             rc = pick(["result", "contribution"], n=1, roles=("result", "abstract"))
-        slides.append({"id": "s%d" % (len(slides) + 1), "role": "result", "title": _caption_title(obj["caption"]), "claim": "", "bullets": bullets(rc),
+        ct = claim_title(rc[0]["text"]) if rc and nlib.cjk_ratio(rc[0]["text"]) < 0.2 else ""
+        title = ct if len(ct.split()) >= 5 else _caption_title(obj["caption"])
+        slides.append({"id": "s%d" % (len(slides) + 1), "role": "result", "title": title, "claim": "", "bullets": bullets(rc),
                        "figure": {"anchor": aid, "kind": "own"} if kind == "fig" else None, "table": {"anchor": aid, "mode": "auto"} if kind == "tab" else None, "layout": "auto",
                        "notes": notes_for(rc, ("读这张图/表（%s）：先说坐标轴或列表示什么，再指出要看的那一组对比。" if zh else "Read %s: what is on each axis or column, then the one comparison to look at.") % label), "transition": L["next"] + ("下一项结果" if zh else "next result."), "qa": [], "status": "auto", "order": len(slides) + 1})
     if not res_items:

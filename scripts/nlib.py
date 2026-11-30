@@ -168,7 +168,7 @@ def split_sentences(text):
 
 
 # ------------------------------------------------------------------------------------------------ numbers
-NUM_RE = re.compile(r"(?<![\w.])[-−–+±]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.])[-−–+±]?\d+(?:\.\d+)?(?:[eE][-+−]?\d+)?")
+NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])[-−–+±]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![A-Za-z0-9_.])[-−–+±]?\d+(?:\.\d+)?(?:[eE][-+−]?\d+)?")  # ASCII-only look-behind: a digit right after a Chinese character is still a number
 CITE_RE = re.compile(r"\[\s*\d+(?:\s*[-–,;]\s*\d+)*\s*\]")
 REF_RE = re.compile(r"\b(?:Figures?|Figs?\.?|Tables?|Tab\.?|Equations?|Eqs?\.?|Sections?|Sec\.?|§|Appendix|Algorithms?)\s*\(?[A-Z]?\d+(?:\.\d+)*[a-z]?\)?", re.I)
 YEAR_RE = re.compile(r"\b(19|20)\d{2}[a-z]?\b")

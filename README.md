@@ -76,3 +76,11 @@ Chinese captions, CJK glyphs blank in the render, footers wrapping, placeholders
 ## Maintenance
 Module map above; every check code is in `references/checks.md`; thresholds live in `plan.py` (`DEFAULT_LIMITS`) and can be set per case through the workorder keys `max_bullets`, `bullet_words`, ...
 License MIT (`LICENSE.txt`). Issues and extensions (new caption languages, new roles) are welcome.
+
+## Changes in 1.1 (after the first evaluated run)
+* Numbers written right after Chinese characters (`精度达到93.5%`) were not recognised, so every number on a Chinese deck failed `NUMBER_NOT_IN_EVIDENCE`: fixed (ASCII-only look-behind), checked on a fictional Chinese paper.
+* `Figure 2c` / `图2b` (a panel) was reported as `REF_MISSING`: a panel now counts as its figure.
+* Footer / slide-number placeholders copied from the layout reused the layout's shape id (duplicate ids on a slide): fixed.
+* `ingest` now rebuilds, renders and writes `result.json` after every batch (5-20 s), so the saved deck is always the latest one even if the budget ends before `make`; `--no-make` skips it.
+* Leftover auto-draft slides are dropped automatically once the model's own slides contain problem, method, result and conclusion (or reach the slide count).
+* Auto-draft: ethics / consent / funding sentences are no longer picked; result slides get a claim-style title from the paper's own result sentence (statistics stay in the bullets).

@@ -577,10 +577,40 @@ def cmd_ingest(a):
         n0 = len(pl["slides"])
         pl["slides"] = [s for s in pl["slides"] if s.get("status") != "auto"]
         P("dropped %d remaining auto-draft slide(s)" % (n0 - len(pl["slides"])))
+    else:
+        why = auto_drop_reason(pl, cons)
+        if why:
+            n0 = len(pl["slides"])
+            pl["slides"] = [s for s in pl["slides"] if s.get("status") != "auto"]
+            log(w, "auto-draft slides dropped automatically (%s)" % why)
+            P("dropped %d leftover auto-draft slide(s) automatically: %s (send `=== slide` blocks to add more)" % (n0 - len(pl["slides"]), why))
     save_plan(w, pl)
     auto = [s["id"] for s in pl["slides"] if s.get("status") == "auto"]
-    P("plan: %d slides (%d still auto-drafted%s) | this batch: %d errors, %d warnings. Fix errors by re-sending the slide with the same id. %s" % (len(pl["slides"]), len(auto), (": " + ",".join(auto)) if auto else "", nerr, nwarn, elapsed_note(w)))
+    P("plan: %d slides (%d still auto-drafted%s) | this batch: %d errors, %d warnings. Fix errors by re-sending the slide with the same id." % (len(pl["slides"]), len(auto), (": " + ",".join(auto)) if auto else "", nerr, nwarn))
+    if not getattr(a, "no_make", False):
+        a.no_render = False
+        r = make(a, quiet=True, label="after ingest")
+        if r == 0:
+            res = jload(os.path.join(out, "result.json")) or {}
+            P("deliverable refreshed in %s: presentation.pptx + pdf + previews + result.json (status %s). %s" % (out, res.get("status"), elapsed_note(w)))
+    else:
+        P(elapsed_note(w))
     return 0
+
+
+def auto_drop_reason(pl, cons):
+    """leftover auto-draft slides go once the model's own slides carry the talk: every required role present among them, or the slide budget reached"""
+    own = [s for s in pl["slides"] if s.get("status") != "auto"]
+    if not own or not any(s.get("status") == "auto" for s in pl["slides"]):
+        return None
+    roles = {s["role"] for s in own}
+    need = ("problem", "method", "result", "conclusion")
+    if all(r in roles for r in need):
+        return "your slides now cover %s" % ", ".join(need)
+    target = cons.get("total_slides")
+    if target and len(own) >= int(target):
+        return "your slides reach the slide count %s" % target
+    return None
 
 
 def cmd_check(a):
@@ -664,9 +694,18 @@ def do_finalize(w, out, quiet=False, status_hint=None):
     return res
 
 
-def make(a, quiet=False):
+def make(a, quiet=False, label=None):
     inp, w, out = dirs(a)
     os.makedirs(out, exist_ok=True)
+    cons = jload(os.path.join(w, "constraints.json"), {})
+    pl = load_plan(w)
+    why = auto_drop_reason(pl, cons)
+    if why:
+        n0 = len(pl["slides"])
+        pl["slides"] = [s for s in pl["slides"] if s.get("status") != "auto"]
+        save_plan(w, pl)
+        log(w, "auto-draft slides dropped automatically at make (%s)" % why)
+        P("dropped %d leftover auto-draft slide(s): %s" % (n0 - len(pl["slides"]), why))
     try:
         rep = do_build(w, out, quiet=quiet)
     except Exception as e:  # noqa: BLE001
@@ -682,7 +721,7 @@ def make(a, quiet=False):
     if not a.no_render:
         do_render(w, out, quiet=quiet)
     res = do_finalize(w, out, quiet=quiet)
-    if quiet:
+    if quiet and label is None:
         P("  early-save: deck=%s status=%s (auto-draft; result.json written)" % (os.path.join(out, "presentation.pptx"), res.get("status")))
     else:
         P(elapsed_note(w))
@@ -754,6 +793,7 @@ def main(argv=None):
     p.add_argument("--top", type=int, default=12)
     p = sub.add_parser("ingest")
     p.add_argument("--drop-auto", action="store_true")
+    p.add_argument("--no-make", action="store_true", help="only save the plan (default: rebuild, render and finalize so /app/output always holds the latest deck)")
     sub.add_parser("check")
     sub.add_parser("build")
     p = sub.add_parser("render")

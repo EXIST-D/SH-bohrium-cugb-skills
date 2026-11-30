@@ -17,7 +17,7 @@ Not for: summarising a paper in chat, drawing new figures, polishing prose, or i
 |-|-|-|
 | 1 | 1 | `prepare` (parse + evidence + template + an **auto-draft deck saved at once**) |
 | 2 | 4-7 | read the workorder printout, then `read` the paper's key sections (not all of it) |
-| 3 | 3-5 | `ingest` the storyline and the slides in batches of 3-5 slides |
+| 3 | 3-5 | `ingest` the storyline and the slides in batches of 3-5 slides - **every `ingest` also rebuilds, renders and saves the deck** (5-20 s), so `/app/output` always holds your latest version |
 | 4 | 2-4 | `make`, then fix what it reports (errors first) |
 | 5 | 0-1 | `status`, stop |
 Every script call is one request. **After ~600 s run `make` and stop editing.** The auto-draft in `/app/output` is a real, openable deck from second ~20 on (status `partial`): partial results are saved early on purpose.
@@ -28,7 +28,7 @@ SK=/skills/weekly-skill
 python3 $SK/scripts/pslide.py prepare                  # inputs /input -> work /app/work/pslide -> outputs /app/output (override: --input --work --out)
 python3 $SK/scripts/pslide.py read --sec sec:3         # read part of the paper; also --ids E010-E030 | --page 5 | --fig fig:3 | --tab tab:2
 python3 $SK/scripts/pslide.py cues --kind result,limitation --top 12
-python3 $SK/scripts/pslide.py ingest --drop-auto <<'EOF'    # slides in the block format below; verified on arrival
+python3 $SK/scripts/pslide.py ingest <<'EOF'               # slides in the block format below; verified on arrival, then the deck is rebuilt + rendered + result.json written
 ...
 EOF
 python3 $SK/scripts/pslide.py make                     # build + render + finalize (result.json, evidence map, change log)
@@ -44,7 +44,8 @@ python3 $SK/scripts/pslide.py make                     # build + render + finali
 6. **Say what kind each figure is**: `figure: fig:5 own` (data from this paper) | `schematic` (design/pipeline drawing) | `prior` (taken from earlier work). A schematic or prior-work figure can never be the evidence on a `result` slide. Show the paper's own figure (it is cropped from the PDF), not a redrawn one.
 7. **Notes are not the slide.** 40-90 words: what to say that the slide does not (why it matters, how to read the figure, what to emphasise), plus a `transition:` to the next slide, plus `qa:` for the question you expect, with its evidence. Notes that repeat the slide text are rejected.
 8. **Required story roles**: `problem`, `method`, `result`, `limitation` (use the paper's own limitation sentences), `conclusion`; `title` first. Keep the limitation honest: it is a scored part of the story.
-9. `make`. Fix every `ERROR`; fix warnings if cheap. Re-send a slide with the **same id** to replace it; `=== drop sN` removes one.
+9. `make` (final). Fix every `ERROR`; fix warnings if cheap. Re-send a slide with the **same id** to replace it; `=== drop sN` removes one.
+   Leftover auto-draft slides are dropped automatically as soon as your own slides contain `problem`, `method`, `result` and `conclusion` (or reach the slide count); `--drop-auto` drops them at once. If time runs out after an `ingest`, the saved deck is already your latest one.
 
 ## Block format (details: `references/plan-format.md`)
 ```
@@ -75,6 +76,7 @@ order: 3.5               (optional; default = append)
 | NUMBER_NOT_IN_EVIDENCE / UNIT_MISMATCH | the number or unit is not in the text you cited: fix the value, fix the anchor, or mark `!derived` |
 | QUOTE_NOT_VERBATIM | the `||` quote is not word-for-word in the anchor: copy it again |
 | NO_ANCHOR / BAD_ANCHOR | add or correct the `@anchor` (ids come from `outline` / `read`) |
+| REF_MISSING | the text names a figure / table number the paper does not have (panels such as `Figure 2c` count as `fig:2`) |
 | SCHEMATIC_AS_DATA / NOT_A_RESULT / PRIOR_AS_OWN | wrong figure kind or wrong slide role for that figure: pick a data figure or change the role |
 | NOTES_REPEAT_SLIDE / NO_NOTES | rewrite the notes: what to say, not what is written |
 | TOO_MANY_BULLETS / LONG_BULLET / PASTED_SENTENCE | shorten: a bullet is a statement, not the paper's sentence |
