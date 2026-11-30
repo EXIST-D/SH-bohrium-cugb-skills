@@ -1,0 +1,7 @@
+{
+ "name": "graphical-abstract-ledger",
+ "default_kind": "abstract",
+ "focus": "Graphical abstract with every claim traced to its source",
+ "version": "1.0.0",
+ "family": "SH figure ledger"
+}

@@ -1,0 +1,7 @@
+Fictional example for tests only (not a real paper).
+
+The ligand Wnx7 is secreted into the extracellular space and binds the membrane receptor Frzl2. Binding of Wnx7 to Frzl2 activates the cytoplasmic adaptor Dvlx.
+
+Active Dvlx inhibits the destruction complex Axn-GSK. Because the destruction complex is inhibited, the transcription factor Bcat1 is no longer phosphorylated and accumulates in the cytoplasm.
+
+Accumulated Bcat1 translocates into the nucleus, where it binds the transcription factor Tcf9 and activates the target gene MYCX. Expression of the inhibitor Dkkn1 is induced by Bcat1-Tcf9 and Dkkn1 blocks Frzl2 at the membrane, closing a negative feedback loop.

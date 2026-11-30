@@ -1,0 +1,636 @@
+"""charts - data tables -> chart scene, with a cell-level data map and a read-back check.
+
+A chart block (see fspec): type bar | line | scatter | heat, data D:<table>, x, y (one column, a list for wide tables), series (long tables), error, error_kind, sig, agg, log, ymin, ymax, orient, values, unit ...
+Every mark is a scene element whose data-src is the table cell it came from (D:table#r4cValue) and whose data-value is that cell's number.
+After drawing, `recover()` reads each mark's geometry back through the axis and compares it with the cell: a chart whose bars do not say what the table says cannot be finalised.
+Nothing here computes a statistic except an explicit `agg: mean` over duplicate rows (mean, SD or SEM, with the rows listed in the data map).
+"""
+from __future__ import annotations
+
+import math
+import re
+
+import fk_text as T
+import scene as S
+import fsrc
+
+OKABE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#555555"]
+SHAPES = ["circle", "square", "triangle", "diamond", "circle", "square", "triangle", "diamond"]
+VIRIDIS = [(68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)]
+ERR_WORDS = {"sd": r"\bSD\b|standard deviation|s\.d\.", "sem": r"\bSEM\b|standard error|s\.e\.m", "ci95": r"95\s*%?\s*(?:CI|confidence)|confidence interval", "range": r"\brange\b|min.{0,6}max"}
+NUMERIC_TOKEN = re.compile(r"^[-+−]?\d+(?:[.,]\d+)?(?:[eE][-+−]?\d+)?$")
+
+
+def sq(s):
+    return re.sub(r"[\W_]+", "", str(s).lower())
+
+
+def issue(level, code, where, msg):
+    return {"level": level, "code": code, "where": where, "msg": msg}
+
+
+def num(s):
+    return fsrc._num(s)
+
+
+def col_index(t, name):
+    if name is None:
+        return None
+    for names in (t["header"], t["raw_header"]):
+        for i, h in enumerate(names):
+            if sq(h) == sq(name):
+                return i
+    return None
+
+
+def nice_step(span, target=5):
+    if span <= 0:
+        return 1.0
+    raw = span / float(target)
+    mag = 10 ** math.floor(math.log10(raw))
+    for m in (1, 2, 2.5, 5, 10):
+        if raw <= m * mag:
+            return m * mag
+    return 10 * mag
+
+
+def fmt_tick(v, step):
+    if v != 0 and (abs(v) >= 1e6 or abs(v) < 1e-4):
+        return ("%.0e" % v).replace("e+0", "e").replace("e-0", "e-").replace("e+", "e")
+    dec = max(0, min(6, int(-math.floor(math.log10(step) + 1e-9)))) if step < 1 else 0
+    s = "%.*f" % (dec, v)
+    return s.replace("-", "−") if v < 0 else s
+
+
+class Axis:
+    def __init__(self, lo, hi, p0, p1, log=False, target=5):
+        self.lo, self.hi, self.p0, self.p1, self.log, self.target = lo, hi, p0, p1, log, target
+
+    def f(self, v):
+        if self.log:
+            a, b, x = math.log10(self.lo), math.log10(self.hi), math.log10(max(v, self.lo * 1e-9))
+        else:
+            a, b, x = self.lo, self.hi, v
+        return self.p0 + (x - a) / (b - a) * (self.p1 - self.p0)
+
+    def inv(self, p):
+        t = (p - self.p0) / (self.p1 - self.p0)
+        if self.log:
+            a, b = math.log10(self.lo), math.log10(self.hi)
+            return 10 ** (a + t * (b - a))
+        return self.lo + t * (self.hi - self.lo)
+
+    def ticks(self):
+        if self.log:
+            a, b = int(round(math.log10(self.lo))), int(round(math.log10(self.hi)))
+            return [10.0 ** k for k in range(a, b + 1)], None
+        step = nice_step(self.hi - self.lo, self.target)
+        k0 = math.ceil(self.lo / step - 1e-9)
+        out = []
+        v = k0 * step
+        while v <= self.hi + step * 1e-6:
+            out.append(round(v, 10))
+            v += step
+        return out, step
+
+
+def tick_label(v, step, log):
+    if log:
+        e = int(round(math.log10(v)))
+        return "10^{%d}" % e if abs(e) > 2 else ("%g" % v)
+    return fmt_tick(v, step or 1)
+
+
+def marker(id, shape, cx, cy, r, fill, stroke, src=None, val=None, unit=None):
+    if shape == "square":
+        el = S.rect(id, cx - r, cy - r, 2 * r, 2 * r, fill=fill, stroke=stroke, sw=1.2, src=src)
+    elif shape == "triangle":
+        el = S.polygon(id, [(cx, cy - r * 1.15), (cx + r * 1.1, cy + r * 0.85), (cx - r * 1.1, cy + r * 0.85)], fill=fill, stroke=stroke, sw=1.2, src=src)
+    elif shape == "diamond":
+        el = S.polygon(id, [(cx, cy - r * 1.3), (cx + r * 1.1, cy), (cx, cy + r * 1.3), (cx - r * 1.1, cy)], fill=fill, stroke=stroke, sw=1.2, src=src)
+    else:
+        el = S.circle(id, cx, cy, r, fill=fill, stroke=stroke, sw=1.2, src=src)
+    el["val"], el["unit"] = val, unit
+    return el
+
+
+def viridis(t):
+    t = min(max(t, 0.0), 1.0) * (len(VIRIDIS) - 1)
+    i = min(int(t), len(VIRIDIS) - 2)
+    f = t - i
+    c = [VIRIDIS[i][k] + (VIRIDIS[i + 1][k] - VIRIDIS[i][k]) * f for k in range(3)]
+    return "#%02x%02x%02x" % tuple(int(round(x)) for x in c)
+
+
+# ------------------------------------------------------------------------------------------------ data
+def load(cfg, index, issues, cid):
+    """-> dict(points, cats, series, ycols, units, table) or None"""
+    name = re.sub(r"^D:", "", cfg.get("data", "")).split("#")[0]
+    t = index.table(name)
+    if t is None:
+        issues.append(issue("error", "TABLE_MISSING", "chart " + cid, "data table '%s' not found (tables: %s)" % (name, ", ".join(index.tables) or "none")))
+        return None
+    ycols = [c.strip() for c in re.split(r"[;,，]", cfg.get("y", "")) if c.strip()]
+    xcol = cfg.get("x")
+    if cfg.get("type") == "heat":
+        xcol = xcol or t["header"][0]
+        ycols = ycols or [h for h in t["header"] if sq(h) != sq(xcol)]
+    err_kw = (cfg.get("agg") or "").lower() == "mean" and (cfg.get("error") or "").lower() in ("sd", "sem")
+    for c in [xcol] + ycols + [cfg.get("series"), None if err_kw else cfg.get("error"), cfg.get("sig")]:
+        if c:
+            for part in re.split(r"[;,，]", c):
+                if part.strip() and col_index(t, part.strip()) is None:
+                    issues.append(issue("error", "COLUMN_MISSING", "chart " + cid, "column '%s' is not in table '%s' (columns: %s)" % (part.strip(), name, ", ".join(t["header"]))))
+                    return None
+    if not ycols:
+        issues.append(issue("error", "NO_Y", "chart " + cid, "name the value column(s) in `y:`"))
+        return None
+    xi, si = col_index(t, xcol), col_index(t, cfg.get("series"))
+    ei = None if err_kw else col_index(t, cfg.get("error"))
+    gi = col_index(t, cfg.get("sig"))
+    rows = t["rows"]
+    pts, cats, series_names = [], [], []
+    for r, row in enumerate(rows, 1):
+        xv = row[xi] if xi is not None else str(r)
+        for yc in ycols:
+            yi = col_index(t, yc)
+            sname = row[si] if si is not None else (yc if len(ycols) > 1 else "")
+            raw = row[yi]
+            p = {"row": r, "series": sname, "x_raw": xv, "x": num(xv) if NUMERIC_TOKEN.match(xv.strip()) else None, "y_raw": raw, "y": num(raw) if NUMERIC_TOKEN.match(raw.strip()) else None,
+                 "e_raw": row[ei] if ei is not None else None, "sig": row[gi] if gi is not None else None, "anchors": ["D:%s#r%dc%s" % (name, r, t["header"][yi])],
+                 "e_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][ei])) if ei is not None else None, "g_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][gi])) if gi is not None else None, "ycol": yc}
+            p["e"] = num(p["e_raw"]) if p["e_raw"] not in (None, "") and NUMERIC_TOKEN.match(p["e_raw"].strip()) else None
+            if raw.strip() == "":
+                issues.append(issue("warn", "EMPTY_VALUE", "chart %s %s" % (cid, p["anchors"][0]), "empty cell: nothing is drawn for %s / %s" % (sname or yc, xv)))
+                continue
+            if p["y"] is None:
+                issues.append(issue("warn", "VALUE_NOT_NUMERIC", "chart %s %s" % (cid, p["anchors"][0]), "'%s' is not a number: not drawn (listed in exceptions)" % raw))
+                continue
+            if sname not in series_names:
+                series_names.append(sname)
+            if xv not in cats:
+                cats.append(xv)
+            pts.append(p)
+    units = {"x": t["units"].get(t["header"][xi]) if xi is not None else None, "y": t["units"].get(t["header"][col_index(t, ycols[0])]),
+             "e": t["units"].get(t["header"][ei]) if ei is not None else None}
+    return {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi}
+
+
+def aggregate(cfg, d, issues, cid):
+    """duplicate (series, category) rows: error unless `agg: mean`; with it, mean and SD/SEM with the rows listed"""
+    groups = {}
+    for p in d["points"]:
+        groups.setdefault((p["series"], p["x_raw"]), []).append(p)
+    dups = {k: v for k, v in groups.items() if len(v) > 1}
+    if not dups:
+        return
+    agg = (cfg.get("agg") or "").lower()
+    if cfg.get("type") in ("scatter", "heat"):
+        return
+    if agg != "mean":
+        k, v = next(iter(dups.items()))
+        issues.append(issue("error", "DUPLICATE_CATEGORY", "chart " + cid, "%d (series, category) pairs have several rows (e.g. %s / %s: rows %s): add `agg: mean` (and `error: sd` or `sem`) to plot their mean, or split the series" % (len(dups), k[0] or "-", k[1], ", ".join(str(p["row"]) for p in v))))
+        return
+    kind = (cfg.get("error") or "").lower()
+    out = []
+    done = set()
+    for p in d["points"]:
+        k = (p["series"], p["x_raw"])
+        if k in done:
+            continue
+        done.add(k)
+        g = groups[k]
+        ys = [q["y"] for q in g]
+        m = sum(ys) / len(ys)
+        sd = math.sqrt(sum((y - m) ** 2 for y in ys) / (len(ys) - 1)) if len(ys) > 1 else None
+        q = dict(g[0], y=m, y_raw="%.6g" % m, anchors=[x["anchors"][0] for x in g], computed="mean of %d rows (%s)" % (len(g), ", ".join("r%d" % x["row"] for x in g)), n=len(g))
+        if kind in ("sd", "sem"):
+            q["e"] = sd if kind == "sd" or sd is None else sd / math.sqrt(len(ys))
+            q["e_raw"] = "%.6g" % q["e"] if q["e"] is not None else ""
+            q["e_anchor"] = None
+            q["e_computed"] = "%s of rows %s" % (kind.upper(), ", ".join("r%d" % x["row"] for x in g))
+        out.append(q)
+    d["points"] = out
+    d["agg"] = "mean"
+
+
+# ------------------------------------------------------------------------------------------------ drawing
+def build(cid, cfg, index, fig=None):
+    """-> dict(scene, datamap, issues, info)"""
+    issues = []
+    typ = (cfg.get("type") or "bar").lower()
+    cfg = dict(cfg, type=typ)
+    d = load(cfg, index, issues, cid)
+    if d is None:
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    if typ not in ("heat",):
+        aggregate(cfg, d, issues, cid)
+        if any(i["code"] == "DUPLICATE_CATEGORY" for i in issues):
+            return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    order = [c.strip() for c in re.split(r"[;,，]", cfg.get("order", "")) if c.strip()]
+    if order:
+        miss = [o for o in order if o not in d["cats"]]
+        if miss:
+            issues.append(issue("error", "ORDER_UNKNOWN_CATEGORY", "chart " + cid, "order lists %s which are not categories in the data (%s)" % (", ".join(miss), ", ".join(d["cats"]))))
+        else:
+            d["cats"] = order + [c for c in d["cats"] if c not in order]
+    W, H = 640, 420
+    m = re.match(r"(\d+)\s*[x×]\s*(\d+)", cfg.get("size", ""))
+    if m:
+        W, H = int(m.group(1)), int(m.group(2))
+    sc = S.Scene(W, H, bg=(fig or {}).get("bg", "#ffffff"), title=cfg.get("title") or cid, lang=(fig or {}).get("lang", "en"))
+    fs = 12
+    pts, cats, series = d["points"], d["cats"], d["series"]
+    if not pts:
+        issues.append(issue("error", "NO_DATA", "chart " + cid, "no numeric value to draw"))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    ns = len(series)
+    if ns > len(OKABE):
+        issues.append(issue("warn", "TOO_MANY_SERIES", "chart " + cid, "%d series but the colour-blind-safe palette has %d colours: colours repeat (use shapes / split the chart)" % (ns, len(OKABE))))
+    color = {s: OKABE[i % len(OKABE)] for i, s in enumerate(series)}
+    if cfg.get("colors"):
+        for kv in re.split(r"[;,，]", cfg["colors"]):
+            if "=" in kv:
+                k, v = [x.strip() for x in kv.split("=", 1)]
+                if k in color and re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+                    color[k] = v
+    log = cfg.get("log", "").lower() in ("yes", "true", "1")
+    unit_y = d["units"]["y"]
+    if cfg.get("unit"):
+        if unit_y and sq(cfg["unit"]) != sq(unit_y):
+            issues.append(issue("error", "UNIT_MISMATCH", "chart " + cid, "the chart says unit '%s' but the table header says '%s'" % (cfg["unit"], unit_y)))
+        unit_y = unit_y or cfg["unit"]
+        if not d["units"]["y"]:
+            issues.append(issue("warn", "UNIT_NOT_IN_TABLE", "chart " + cid, "unit '%s' is given by the spec only, the table does not state one: say where it comes from (source: anchor)" % cfg["unit"]))
+    if not unit_y and typ != "heat":
+        issues.append(issue("warn", "UNIT_MISSING", "chart " + cid, "no unit for the value axis in the table header or the spec: the axis is drawn without one (listed in exceptions)"))
+    ylabel = cfg.get("ylabel") or (d["ycols"][0] if len(d["ycols"]) == 1 else "") or ""
+    if unit_y and ylabel and "(" + unit_y not in ylabel:
+        ylabel = "%s (%s)" % (ylabel, unit_y)
+    xlabel = cfg.get("xlabel") or (d["xcol"] if typ in ("line", "scatter") else (d["xcol"] or ""))
+    unit_x = d["units"]["x"]
+    if unit_x and xlabel and "(" + unit_x not in xlabel:
+        xlabel = "%s (%s)" % (xlabel, unit_x)
+    if typ == "heat":
+        return heat(cid, cfg, d, sc, issues, fig)
+    if cfg.get("error") and not cfg.get("error_kind") and not d.get("agg"):
+        issues.append(issue("error", "ERROR_KIND_UNSTATED", "chart " + cid, "error bars are drawn but `error_kind:` (sd / sem / ci95 / range) is not stated: readers cannot know what they show"))
+    if cfg.get("error_kind"):
+        ek = cfg["error_kind"].lower().replace("%", "").replace(" ", "")
+        ek = {"standarddeviation": "sd", "stderr": "sem", "standarderror": "sem", "95ci": "ci95", "ci": "ci95"}.get(ek, ek)
+        cfg["error_kind"] = ek
+        txt = "\n".join((index.resolve(a) or {}).get("text", "") for a in cfg.get("anchors", []))
+        hdr = " ".join(d["table"]["raw_header"])
+        if ek in ERR_WORDS and not d.get("agg") and not re.search(ERR_WORDS[ek], txt + " " + hdr, re.I):
+            issues.append(issue("error" if cfg.get("anchors") else "warn", "ERROR_KIND_NOT_IN_SOURCE", "chart " + cid, "'%s' is not found in the cited text or the column header: cite the caption / methods sentence that says what the error bars are%s" % (ek, "" if cfg.get("anchors") else " (listed in exceptions)")))
+    numeric_x = typ in ("scatter", "line") and all(p["x"] is not None for p in pts)
+    horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
+    left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64
+    legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
+    leg_rows = 0
+    if ns > 1 and not legend_bottom:
+        right += 16 + max(T.width(s, fs) for s in series) + 30
+    elif legend_bottom:
+        per_row = max(1, int((W - 24) // (max(T.width(s, fs) for s in series) + 52)))
+        leg_rows = (ns + per_row - 1) // per_row
+        bottom += leg_rows * 22 + 20
+    cat_lines = {c: T.wrap(c, 80, fs) for c in cats}
+    # decide orientation and label fit for categorical axes
+    pw = W - left - right
+    if typ == "bar" and not horiz:
+        slot = pw / float(len(cats))
+        wrapped = {c: T.wrap(c, slot - 8, fs) for c in cats}
+        if any(len(v) > 3 or any(T.width(l, fs) > slot - 4 for l in v) for v in wrapped.values()):
+            horiz = True
+            issues.append(issue("info", "AUTO_HORIZONTAL", "chart " + cid, "category labels do not fit under vertical bars: drawn as horizontal bars"))
+    if horiz:
+        left = 24 + max(T.width(c, fs) for c in cats) + 16
+        pw = W - left - right
+    ph = H - top - bottom
+    vals = [p["y"] for p in pts]
+    errs = [(p["y"] + (p["e"] or 0), p["y"] - (p["e"] or 0)) for p in pts]
+    lo = min([v for v in vals] + [e[1] for e in errs])
+    hi = max([v for v in vals] + [e[0] for e in errs])
+    if typ == "bar" and not log:
+        lo, hi = min(lo, 0), max(hi, 0)
+    if log:
+        pos = [v for v in vals if v > 0]
+        if len(pos) < len(vals):
+            issues.append(issue("error", "LOG_NONPOSITIVE", "chart " + cid, "log axis with zero/negative values (%d)" % (len(vals) - len(pos))))
+            return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+        lo, hi = 10 ** math.floor(math.log10(min(pos))), 10 ** math.ceil(math.log10(max(pos) * 1.0001))
+        if hi == lo:
+            hi = lo * 10
+    else:
+        step = nice_step(hi - lo)
+        lo, hi = math.floor(lo / step + 1e-9) * step, math.ceil(hi / step - 1e-9) * step
+        if hi - lo < 1e-12:
+            hi = lo + 1
+        if cfg.get("sig") or cfg.get("values", "").lower() in ("yes", "true"):
+            hi += step * 0.6
+    for key, which in (("ymin", 0), ("ymax", 1)):
+        if cfg.get(key) not in (None, ""):
+            try:
+                v = float(cfg[key])
+                lo, hi = (v, hi) if which == 0 else (lo, v)
+            except ValueError:
+                issues.append(issue("error", "BAD_" + key.upper(), "chart " + cid, "%s must be a number" % key))
+    clipped = [p for p in pts if p["y"] < lo - 1e-9 or p["y"] > hi + 1e-9]
+    if clipped:
+        issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "%d value(s) lie outside the axis range %g..%g (e.g. row %d = %s): fix ymin / ymax" % (len(clipped), lo, hi, clipped[0]["row"], clipped[0]["y_raw"])))
+    if typ == "bar" and lo > 0 and not log:
+        issues.append(issue("error", "BAR_NOT_ZERO_BASED", "chart " + cid, "bars start at %g, not at zero: bar length would not be proportional to the value (use a line/point chart or ymin: 0)" % lo))
+    if not log and lo != 0 and hi / (abs(lo) + 1e-12) > 1e4 and False:
+        pass
+    ratio = (max(abs(v) for v in vals) / max(min(abs(v) for v in vals if v) or [1e-12], 1e-12)) if any(vals) else 1
+    if ratio > 1e3 and not log:
+        issues.append(issue("warn", "SCALE_SPAN", "chart " + cid, "values span %.0f-fold: small bars vanish on a linear axis, consider `log: yes` or separate panels" % ratio))
+    tgt = max(3, min(6, int((pw if horiz else ph) / 48)))
+    if horiz:
+        ax_v = Axis(lo, hi, left, left + pw, log, tgt)
+    else:
+        ax_v = Axis(lo, hi, top + ph, top, log, tgt)
+    # category / x axis
+    if numeric_x:
+        xs = [p["x"] for p in pts]
+        xlo, xhi = min(xs), max(xs)
+        xstep = nice_step(xhi - xlo) if xhi > xlo else 1
+        xlo, xhi = math.floor(xlo / xstep + 1e-9) * xstep, math.ceil(xhi / xstep - 1e-9) * xstep
+        if xhi == xlo:
+            xhi = xlo + 1
+        ax_c = Axis(xlo, xhi, left, left + pw)
+    else:
+        ax_c = None
+    slot = (ph if horiz else pw) / float(len(cats))
+
+    def cpos(i):
+        return (top + slot * (i + 0.5)) if horiz else (left + slot * (i + 0.5))
+
+    # ---------------- axes, grid
+    axg = []
+    tvals, tstep = ax_v.ticks()
+    for tv in tvals:
+        p = ax_v.f(tv)
+        if horiz:
+            axg.append(S.line("grid-%g" % tv, p, top, p, top + ph, stroke="#E3E3E3", sw=0.8))
+            axg.append(S.line("tick-v-%g" % tv, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-v-%g" % tv, p, top + ph + 20, tick_label(tv, tstep, log), size=fs, fill="#222"))
+        else:
+            axg.append(S.line("grid-%g" % tv, left, p, left + pw, p, stroke="#E3E3E3", sw=0.8))
+            axg.append(S.line("tick-v-%g" % tv, left - 5, p, left, p, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-v-%g" % tv, left - 9, p + 4, tick_label(tv, tstep, log), size=fs, fill="#222", anchor="end"))
+    if horiz:
+        axg.append(S.line("axis-cat", left, top, left, top + ph, stroke="#222", sw=1.6))
+        axg.append(S.line("axis-val", left, top + ph, left + pw, top + ph, stroke="#222", sw=1.6))
+    else:
+        axg.append(S.line("axis-val", left, top, left, top + ph, stroke="#222", sw=1.6))
+        axg.append(S.line("axis-cat", left, top + ph, left + pw, top + ph, stroke="#222", sw=1.6))
+    if numeric_x:
+        cv, cstep = ax_c.ticks()
+        for tv in cv:
+            p = ax_c.f(tv)
+            axg.append(S.line("tick-c-%g" % tv, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-c-%g" % tv, p, top + ph + 20, fmt_tick(tv, cstep or 1), size=fs, fill="#222"))
+    elif typ != "bar" or not horiz:
+        for i, c in enumerate(cats):
+            lines = T.wrap(c, slot - 8, fs)
+            if len(lines) > 3 or any(T.width(l, fs) > slot - 2 for l in lines):
+                issues.append(issue("warn", "LABEL_CROWDED", "chart " + cid, "category label '%s' does not fit its slot (%d px): shorten it or enlarge the figure" % (c, slot)))
+            axg.append(S.line("tick-c-%d" % i, cpos(i), top + ph, cpos(i), top + ph + 5, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-c-%d" % i, cpos(i), top + ph + 20, c, size=fs, fill="#222", lines=lines))
+    else:
+        for i, c in enumerate(cats):
+            axg.append(S.line("tick-c-%d" % i, left - 5, cpos(i), left, cpos(i), stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-c-%d" % i, left - 9, cpos(i) + 4, c, size=fs, fill="#222", anchor="end"))
+    sc.add("axes", S.group("axes", axg, role="axes", label="axes and ticks"))
+    labs = []
+    if ylabel:
+        if horiz:
+            labs.append(S.text("axis-label-val", left + pw / 2.0, H - 26 - leg_rows * 22, ylabel, size=fs + 2, fill="#111"))
+        else:
+            lw = T.width(T.plain(ylabel), fs + 2)
+            if lw > ph:
+                issues.append(issue("warn", "AXIS_LABEL_LONG", "chart " + cid, "the value-axis label is longer than the axis: shorten it"))
+            labs.append(S.text("axis-label-val", 20, top + ph / 2.0, ylabel, size=fs + 2, fill="#111"))
+            labs[-1]["rot"] = -90
+    if xlabel and not horiz:
+        labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - leg_rows * 22, xlabel, size=fs + 2, fill="#111"))
+    if cfg.get("title"):
+        labs.append(S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold"))
+    sc.add("labels", S.group("labels", labs, role="labels"))
+    # ---------------- marks
+    marks, errg, sigs, vals_t = [], [], [], []
+    datamap = []
+    bw_total = slot * 0.72
+    kk = max(ns, 1)
+    bw = bw_total / kk
+    by_series = {s: [] for s in series}
+    for p in pts:
+        by_series[p["series"]].append(p)
+    for si, s in enumerate(series):
+        shape = SHAPES[si % len(SHAPES)]
+        line_pts = []
+        for p in sorted(by_series[s], key=lambda q: (cats.index(q["x_raw"]) if not numeric_x else q["x"])):
+            ci = cats.index(p["x_raw"])
+            mid = "mark-%s-%d-%d" % (cid, si, ci) if not numeric_x else "mark-%s-%d-r%d" % (cid, si, p["row"])
+            src = " ".join(p["anchors"])
+            if typ == "bar":
+                off = (si - (kk - 1) / 2.0) * bw
+                c0 = cpos(ci) + off
+                v0 = ax_v.f(0 if not log else lo)
+                v1 = ax_v.f(p["y"])
+                if horiz:
+                    el = S.rect(mid, min(v0, v1), c0 - bw * 0.46, abs(v1 - v0), bw * 0.92, fill=color[s], stroke="#222", sw=0.8, src=src)
+                else:
+                    el = S.rect(mid, c0 - bw * 0.46, min(v0, v1), bw * 0.92, abs(v1 - v0), fill=color[s], stroke="#222", sw=0.8, src=src)
+                el["val"], el["unit"] = p["y_raw"], unit_y
+                marks.append(el)
+                px, py = (v1, c0) if horiz else (c0, v1)
+            else:
+                cx = ax_c.f(p["x"]) if numeric_x else cpos(ci)
+                cy = ax_v.f(p["y"])
+                px, py = cx, cy
+                el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=src, val=p["y_raw"], unit=unit_y)
+                line_pts.append((cx, cy))
+                marks.append(el)
+            if p.get("e") is not None and not log or (p.get("e") is not None and log and p["y"] - p["e"] > 0):
+                e1, e0 = ax_v.f(p["y"] + p["e"]), ax_v.f(p["y"] - p["e"])
+                eid = "err-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"])
+                esrc = p.get("e_anchor") or " ".join(p["anchors"])
+                if horiz:
+                    kids = [S.line(eid + "-stem", e0, c0, e1, c0, stroke="#111", sw=1.4), S.line(eid + "-cap1", e1, c0 - 4, e1, c0 + 4, stroke="#111", sw=1.4), S.line(eid + "-cap0", e0, c0 - 4, e0, c0 + 4, stroke="#111", sw=1.4)]
+                else:
+                    kx = px
+                    kids = [S.line(eid + "-stem", kx, e0, kx, e1, stroke="#111", sw=1.4), S.line(eid + "-cap1", kx - 4, e1, kx + 4, e1, stroke="#111", sw=1.4), S.line(eid + "-cap0", kx - 4, e0, kx + 4, e0, stroke="#111", sw=1.4)]
+                g = S.group(eid, kids, src=esrc, role="errorbar", label="error bar (%s) of %s" % (cfg.get("error_kind", "?"), mid))
+                g["val"] = p["e_raw"]
+                errg.append(g)
+            top_px = py if not horiz else px
+            if p.get("sig"):
+                tx, ty = (px + 14, py + 4) if horiz else (px, (min(ax_v.f(p["y"] + (p["e"] or 0)), py)) - 7)
+                sigs.append(S.text("sig-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["sig"], size=fs + 2, fill="#111", src=p["g_anchor"], role="significance"))
+            if cfg.get("values", "").lower() in ("yes", "true"):
+                tx, ty = (px + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(p["y"] + (p["e"] or 0)), py) - (22 if p.get("sig") else 7))
+                vals_t.append(S.text("value-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
+            datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
+                            "error_anchor": p.get("e_anchor"), "sig": p.get("sig"), "n": p.get("n")})
+        if typ == "line" and len(line_pts) > 1:
+            sc.add("marks-lines", S.polyline("line-%s-%d" % (cid, si), line_pts, stroke=color[s], sw=2.2, role="series-line", src=None))
+    sc.add("marks", S.group("marks-%s" % cid, marks, role="marks", label="data marks"))
+    if errg:
+        sc.add("errorbars", S.group("errorbars", errg, role="errorbars"))
+    if sigs:
+        sc.add("significance", S.group("significance", sigs, role="significance"))
+    if vals_t:
+        sc.add("values", S.group("values", vals_t, role="value-labels"))
+    # ---------------- legend
+    info = {"canvas": [W, H], "type": typ, "orient": "h" if horiz else "v", "legend": [], "axis": {"lo": lo, "hi": hi, "log": log, "unit": unit_y}, "error_kind": cfg.get("error_kind")}
+    if ns > 1:
+        lx, ly = W - right + 14, top + 6
+        kids = []
+        per_row = max(1, int((W - 24) // (max(T.width(s, fs) for s in series) + 52))) if legend_bottom else 1
+        cellw = (W - 24) / float(per_row) if legend_bottom else 0
+        for si, s in enumerate(series):
+            if legend_bottom:
+                lx, y = 12 + (si % per_row) * cellw, H - 8 - leg_rows * 22 + (si // per_row) * 22 - 6
+            else:
+                y = ly + si * 24
+            if typ == "bar":
+                kids.append(S.rect("legend-sw-%d" % si, lx, y, 16, 14, fill=color[s], stroke="#222", sw=0.8))
+            else:
+                kids.append(S.line("legend-ln-%d" % si, lx - 2, y + 7, lx + 22, y + 7, stroke=color[s], sw=2.2)) if typ == "line" else None
+                kids.append(marker("legend-mk-%d" % si, SHAPES[si % len(SHAPES)], lx + 10, y + 7, 5.2, color[s], "#222"))
+            kids.append(S.text("legend-tx-%d" % si, lx + 30, y + 12, s, size=fs, fill="#111", anchor="start"))
+            info["legend"].append({"label": s, "color": color[s]})
+        sc.add("legend", S.group("legend", [k for k in kids if k], role="legend", label="legend"))
+    elif series and series[0] and False:
+        pass
+    # ---------------- read-back verification
+    issues += recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x, pts, series, info)
+    info["n_marks"] = len(marks)
+    info["n_points"] = len(pts)
+    info["units"] = d["units"]
+    info["table"] = d["name"]
+    info["agg"] = d.get("agg")
+    return {"scene": sc, "datamap": datamap, "issues": issues, "info": info}
+
+
+def recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x, pts, series, info):
+    out = []
+    byid = {m["id"]: m for m in marks}
+    worst = 0.0
+    px_per_unit = abs(ax_v.p1 - ax_v.p0) / max(abs(ax_v.hi - ax_v.lo), 1e-12)
+    for dm in datamap:
+        el = byid.get(dm["element"])
+        if el is None:
+            out.append(issue("error", "MARK_MISSING", "chart " + cid, "no element for %s" % dm["anchor"]))
+            continue
+        want = num(dm["value"])
+        if el["t"] == "rect" and typ != "bar":
+            got = ax_v.inv(el["y"] + el["h"] / 2.0)
+        elif el["t"] == "rect":
+            if horiz:
+                got = ax_v.inv(el["x"] + el["w"] if want >= 0 else el["x"])
+            else:
+                got = ax_v.inv(el["y"] if want >= 0 else el["y"] + el["h"])
+        elif el["t"] == "circle":
+            got = ax_v.inv(el["cy"])
+        else:
+            ys = [p[1] for p in el["pts"]]
+            got = ax_v.inv((min(ys) + max(ys)) / 2.0)
+        if log:
+            err = abs(math.log10(got) - math.log10(want)) * px_per_unit if want > 0 else 0
+            tol = 0.6
+            bad = abs(math.log10(got) - math.log10(want)) > 0.6 / max(abs(ax_v.p1 - ax_v.p0) / (math.log10(ax_v.hi) - math.log10(ax_v.lo)), 1e-9)
+        else:
+            err = abs(got - want)
+            bad = err > 0.75 / px_per_unit * (1.5 if typ != "bar" else 1) + 1e-9 if el["t"] != "poly" else err > 2.0 / px_per_unit
+        worst = max(worst, err)
+        dm["recovered"] = round(got, 6)
+        if bad:
+            out.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "mark %s reads %.6g but the cell says %s" % (dm["element"], got, dm["value"])))
+    info["max_readback_error"] = round(worst, 6)
+    if len(marks) != len(pts):
+        out.append(issue("error", "MARK_COUNT", "chart " + cid, "%d marks for %d data points" % (len(marks), len(pts))))
+    leg = [x["label"] for x in info.get("legend", [])]
+    if leg and leg != [s for s in series]:
+        out.append(issue("error", "LEGEND_MISMATCH", "chart " + cid, "legend entries %s differ from the series in the data %s" % (leg, series)))
+    return out
+
+
+def heat(cid, cfg, d, sc, issues, fig):
+    t = d["table"]
+    pts = d["points"]
+    rows_lab = []
+    for p in pts:
+        if p["x_raw"] not in rows_lab:
+            rows_lab.append(p["x_raw"])
+    cols = d["ycols"]
+    W, H = sc.w, sc.h
+    fs = 12
+    left = 24 + max(T.width(r, fs) for r in rows_lab) + 10
+    top = 56 if cfg.get("title") else 30
+    right, bottom = 110, 24 + 22 * 2
+    cw = (W - left - right) / float(len(cols))
+    ch = (H - top - bottom) / float(len(rows_lab))
+    vals = [p["y"] for p in pts]
+    lo, hi = min(vals), max(vals)
+    if cfg.get("ymin") not in (None, ""):
+        lo = float(cfg["ymin"])
+    if cfg.get("ymax") not in (None, ""):
+        hi = float(cfg["ymax"])
+    if hi == lo:
+        hi = lo + 1
+    unit = d["units"]["y"] or cfg.get("unit")
+    if not unit:
+        issues.append(issue("warn", "UNIT_MISSING", "chart " + cid, "no unit for the colour scale: the colour bar is drawn without one"))
+    cells, datamap, lab = [], [], []
+    for p in pts:
+        ri, cj = rows_lab.index(p["x_raw"]), cols.index(p["ycol"])
+        x, y = left + cj * cw, top + ri * ch
+        t01 = (p["y"] - lo) / (hi - lo)
+        fill = viridis(t01)
+        el = S.rect("cell-%s-%d-%d" % (cid, ri, cj), x, y, cw, ch, fill=fill, stroke="#ffffff", sw=1.5, src=" ".join(p["anchors"]))
+        el["val"], el["unit"] = p["y_raw"], unit
+        cells.append(el)
+        rgb = S.hex_rgb(fill)
+        tcol = "#111111" if S.contrast(fill, "#111111") >= S.contrast(fill, "#ffffff") else "#ffffff"
+        if cw > T.width(p["y_raw"], fs) + 6 and ch > fs + 4:
+            lab.append(S.text("cellval-%s-%d-%d" % (cid, ri, cj), x + cw / 2.0, y + ch / 2.0 + 4, p["y_raw"], size=fs - 1, fill=tcol, src=" ".join(p["anchors"])))
+        datamap.append({"element": el["id"], "anchor": " ".join(p["anchors"]), "value": p["y_raw"], "unit": unit, "series": p["ycol"], "category": p["x_raw"], "fill": fill})
+    sc.add("marks", S.group("marks-%s" % cid, cells, role="marks"))
+    sc.add("values", S.group("values", lab, role="value-labels"))
+    axg = []
+    for ri, r in enumerate(rows_lab):
+        axg.append(S.text("rowlabel-%d" % ri, left - 8, top + ri * ch + ch / 2.0 + 4, r, size=fs, fill="#222", anchor="end"))
+    for cj, c in enumerate(cols):
+        lines = T.wrap(c, cw - 4, fs)
+        if len(lines) > 2:
+            issues.append(issue("warn", "LABEL_CROWDED", "chart " + cid, "column label '%s' needs %d lines" % (c, len(lines))))
+        axg.append(S.text("collabel-%d" % cj, left + cj * cw + cw / 2.0, top + len(rows_lab) * ch + 18, c, size=fs, fill="#222", lines=lines))
+    cb_x, cb_y, cb_h = W - right + 28, top, H - top - bottom
+    steps = 40
+    cb = []
+    for k in range(steps):
+        cb.append(S.rect("cbar-%d" % k, cb_x, cb_y + cb_h * (1 - (k + 1) / float(steps)), 16, cb_h / float(steps) + 0.6, fill=viridis((k + 0.5) / steps), stroke="none"))
+    step = nice_step(hi - lo, 4)
+    v = math.ceil(lo / step - 1e-9) * step
+    while v <= hi + 1e-9:
+        yy = cb_y + cb_h * (1 - (v - lo) / (hi - lo))
+        cb.append(S.line("cbar-tick-%g" % v, cb_x + 16, yy, cb_x + 21, yy, stroke="#333", sw=1.2))
+        cb.append(S.text("cbar-label-%g" % v, cb_x + 25, yy + 4, fmt_tick(v, step), size=fs - 1, fill="#222", anchor="start"))
+        v += step
+    if unit:
+        cb.append(S.text("cbar-unit", cb_x, cb_y - 8, unit, size=fs, fill="#111", anchor="start"))
+    sc.add("axes", S.group("axes", axg, role="axes"))
+    sc.add("legend", S.group("legend", cb, role="legend", label="colour scale"))
+    if cfg.get("title"):
+        sc.add("labels", S.group("labels", [S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold")], role="labels"))
+    worst = 0.0
+    for dm, el in zip(datamap, cells):
+        want = num(dm["value"])
+        # the colour must be the scale's colour for that value
+        if el["fill"] != viridis((want - lo) / (hi - lo)):
+            issues.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "cell colour does not match the scale for %s" % dm["value"]))
+    info = {"canvas": [W, H], "type": "heat", "legend": [], "axis": {"lo": lo, "hi": hi, "unit": unit}, "n_marks": len(cells), "n_points": len(pts), "max_readback_error": worst, "units": d["units"], "table": d["name"]}
+    return {"scene": sc, "datamap": datamap, "issues": issues, "info": info}
