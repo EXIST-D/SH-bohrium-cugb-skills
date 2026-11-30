@@ -34,6 +34,7 @@ Fonts: Arial / Liberation Sans / DejaVu Sans for Latin; a CJK font (Noto Sans CJ
 * The layout engine handles layered flows with bands and containers; very dense graphs (> ~25 nodes) may show edge detours and crossings (reported as `EDGE_CROSSINGS` / `EDGE_THROUGH_NODE`).
 * Editing a foreign SVG is element-level (text, attributes, colours, moves, deletes), not a redraw; the export of such an SVG depends on the renderer found (LibreOffice / rsvg / inkscape / pymupdf) and is flagged.
 * CMYK TIFF is a naive conversion (no ICC); EPS needs ghostscript. No Illustrator / Inkscape project files.
+* Data files: CSV / TSV (also `;`-separated with decimal commas like `1,5`), JSON lists of records (also inside `material.json`) and XLSX are read; XLSX without `openpyxl` goes through a minimal reader that was not tested on real workbooks; numbers such as `1.234,5` are refused (flagged, not drawn).
 * The skill does not do statistics (no tests, no p-values; a mean / SD of listed duplicate rows only when you ask) and does not judge scientific correctness beyond what the source text says.
 
 ## Real run
