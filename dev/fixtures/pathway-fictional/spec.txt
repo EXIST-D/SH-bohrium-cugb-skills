@@ -1,0 +1,124 @@
+=== figure
+kind: pathway
+title: Fictional Wnx7 signalling (test)
+species: human
+
+=== group extra
+label: Extracellular space
+kind: compartment
+order: 1
+
+=== group mem
+label: Plasma membrane
+kind: compartment
+order: 2
+
+=== group cyto
+label: Cytoplasm
+kind: compartment
+order: 3
+
+=== group nuc
+label: Nucleus
+kind: compartment
+order: 4
+
+=== node wnx7
+label: Wnx7
+kind: protein
+group: extra
+source: @E002.1
+
+=== node frzl2
+label: Frzl2
+kind: protein
+alias: receptor Frzl2
+group: mem
+source: @E002.1
+
+=== node dvlx
+label: Dvlx
+kind: protein
+group: cyto
+source: @E002.2
+
+=== node axn
+label: Axn-GSK
+kind: complex
+alias: destruction complex
+group: cyto
+source: @E003.1
+
+=== node bcat1
+label: Bcat1
+kind: protein
+group: cyto
+source: @E003.2
+
+=== node tcf9
+label: Tcf9
+kind: protein
+group: nuc
+source: @E004.1
+
+=== node mycx
+label: MYCX
+kind: gene
+group: nuc
+source: @E004.1
+
+=== node dkkn1
+label: Dkkn1
+kind: protein
+group: cyto
+source: @E004.2
+
+=== edge e1
+from: wnx7
+to: frzl2
+type: binds
+source: @E002.1
+
+=== edge e2
+from: frzl2
+to: dvlx
+type: activates
+source: @E002.2
+
+=== edge e3
+from: dvlx
+to: axn
+type: inhibits
+source: @E003.1
+
+=== edge e4
+from: axn
+to: bcat1
+type: inhibits
+source: @E003.2
+
+=== edge e5
+from: bcat1
+to: tcf9
+type: binds
+source: @E004.1
+
+=== edge e6
+from: tcf9
+to: mycx
+type: activates
+source: @E004.1
+
+=== edge e7
+from: tcf9
+to: dkkn1
+type: activates
+source: @E004.2
+
+=== edge e8
+from: dkkn1
+to: frzl2
+type: inhibits
+route: feedback
+confidence: indirect
+source: @E004.2

@@ -1,0 +1,7 @@
+{
+ "name": "pathway-figure-ledger",
+ "default_kind": "pathway",
+ "focus": "Biological mechanism / signalling pathway figure with a source ledger",
+ "version": "1.0.0",
+ "family": "SH figure ledger"
+}
