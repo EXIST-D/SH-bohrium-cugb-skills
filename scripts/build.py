@@ -364,6 +364,8 @@ def _clone_footer_placeholders(slide, layout, footer_text):
         if sp_pr is not None:
             for ch in list(sp_pr):
                 sp_pr.remove(ch)
+        used = [int(x) for x in slide.shapes._spTree.xpath("//p:cNvPr/@id") if str(x).isdigit()]
+        el.xpath(".//p:cNvPr")[0].set("id", str(max(used + [1]) + 1))  # a copied placeholder must not reuse the layout's shape id (duplicate ids on one slide)
         slide.shapes._spTree.append(el)
         if t == "FOOTER" and footer_text:
             sh = slide.shapes[-1]
