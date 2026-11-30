@@ -674,6 +674,9 @@ def cmd_prepare(a):
         P("\nWORKORDER (raw; it wins over everything here):\n" + json.dumps(wo, ensure_ascii=False)[:2500])
     if case is not None:
         P("\ncase.json:\n" + json.dumps(case, ensure_ascii=False)[:1500])
+    for f in info["files"]:
+        if os.path.basename(f) == "material.json":
+            P("\nmaterial.json (raw; a list of records in it is also available as a data table D:material):\n" + open(os.path.join(inp, f), encoding="utf-8", errors="replace").read()[:1800])
     kind, why = detect_kind(case, wo, task, conf)
     constraints = extract_constraints(case, wo, task)
     st["kind"], st["constraints"] = kind, constraints

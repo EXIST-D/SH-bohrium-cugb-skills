@@ -64,7 +64,7 @@ NEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figu
 figure built [draw]: canvas 560x971 | 8 nodes, 8 edges, 4 groups, 0 charts, 0 panels | saved as v002
   warn  UPSTREAM_BELOW             edge e7 - an upstream node sits in a lower compartment than its target: the cascade reads against the page direction (declare it as transports / feedback if it is a move)
   -> 0 error(s), 1 open warning(s).  files in /tmp/example/out
-[elapsed 0s of 900]
+[elapsed 1s of 900]
 ```
 
 ## $ figctl.py make
