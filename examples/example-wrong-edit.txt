@@ -1,0 +1,7 @@
+=== edit x1
+op: set_bullets
+slide: s5
+shape: body
+- Fused model: 95.0% overall accuracy
+reason: demonstration of a refused edit: 95.0 is not in the paper and the original numbers are dropped
+===

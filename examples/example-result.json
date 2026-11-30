@@ -1,0 +1,219 @@
+{
+ "case_id": "SYN-ex-edit",
+ "status": "success",
+ "editable_source": {
+  "path": "/app/output/presentation.pptx",
+  "format": "pptx",
+  "sha256": "cc46c2af8324b6a64d214c27b0acdc4df21ea55c1b51b89fee96da9f43536f58",
+  "slides": 8,
+  "mode": "edit",
+  "starting_deck": "starting-deck.pptx",
+  "versions": [
+   "v000",
+   "v001",
+   "v001-rejected"
+  ],
+  "plan": "/app/output/plan.json",
+  "master_layouts_kept": true
+ },
+ "export_artifact": {
+  "pdf": "/app/output/presentation.pdf",
+  "preview_png_dir": "/app/output/preview",
+  "before_png_dir": "/app/output/before",
+  "pages": 8,
+  "renderer": "LibreOffice 26.8.3.1 861effc5289d539f15c4c18d1ba8579ffd78728",
+  "fonts_rendered": [
+   "Arial-BoldMT",
+   "Arial-ItalicMT",
+   "ArialMT",
+   "Georgia",
+   "LiberationSerif",
+   "STSongti-SC-Regular"
+  ],
+  "fonts_requested": [
+   "Arial",
+   "Georgia",
+   "Songti SC"
+  ],
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/slide_evidence_map.json",
+  "markdown": "/app/output/slide_evidence_map.md",
+  "diff": "/app/output/diff.md",
+  "source_preservation": {
+   "untouched_slides_identical": 5,
+   "untouched_shapes_identical": 6,
+   "untouched_shapes_checked": 6
+  },
+  "slides": [
+   {
+    "slide": 1,
+    "id": "s1",
+    "status": "unchanged",
+    "title": "Few-shot landslide identification from terrain and rainfall features",
+    "sources": []
+   },
+   {
+    "slide": 2,
+    "id": "s2",
+    "status": "edited",
+    "title": "Can a computer spot a landslide with very few examples?",
+    "sources": [
+     "E003.2",
+     "E003.3"
+    ]
+   },
+   {
+    "slide": 3,
+    "id": "s3",
+    "status": "unchanged",
+    "title": "Three input layers are fused and passed to a random forest",
+    "sources": []
+   },
+   {
+    "slide": 4,
+    "id": "s5",
+    "status": "unchanged",
+    "title": "The fused model reaches 91.2% accuracy, above both baselines",
+    "sources": []
+   },
+   {
+    "slide": 5,
+    "id": "s6",
+    "status": "unchanged",
+    "title": "Recall also rises: 88% against 81% for the optical baseline",
+    "sources": []
+   },
+   {
+    "slide": 6,
+    "id": "n1",
+    "status": "new",
+    "title": "Backup: accuracy and recall of each model",
+    "sources": [
+     "E005.2",
+     "E005.3"
+    ]
+   },
+   {
+    "slide": 7,
+    "id": "s7",
+    "status": "edited",
+    "title": "植被稀疏的地方，精度会降到 76%",
+    "sources": [
+     "E006.2",
+     "E006.3"
+    ]
+   },
+   {
+    "slide": 8,
+    "id": "s8",
+    "status": "unchanged",
+    "title": "Fusion helps with 120 samples; generality is the open question",
+    "sources": []
+   }
+  ]
+ },
+ "compliance_checks": [
+  {
+   "check": "starting_deck_opened",
+   "status": "pass",
+   "detail": "8 slides in the starting deck"
+  },
+  {
+   "check": "untouched_content_identical_to_start",
+   "status": "pass",
+   "detail": "5 untouched slides and 6 untouched shapes (of 6 checked) have the same XML as the starting deck"
+  },
+  {
+   "check": "facts_preserved_or_declared",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "new_numbers_have_a_source",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "required_terms_kept",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "every_edit_has_a_reason",
+   "status": "pass",
+   "detail": "0 edits without a reason"
+  },
+  {
+   "check": "all_requested_ops_applied",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "slide_count_matches_workorder",
+   "status": "pass",
+   "detail": "deck has 8 slides, workorder asks 8"
+  },
+  {
+   "check": "template_inherited_no_new_master",
+   "status": "pass",
+   "detail": "1 masters, layouts used: Title Slide, Title and Content, Two Content"
+  },
+  {
+   "check": "pdf_page_count_equals_slides",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "no_text_overflow",
+   "status": "pass",
+   "detail": "0 text boxes could not be matched in the PDF (unverified)"
+  },
+  {
+   "check": "glyphs_visible_in_render",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "pictures_rendered",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "fonts_as_requested",
+   "status": "pass",
+   "detail": "rendered with: Arial-BoldMT, Arial-ItalicMT, ArialMT, Georgia, LiberationSerif, STSongti-SC-Regular"
+  },
+  {
+   "check": "changed_slides_have_notes",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "version_history_kept",
+   "status": "pass",
+   "detail": "3 version(s)"
+  }
+ ],
+ "exceptions": [
+  "[warn] UNIT_DROPPED slide s2 (set_bullets): value+unit pairs no longer present: 120 samples",
+  "[op rejected, withdrawn on purpose] set_bullets on s5: FACT_DROPPED numbers of the original text are missing from the new text: 79.3, 84.7, 91.2 (ke; NUMBER_UNSOURCED new numbers 95 are neither in the original text nor in the cited source (add `so"
+ ],
+ "_meta": {
+  "tool": "deck-edit-ledger",
+  "mode": "edit",
+  "unfilled_fields": [],
+  "records": {
+   "change_log": "/app/output/change_log.md",
+   "version_history": "/app/output/version_history.json",
+   "diff": "/app/output/diff.md",
+   "claim_source_map": "/app/output/slide_evidence_map.json",
+   "time_plan": "/app/output/time_plan.md",
+   "plan": "/app/output/plan.json"
+  },
+  "generated_at": "(example)",
+  "elapsed_s": null
+ },
+ "_example_note": "EXAMPLE result.json of the edit example (fictional paper, a starting deck generated by this Skill from it, a self-made 16:9 template). It is not an organiser case and not a score."
+}
