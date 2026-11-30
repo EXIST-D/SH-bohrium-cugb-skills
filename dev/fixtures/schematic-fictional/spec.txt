@@ -1,0 +1,65 @@
+=== figure
+kind: schematic
+title: Fictional monitoring platform (test)
+=== group platform
+label: Monitoring platform
+kind: container
+source: @E002.1
+=== group edge
+label: Edge layer
+kind: container
+parent: platform
+source: @E002.1
+=== group cloud
+label: Cloud layer
+kind: container
+parent: platform
+source: @E002.1
+=== node s
+label: Temperature sensors
+kind: device
+group: edge
+source: @E002.2
+=== node g
+label: Gateway
+kind: device
+group: edge
+source: @E002.2
+=== node db
+label: Time-series database
+kind: process
+group: cloud
+source: @E002.3
+=== node an
+label: Analytics service
+kind: process
+group: cloud
+source: @E002.3
+=== node op
+label: Operator
+kind: result
+source: @E003.3
+=== edge a
+from: s
+to: g
+type: flows
+label: readings
+source: @E003.1
+=== edge b
+from: g
+to: db
+type: flows
+label: uploads
+source: @E003.2
+=== edge c
+from: db
+to: an
+type: flows
+label: read by
+source: @E003.3
+=== edge d
+from: an
+to: op
+type: flows
+label: alerts
+source: @E003.3

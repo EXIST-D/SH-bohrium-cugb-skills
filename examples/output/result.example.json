@@ -1,0 +1,289 @@
+{
+ "case_id": "EX-SCHEMATIC",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-groups",
+   "layer-edges",
+   "layer-nodes",
+   "layer-title",
+   "layer-legend"
+  ],
+  "sha256": "3a65df46198c70ee4554332540d09de6181f707620a16d632cfe369c09d5d695",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   1750,
+   2649
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "Arial Bold.ttf",
+   "Arial.ttf"
+  ],
+  "min_text_pt_at_print_width": 10.9,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": null,
+  "entities": [
+   {
+    "id": "s",
+    "label": "Temperature sensors",
+    "kind": "device",
+    "group": "edge",
+    "sources": [
+     "E002.2"
+    ]
+   },
+   {
+    "id": "g",
+    "label": "Gateway",
+    "kind": "device",
+    "group": "edge",
+    "sources": [
+     "E002.2"
+    ]
+   },
+   {
+    "id": "db",
+    "label": "Time-series database",
+    "kind": "process",
+    "group": "cloud",
+    "sources": [
+     "E002.3"
+    ]
+   },
+   {
+    "id": "an",
+    "label": "Analytics service",
+    "kind": "process",
+    "group": "cloud",
+    "sources": [
+     "E002.3"
+    ]
+   },
+   {
+    "id": "op",
+    "label": "Operator",
+    "kind": "result",
+    "group": null,
+    "sources": [
+     "E003.3"
+    ]
+   }
+  ],
+  "relations": [
+   {
+    "id": "a",
+    "from": "s",
+    "to": "g",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.1"
+    ]
+   },
+   {
+    "id": "b",
+    "from": "g",
+    "to": "db",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.2"
+    ]
+   },
+   {
+    "id": "c",
+    "from": "db",
+    "to": "an",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.3"
+    ]
+   },
+   {
+    "id": "d",
+    "from": "an",
+    "to": "op",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.3"
+    ]
+   }
+  ],
+  "charts": [],
+  "panels": [],
+  "figure_kind": "schematic",
+  "mode": "draw"
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "warn",
+   "detail": "RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (Temperature sensors send readings to the gateway.): ch; RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (The gateway uploads the readings to the time-series da; RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database a"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "4 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[1750, 2649] px at 300 dpi, ink 7.5%, min text 10.9 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [420.0, 635.8] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 17/17 labels selectable"
+  }
+ ],
+ "exceptions": [
+  "[warn RELATION_NOT_STATED] edge a: the sentence names both endpoints but no relation verb (Temperature sensors send readings to the gateway.): check that 'flows' is really what the source says",
+  "[warn RELATION_NOT_STATED] edge b: the sentence names both endpoints but no relation verb (The gateway uploads the readings to the time-series database.): check that 'flows' is really what the source says",
+  "[warn RELATION_NOT_STATED] edge c: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database and sends alerts to the ope): check that 'flows' is really what the source says",
+  "[warn RELATION_NOT_STATED] edge d: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database and sends alerts to the ope): check that 'flows' is really what the source says"
+ ],
+ "_meta": {
+  "tool": "sci-schematic-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-11-30T08:17:11Z",
+  "elapsed_s": 1,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     1750,
+     2649
+    ],
+    "ink_fraction": 0.0755,
+    "ink_bbox": [
+     37,
+     48,
+     1712,
+     2599
+    ],
+    "color_bins": 45,
+    "min_text_pt_at_print": 10.9
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     420.0,
+     635.8
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "Arial Bold.ttf",
+      "Arial.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Regular"
+     ]
+    },
+    "labels": 17,
+    "labels_not_found_as_text": 0,
+    "vector_drawings": 27
+   },
+   "svg": {
+    "text_elements": 17,
+    "layers": [
+     "layer-groups",
+     "layer-edges",
+     "layer-nodes",
+     "layer-title",
+     "layer-legend"
+    ],
+    "ids": 79,
+    "duplicate_ids": [],
+    "data_src": 12
+   },
+   "fonts": {
+    "regular": "Arial.ttf",
+    "italic": "Arial Italic.ttf",
+    "bold": "Arial Bold.ttf",
+    "cjk": "STHeiti Light.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}

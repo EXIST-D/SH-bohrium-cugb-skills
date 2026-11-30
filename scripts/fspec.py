@@ -1,0 +1,458 @@
+"""fspec - the figure spec: block parser, merge, and verification against the sources.
+
+Blocks (text on stdin):  === figure | group <id> | node <id> | edge <id> | legend | chart <id> | panel <id> | drop <id> | edit <id>
+Every node / edge / group should carry `source: @anchor [@anchor...] [|| "verbatim quote"]` - the text it was drawn from.
+verify_spec() checks that: node labels occur in their cited text, edge endpoints occur together, the stated relation type matches the verb of that sentence and its direction,
+numbers and units are the source's, quotes are verbatim, ids and groups exist; plus checks that belong to the kind of figure (pathway: compartments, naming, upstream-downstream;
+apparatus / route: step numbering, flow connectivity; schematic: containment).  Nothing here calls a model.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fk_text as T  # noqa: E402
+import fsrc  # noqa: E402
+import nlib  # noqa: E402
+
+BLOCK = re.compile(r"^===\s*(figure|group|node|edge|legend|chart|panel|drop|edit|encode)\b\s*([\w\-.:]*)\s*$", re.I)
+NODE_KINDS = ("gene", "protein", "complex", "molecule", "process", "step", "device", "material", "input", "output", "cell", "organelle", "result", "text")
+EDGE_TYPES = ("activates", "inhibits", "binds", "interacts", "phosphorylates", "transports", "translocates", "produces", "flows", "precedes", "feedback", "part_of", "association")
+GROUP_KINDS = ("compartment", "band", "lane", "container", "stage", "panel")
+GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta", "κ": "kappa", "λ": "lambda", "μ": "mu", "π": "pi", "σ": "sigma", "τ": "tau", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega"}
+LOC_CUES = {"extracellular": r"extracellular|ligand|secreted|outside the cell|serum", "membrane": r"membrane|receptor|transmembrane|plasma membrane", "cytoplasm": r"cytoplasm\w*|cytosol\w*",
+            "nucleus": r"nucle\w+|promoter|transcription factor|chromatin|DNA", "mitochondria": r"mitochond\w*", "er": r"endoplasmic|\bER\b", "golgi": r"golgi"}
+
+
+def fold(s):
+    s = unicodedata.normalize("NFKC", str(s or "")).lower()
+    for k, v in GREEK.items():
+        s = s.replace(k, v)
+    return s
+
+
+def squash(s):
+    return re.sub(r"[\W_]+", "", fold(s))
+
+
+def term_regex(term):
+    t = fold(T.plain(term)).strip()
+    parts = [re.escape(p) for p in re.split(r"[\W_]+", t) if p]
+    return re.compile(r"(?<![a-z0-9])" + r"[\W_]*".join(parts) + r"(?![a-z0-9])") if parts else None
+
+
+def _all(text, term):
+    rx = term_regex(term)
+    return [m.start() for m in rx.finditer(fold(text))] if rx else []
+
+
+def find_term(text, term):
+    rx = term_regex(term)
+    m = rx.search(fold(text)) if rx else None
+    return m.start() if m else -1
+
+
+# ------------------------------------------------------------------------------------------------ parsing
+def parse_blocks(text):
+    blocks, cur, last = [], None, None
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        m = BLOCK.match(line)
+        if m:
+            if cur:
+                blocks.append(cur)
+            cur = {"kind": m.group(1).lower(), "id": m.group(2) or None, "fields": [], "bullets": []}
+            last = None
+            continue
+        if re.match(r"^===\s*$", line):
+            if cur:
+                blocks.append(cur)
+            cur, last = None, None
+            continue
+        if cur is None or not line.strip():
+            continue
+        if re.match(r"^\s*[-•]\s+\S", line):
+            cur["bullets"].append(re.sub(r"^\s*[-•]\s+", "", line))
+            last = "bullet"
+            continue
+        k = re.match(r"^([A-Za-z_]+)\s*:\s*(.*)$", line)
+        if k and not raw[:1] in (" ", "\t"):
+            cur["fields"].append((k.group(1).lower(), k.group(2)))
+            last = k.group(1).lower()
+        elif raw[:1] in (" ", "\t") and cur["fields"] and last not in (None, "bullet"):
+            kk, vv = cur["fields"][-1]
+            cur["fields"][-1] = (kk, vv + " " + line.strip())
+        elif k:
+            cur["fields"].append((k.group(1).lower(), k.group(2)))
+            last = k.group(1).lower()
+    if cur:
+        blocks.append(cur)
+    return blocks
+
+
+ANCH = re.compile(r"@((?:E\d{3,}(?:\.\d+(?:-\d+)?)?)|(?:fig:S?\d+[A-Za-z]?)|(?:tab:[A-Za-z]?\d+|tab:tbl\d+)|(?:p:\d+)|(?:sec:[\w.\-]+)|(?:eq:\d+)|(?:D:[\w.\-]+(?:#(?:r\d+)?(?:c[^\s@,;]+)?)?))")
+
+
+def split_source(v):
+    quote = None
+    body = v
+    if "||" in v:
+        body, q = v.split("||", 1)
+        m = re.search(r"[\"“”']\s*(.+?)\s*[\"“”']\s*$", q.strip())
+        quote = (m.group(1) if m else q.strip()).strip("\"“”")
+    return ANCH.findall(body), quote
+
+
+def _f(b):
+    d = {}
+    for k, v in b["fields"]:
+        d[k] = (d[k] + " " + v) if k in d and k in ("label", "title") else v
+    return d
+
+
+def block_to_item(b):
+    f = _f(b)
+    kind = b["kind"]
+    anchors, quote = split_source(f.get("source", f.get("evidence", "")))
+    if kind == "node":
+        return {"id": b["id"], "label": f.get("label", b["id"]), "kind": (f.get("kind") or "process").lower(), "group": f.get("group") or None, "alias": [x.strip() for x in re.split(r"[;,，；]", f.get("alias", "")) if x.strip()],
+                "value": f.get("value"), "badge": f.get("badge"), "generic": f.get("generic", "").lower() in ("yes", "true", "1"), "italic": (f.get("italic", "").lower() in ("yes", "true")) if f.get("italic") else None,
+                "fill": f.get("fill"), "stroke": f.get("stroke"), "anchors": anchors, "quote": quote, "order": f.get("order"), "text_color": f.get("text_color"), "species": f.get("species"), "ack": f.get("ack"), "reason": f.get("reason")}
+    if kind == "edge":
+        return {"id": b["id"], "from": f.get("from"), "to": f.get("to"), "type": (f.get("type") or "activates").lower(), "label": f.get("label", ""), "anchors": anchors, "quote": quote,
+                "dashed": f.get("confidence", "").lower() in ("indirect", "inferred", "weak") or f.get("dashed", "").lower() in ("yes", "true"), "confidence": f.get("confidence"), "route": f.get("route"), "color": f.get("color"), "ack": f.get("ack"), "reason": f.get("reason")}
+    if kind == "group":
+        o = f.get("order")
+        return {"id": b["id"], "label": f.get("label", b["id"]), "kind": (f.get("kind") or "container").lower(), "parent": f.get("parent") or None, "order": float(o) if o and re.fullmatch(r"-?\d+(\.\d+)?", o) else None,
+                "anchors": anchors, "quote": quote, "fill": f.get("fill"), "place": f.get("place"), "ack": f.get("ack"), "reason": f.get("reason")}
+    return f
+
+
+def merge(spec, blocks):
+    """apply parsed blocks to the spec dict; returns list of messages"""
+    msgs = []
+    for b in blocks:
+        k = b["kind"]
+        if k == "figure":
+            f = _f(b)
+            for key, v in f.items():
+                if key in ("font", "dpi", "max_node_w", "min_font_pt") and re.fullmatch(r"\d+(\.\d+)?", v.strip()):
+                    v = float(v) if "." in v else int(v)
+                if key == "size":
+                    m = re.match(r"(\d+)\s*[x×]\s*(\d+)", v)
+                    spec["figure"]["size"] = [int(m.group(1)), int(m.group(2))] if m else None
+                    continue
+                if key == "width_mm":
+                    v = float(v)
+                if key == "numbered_steps":
+                    v = v.lower() in ("yes", "true", "1")
+                spec["figure"][key] = v
+            msgs.append("figure: " + ", ".join(sorted(f)))
+        elif k in ("node", "edge", "group"):
+            item = block_to_item(b)
+            lst = spec[k + "s"]
+            ids = [x["id"] for x in lst]
+            if item["id"] in ids:
+                lst[ids.index(item["id"])] = item
+                msgs.append("%s %s replaced" % (k, item["id"]))
+            else:
+                lst.append(item)
+                msgs.append("%s %s added" % (k, item["id"]))
+        elif k == "legend":
+            f = _f(b)
+            spec["legend"] = {"show": f.get("show", "yes").lower() not in ("no", "false", "0"), "extra": []}
+            for raw in b["bullets"]:
+                parts = [p.strip() for p in raw.split("|")]
+                spec["legend"]["extra"].append({"label": parts[0], "fill": parts[1] if len(parts) > 1 else "#dddddd", "stroke": parts[2] if len(parts) > 2 else "#666666"})
+            msgs.append("legend: show=%s, %d extra item(s)" % (spec["legend"]["show"], len(spec["legend"]["extra"])))
+        elif k in ("chart", "panel"):
+            f = _f(b)
+            anchors, quote = split_source(f.get("source", ""))
+            item = dict(f, id=b["id"], anchors=anchors, quote=quote, bullets=list(b["bullets"]))
+            lst = spec[k + "s"]
+            ids = [x["id"] for x in lst]
+            if b["id"] in ids:
+                lst[ids.index(b["id"])] = item
+            else:
+                lst.append(item)
+            msgs.append("%s %s saved" % (k, b["id"]))
+        elif k == "drop":
+            target = b["id"]
+            n = 0
+            for key in ("nodes", "edges", "groups", "charts", "panels"):
+                before = len(spec[key])
+                spec[key] = [x for x in spec[key] if x["id"] != target]
+                n += before - len(spec[key])
+            if target:
+                spec["edges"] = [e for e in spec["edges"] if e.get("from") != target and e.get("to") != target]
+            msgs.append("dropped %s (%d object(s)) and the edges that touched it" % (target, n))
+    return msgs
+
+
+def new_spec():
+    return {"figure": {"kind": "schematic", "lang": "en"}, "groups": [], "nodes": [], "edges": [], "legend": {"show": True, "extra": []}, "charts": [], "panels": []}
+
+
+# ------------------------------------------------------------------------------------------------ verification
+def issue(level, code, where, msg):
+    return {"level": level, "code": code, "where": where, "msg": msg}
+
+
+def anchor_text(index, anchors):
+    texts, bad = [], []
+    for a in anchors:
+        r = index.resolve(a)
+        if r:
+            texts.append(r["text"])
+        else:
+            bad.append(a)
+    return "\n".join(texts), bad
+
+
+def terms_of(n):
+    return [T.plain(n["label"])] + list(n.get("alias") or [])
+
+
+def numbers_in_label(label):
+    """standalone numbers only: the 2 in 'K2' or 'TP53' belongs to the name"""
+    t = T.plain(label)
+    return [nlib.norm_num(m.group(0)) for m in re.finditer(r"(?<![A-Za-z0-9_.\-])\d+(?:[.,]\d+)?(?![A-Za-z0-9_\-])", t)]
+
+
+def verify_spec(spec, index):
+    out = []
+    nodes = {n["id"]: n for n in spec["nodes"]}
+    groups = {g["id"]: g for g in spec["groups"]}
+    kind = spec["figure"].get("kind", "schematic")
+    if not spec["nodes"]:
+        out.append(issue("error", "NO_NODES", "figure", "the figure has no nodes"))
+    seen_labels = {}
+    for n in spec["nodes"]:
+        w = "node %s" % n["id"]
+        if n["kind"] not in NODE_KINDS:
+            out.append(issue("warn", "NODE_KIND", w, "kind '%s' is not one of %s: drawn with the default style" % (n["kind"], ", ".join(NODE_KINDS))))
+        if n.get("group") and n["group"] not in groups and n["group"] not in {p["id"] for p in spec.get("panels", [])}:
+            out.append(issue("error", "NODE_BAD_GROUP", w, "group '%s' does not exist" % n["group"]))
+        key = squash(n["label"])
+        if key in seen_labels:
+            out.append(issue("warn", "DUPLICATE_NODE", w, "same label as node %s" % seen_labels[key]))
+        seen_labels[key] = n["id"]
+        txt, bad = anchor_text(index, n["anchors"])
+        for a in bad:
+            out.append(issue("error", "BAD_ANCHOR", w, "anchor '%s' does not exist in the sources" % a))
+        if not n["anchors"]:
+            if not n["generic"] and n["kind"] != "text":
+                out.append(issue("error", "NODE_NO_SOURCE", w, "no source: cite where '%s' comes from, or mark `generic: yes` for a label that is yours (it is then listed as an exception)" % T.plain(n["label"])))
+            continue
+        if not n["generic"] and txt:
+            if not any(find_term(txt, t) >= 0 for t in terms_of(n)):
+                out.append(issue("error", "NODE_NOT_IN_SOURCE", w, "'%s' (or its aliases) does not occur in the cited text: fix the label, the alias list or the anchor" % T.plain(n["label"])))
+            nums = numbers_in_label(n["label"])
+            ev_nums = set(nlib.numbers_ev(txt))
+            miss = [x for x in nums if x not in ev_nums]
+            if miss:
+                out.append(issue("error", "NUMBER_NOT_IN_SOURCE", w, "number(s) %s in the label are not in the cited text" % ", ".join(miss)))
+        if n.get("value") and txt:
+            vn = [nlib.norm_num(x) for x in re.findall(r"[-+]?\d+(?:[.,]\d+)?", n["value"])]
+            ev_nums = set(nlib.numbers_ev(txt))
+            miss = [x for x in vn if x not in ev_nums]
+            if miss:
+                out.append(issue("error", "VALUE_NOT_IN_SOURCE", w, "value '%s' is not in the cited text (%s missing)" % (n["value"], ", ".join(miss))))
+        if n.get("quote") and txt and nlib.squash(n["quote"]) not in nlib.squash(txt):
+            out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
+    ends = set()
+    seen_edges = set()
+    for e in spec["edges"]:
+        w = "edge %s" % e["id"]
+        if e["type"] not in EDGE_TYPES:
+            out.append(issue("warn", "EDGE_TYPE", w, "type '%s' is not one of %s" % (e["type"], ", ".join(EDGE_TYPES))))
+        if e["from"] not in nodes or e["to"] not in nodes:
+            out.append(issue("error", "EDGE_BAD_ENDPOINT", w, "from/to must be existing node ids (%s -> %s)" % (e["from"], e["to"])))
+            continue
+        if e["from"] == e["to"]:
+            out.append(issue("warn", "SELF_LOOP", w, "an edge from a node to itself is not drawn"))
+        k = (e["from"], e["to"], e["type"])
+        if k in seen_edges:
+            out.append(issue("warn", "DUPLICATE_EDGE", w, "same edge twice"))
+        seen_edges.add(k)
+        ends.update((e["from"], e["to"]))
+        if not e["anchors"]:
+            out.append(issue("error", "EDGE_NO_SOURCE", w, "no source: cite the sentence that states this relation"))
+            continue
+        txt, bad = anchor_text(index, e["anchors"])
+        for a in bad:
+            out.append(issue("error", "BAD_ANCHOR", w, "anchor '%s' does not exist in the sources" % a))
+        if not txt:
+            continue
+        if e.get("quote") and nlib.squash(e["quote"]) not in nlib.squash(txt):
+            out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
+        out += check_relation(e, nodes[e["from"]], nodes[e["to"]], txt)
+    for n in spec["nodes"]:
+        if n["id"] not in ends and n["kind"] not in ("text",) and spec["edges"]:
+            out.append(issue("warn", "ORPHAN_NODE", "node %s" % n["id"], "no edge touches this node"))
+    for g in spec["groups"]:
+        if g.get("parent") and g["parent"] not in groups:
+            out.append(issue("error", "GROUP_BAD_PARENT", "group %s" % g["id"], "parent '%s' does not exist" % g["parent"]))
+        if g["kind"] not in GROUP_KINDS:
+            out.append(issue("warn", "GROUP_KIND", "group %s" % g["id"], "kind '%s' is not one of %s" % (g["kind"], ", ".join(GROUP_KINDS))))
+        if g["anchors"]:
+            txt, bad = anchor_text(index, g["anchors"])
+            for a in bad:
+                out.append(issue("error", "BAD_ANCHOR", "group %s" % g["id"], "anchor '%s' does not exist" % a))
+    out += domain_checks(spec, kind, nodes, groups, index)
+    return out
+
+
+def local_window(sent, pos, n):
+    """the clause part of `sent` around the mention of node n at pos (text between the nearest clause boundaries)"""
+    term = min([len(T.plain(t)) for t in terms_of(n)] or [0])
+    left = sent[max(0, pos - 40):pos]
+    right = sent[pos + term: pos + term + 70]
+    lb = max([left.rfind(x) for x in (",", ";", "(", ")", " and ", " while ", " whereas ", " where ", " which ", " then ")] + [-1])
+    rb = min([i for i in [right.find(x) for x in (",", ";", "(", ")", " and ", " while ", " whereas ", " where ", " which ", " then ", ". ")] if i >= 0] + [len(right)])
+    return left[lb + 1:] + sent[pos:pos + term] + right[:rb]
+
+
+def check_relation(e, u, v, txt):
+    """are both endpoints stated together, with the stated relation and direction?"""
+    out = []
+    w = "edge %s" % e["id"]
+    sents = nlib.split_sentences(txt) or [txt]
+    best = None
+    for s in sents:
+        us = [m for t in terms_of(u) for m in _all(s, t)]
+        vs = [m for t in terms_of(v) for m in _all(s, t)]
+        if us and vs:
+            pu, pv = min(((a, b) for a in us for b in vs), key=lambda ab: abs(ab[0] - ab[1]))
+            best = (s, pu, pv)
+            break
+    if best is None:
+        pu = any(find_term(txt, t) >= 0 for t in terms_of(u))
+        pv = any(find_term(txt, t) >= 0 for t in terms_of(v))
+        if pu and pv:
+            out.append(issue("warn", "EDGE_ENDPOINTS_SPLIT", w, "'%s' and '%s' both occur in the cited text but never in the same sentence: cite the sentence that links them" % (T.plain(u["label"]), T.plain(v["label"]))))
+        else:
+            miss = [T.plain(x["label"]) for x, ok in ((u, pu), (v, pv)) if not ok]
+            out.append(issue("error", "EDGE_NOT_IN_SOURCE", w, "the cited text does not mention %s: the relation cannot come from it" % " and ".join("'%s'" % m for m in miss)))
+        return out
+    s, pu, pv = best
+    stated = e["type"]
+    fam = {"interacts": "binds", "translocates": "transports", "flows": "produces", "association": "binds", "part_of": None, "feedback": None}
+    want = fam.get(stated, stated)
+    if want:
+        cues = [t for t, rx in fsrc.REL_RX.items() if rx.search(s)]
+        if not cues:
+            out.append(issue("warn", "RELATION_NOT_STATED", w, "the sentence names both endpoints but no relation verb (%s): check that '%s' is really what the source says" % (s[:80], stated)))
+        elif want not in cues and not (want == "produces" and "precedes" in cues) and not (want == "precedes" and "produces" in cues) and not (want == "activates" and "phosphorylates" in cues) and not (want == "transports" and "binds" in cues and False):
+            out.append(issue("error", "RELATION_TYPE_MISMATCH", w, "the source sentence suggests %s, the edge says '%s': \"%s\"" % ("/".join(cues), stated, s[:110])))
+        directional = want in ("activates", "inhibits", "phosphorylates")
+        if directional:
+            lo, hi = sorted((pu, pv))
+            span = fold(s)[lo:hi + 1]
+            passive = bool(re.search(r"\bby\b", span))
+            if passive and pu < pv:
+                out.append(issue("warn", "DIRECTION_CHECK", w, "the sentence looks passive ('... by ...') and mentions '%s' first: the agent may be '%s', not '%s': \"%s\"" % (T.plain(u["label"]), T.plain(v["label"]), T.plain(u["label"]), s[:100])))
+            elif not passive and pu > pv:
+                out.append(issue("warn", "DIRECTION_CHECK", w, "'%s' is mentioned after '%s' in an active sentence: check the arrow direction: \"%s\"" % (T.plain(u["label"]), T.plain(v["label"]), s[:100])))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ domain rules
+def domain_checks(spec, kind, nodes, groups, index):
+    out = []
+    edges = spec["edges"]
+    species = (spec["figure"].get("species") or "").lower()
+    if kind == "pathway":
+        for n in spec["nodes"]:
+            w = "node %s" % n["id"]
+            lab = T.plain(n["label"])
+            if n["kind"] == "gene" and species in ("human", "mouse", "rat"):
+                ok = re.fullmatch(r"[A-Z0-9\-]+", lab) if species == "human" else re.fullmatch(r"[A-Z][a-z0-9\-]+", lab)
+                if not ok and re.fullmatch(r"[A-Za-z0-9\-]+", lab):
+                    out.append(issue("warn", "GENE_SYMBOL_CASE", w, "%s gene symbols are written %s: '%s'" % (species, "ALL CAPS in italics" if species == "human" else "with a leading capital in italics", lab)))
+            if n["kind"] == "protein" and n.get("italic"):
+                out.append(issue("warn", "PROTEIN_ITALIC", w, "protein names are not italic (genes are)"))
+            if re.search(r"receptor", lab, re.I) and n.get("group") and groups.get(n["group"], {}).get("kind") == "compartment":
+                gl = groups[n["group"]]["label"].lower()
+                if not re.search(r"membrane|extracellular", gl):
+                    out.append(issue("warn", "LOCATION_CHECK", w, "a receptor is placed in '%s': receptors sit in the membrane (or are soluble in the extracellular space)" % groups[n["group"]]["label"]))
+            txt, _ = anchor_text(index, n["anchors"])
+            if txt and n.get("group") in groups and groups[n["group"]].get("kind") == "compartment":
+                here = groups[n["group"]]["label"].lower()
+                mine = [loc for loc, rx in LOC_CUES.items() if re.search(rx, here, re.I)]
+                sent = next((s for s in nlib.split_sentences(txt) if find_term(s, n["label"]) >= 0 or any(find_term(s, a) >= 0 for a in n.get("alias", []))), "")
+                pos = min([p for p in [find_term(sent, t) for t in terms_of(n)] if p >= 0] or [0]) if sent else 0
+                window = local_window(sent, pos, n) if sent else ""
+                said = [loc for loc, rx in LOC_CUES.items() if window and re.search(rx, window, re.I) and loc not in ("nucleus",)]
+                if sent and mine and said and not set(mine) & set(said):
+                    out.append(issue("warn", "LOCATION_CHECK", w, "the cited sentence mentions %s but the node is in '%s': \"%s\"" % ("/".join(said), groups[n["group"]]["label"], sent[:100])))
+        comp = sorted([g for g in spec["groups"] if g["kind"] == "compartment"], key=lambda g: g["order"] if g["order"] is not None else 0)
+        rank = {g["id"]: i for i, g in enumerate(comp)}
+        up = 0
+        for e in edges:
+            a, b = nodes.get(e["from"]), nodes.get(e["to"])
+            if a and b and e["type"] not in ("feedback", "transports", "translocates", "association", "part_of", "binds", "interacts") and e.get("route") != "feedback" and not e.get("confidence") and a["kind"] != "gene" and a.get("group") in rank and b.get("group") in rank and rank[b["group"]] < rank[a["group"]]:
+                up += 1
+                out.append(issue("warn", "UPSTREAM_BELOW", "edge %s" % e["id"], "an upstream node sits in a lower compartment than its target: the cascade reads against the page direction (declare it as transports / feedback if it is a move)"))
+        for e in edges:
+            a, b = nodes.get(e["from"]), nodes.get(e["to"])
+            if a and b and e["type"] == "inhibits" and a["kind"] == "gene" and b["kind"] == "gene":
+                out.append(issue("info", "GENE_TO_GENE", "edge %s" % e["id"], "gene-to-gene edges usually mean 'the product of A regulates B': consider protein / complex nodes between them"))
+    if kind in ("apparatus", "route", "flow"):
+        badges = [(n["id"], n.get("badge")) for n in spec["nodes"] if n.get("badge")]
+        nums = []
+        for nid, b in badges:
+            try:
+                nums.append((int(float(b)), nid))
+            except Exception:
+                out.append(issue("error", "STEP_BADGE", "node %s" % nid, "badge '%s' is not a number" % b))
+        if nums:
+            ns = sorted(x[0] for x in nums)
+            if ns != list(range(1, len(ns) + 1)):
+                out.append(issue("error", "STEP_NUMBERING", "figure", "step numbers are %s: they must be 1..N without gaps or repeats (parallel branches need their own numbers or a, b)" % ns))
+            num_of = {nid: n for n, nid in nums}
+            for e in edges:
+                if e["type"] in ("precedes", "flows", "produces") and e["from"] in num_of and e["to"] in num_of and num_of[e["to"]] < num_of[e["from"]]:
+                    out.append(issue("error", "STEP_ORDER", "edge %s" % e["id"], "step %d flows into step %d: numbers must follow the direction of the flow (use `feedback` for a return)" % (num_of[e["from"]], num_of[e["to"]])))
+            pos = {}
+            for n in spec["nodes"]:
+                ids = [int(re.sub(r"\D", "", a.split(".")[0]) or 0) for a in n["anchors"] if a.startswith("E")]
+                if ids and n["id"] in num_of:
+                    pos[num_of[n["id"]]] = min(ids)
+            prev, bad = None, []
+            for k in sorted(pos):
+                if prev is not None and pos[k] < prev:
+                    bad.append(k)
+                prev = pos[k]
+            if bad:
+                out.append(issue("warn", "STEP_VS_SOURCE_ORDER", "figure", "steps %s are numbered later than steps whose source text comes after them: check the numbering against the order of the methods text" % bad))
+        touched = {e["from"] for e in edges} | {e["to"] for e in edges}
+        indeg = {n["id"]: 0 for n in spec["nodes"]}
+        outdeg = {n["id"]: 0 for n in spec["nodes"]}
+        for e in edges:
+            if e["type"] not in ("feedback", "association", "part_of"):
+                if e["to"] in indeg:
+                    indeg[e["to"]] += 1
+                if e["from"] in outdeg:
+                    outdeg[e["from"]] += 1
+        for n in spec["nodes"]:
+            if n["kind"] in ("text",):
+                continue
+            if indeg[n["id"]] == 0 and outdeg[n["id"]] == 0 and edges and n["id"] not in touched:
+                out.append(issue("warn", "FLOW_ISOLATED", "node %s" % n["id"], "nothing flows into or out of this node"))
+        sources = [n["id"] for n in spec["nodes"] if indeg[n["id"]] == 0 and outdeg[n["id"]] > 0]
+        sinks = [n["id"] for n in spec["nodes"] if outdeg[n["id"]] == 0 and indeg[n["id"]] > 0]
+        if edges and (not sources or not sinks):
+            out.append(issue("warn", "FLOW_NO_START_OR_END", "figure", "the flow has no start (%d) or no end (%d): a route needs an input and an output" % (len(sources), len(sinks))))
+    if kind == "schematic":
+        gm = groups
+        for e in edges:
+            if e["type"] == "part_of":
+                a, b = nodes.get(e["from"]), nodes.get(e["to"])
+                if a and b and a.get("group") and a["group"] == b.get("group"):
+                    out.append(issue("info", "PART_OF_SAME_GROUP", "edge %s" % e["id"], "part_of edge between nodes of the same group: use a container group for containment instead of an arrow"))
+    return out
