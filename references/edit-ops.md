@@ -1,0 +1,65 @@
+# Edit operations (`pslide.py edit`, edit mode)
+
+Blocks start with `=== edit <id>`; a bare `===` ends the last one. Operations are applied **in order**, each **all or nothing**: if it breaks a rule (ERROR) the deck is restored to the state before that op,
+the op is kept in the record as *rejected*, and the reply tells you why. Whatever was applied is saved as the next version (`v001`...). `v000` = the starting deck.
+
+## Common fields
+`slide:` stable id (`s1`...`sN` = the starting deck's order; inserted slides `n1...`) - `op:` - `reason:` (why: required, warned if missing) - `source:` `@anchors` of the paper that justify new content (`@E050.2`, `@fig:3`, `@tab:1`) -
+`terms:` words that must stay in the new text (`;` or `,` separated) - `drop:` numbers you remove on purpose (`drop: 45, 40, 5`).
+Bullets are `- text` lines; `@anchors` inline are added to the sources. `\n` in `text:` makes a new paragraph.
+
+## Operations
+| op | fields | notes |
+|-|-|-|
+| `rewrite_slide` | `title:`, bullets, `notes:` (each optional) | three edits in one; `terms:` is checked on the whole slide |
+| `set_title` | `text:` | title placeholder |
+| `set_text` (aliases `rewrite`, `compress`, `expand`, `translate`, `audience`, `replace_text`) | `shape:` (`title`, `body`, `subtitle`, a shape name, `#id`), `text:` or bullets | formatting of the existing paragraph is copied |
+| `set_bullets` | `shape:` (default body), bullets | paragraph levels follow the old paragraphs |
+| `set_notes` | `notes:` | creates the notes page if missing |
+| `delete_slide` | - | the slide's part is dropped; ids of the others do not change |
+| `move_slide` | `to:` (position) or `after:` (id) | |
+| `duplicate_slide` | `after:` (optional) | text and pictures copied; charts are not (warning) |
+| `insert_slide` | `at:` (position or id to insert after), `layout:` content / two / title_only, `title:`, bullets, `figure:` / `table:`, `notes:` | uses the deck's own layouts; adds footer, slide number, Source line, caption |
+| `replace_picture` | `shape:` (default first picture), `file:` (path, relative to /input) or `figure:` anchor, `alt:` | keeps the box, fits the aspect |
+| `abandon` | `reason:` | withdraws a refused edit on purpose |
+
+## What is checked on text edits
+| code | level | meaning |
+|-|-|-|
+| FACT_DROPPED | error | numbers of the replaced text are missing from the new text and not listed in `drop:` |
+| UNIT_DROPPED | warn | a value+unit pair disappeared (e.g. `120 samples`): listed in the record |
+| NUMBER_UNSOURCED | error | a number that is neither in the old text nor in the cited source |
+| BAD_ANCHOR | error | unknown source anchor |
+| TERM_MISSING | error | a required term is not in the new text |
+| NO_REASON | warn | no `reason:` |
+| OVERFLOW_RISK | warn | the new text may not fit its box (rough estimate; the render check is the real test) |
+| CHART_NOT_COPIED | warn | duplicate_slide of a slide with a chart |
+| FIGURE_NOT_EXTRACTED / BAD_FIGURE | warn / error | the figure could not be cropped / no such anchor |
+
+## Whole-deck checks (`result.json` -> `compliance_checks`)
+`starting_deck_opened`, `untouched_content_identical_to_start`, `facts_preserved_or_declared`, `new_numbers_have_a_source`, `required_terms_kept`, `every_edit_has_a_reason`, `all_requested_ops_applied` (refused edits count as unresolved
+until a later op on the same slide is applied or the slide's edit is abandoned), `slide_count_matches_workorder`, `template_inherited_no_new_master`, render checks (page count, overflow, glyphs, pictures, fonts), `changed_slides_have_notes`, `version_history_kept`.
+
+## Example
+```
+=== edit e1
+op: rewrite_slide
+slide: s2
+title: Can a computer spot a landslide with very few examples?
+- Most landslide maps are made from thousands of hand-labelled examples @E003.2
+- This study tries it with only 120 examples @E003.3
+notes: Start with a question school students can picture ...
+reason: school audience: a question instead of a technical problem statement
+=== edit e2
+op: delete_slide
+slide: s4
+reason: the data-split details are too technical for this audience
+=== edit e3
+op: rewrite_slide
+slide: s7
+title: 植被稀疏的地方，精度会降到 76%
+- 植被覆盖度低于 15% 时，精度降到 76% @E006.2
+terms: 76%, 15%
+reason: limitation slide in Chinese for the visiting teacher; the numbers are unchanged
+===
+```

@@ -1,0 +1,14 @@
+=== edit e1
+op: set_bullets
+slide: s2
+shape: body
+- Rainfall thresholds miss wet-antecedent events
+- Soil moisture integrates the previous 14 days
+reason: shorten for the template's text area; the sensor details move to the notes
+drop: 0.3, 15
+=== edit e2
+op: set_notes
+slide: s2
+notes: Rainfall alone misses events after a wet fortnight; the 14-day window is from the study design. Sensor depth 0.3 m and 15-minute sampling are kept here, off the slide.
+reason: sensor details kept in the notes
+===

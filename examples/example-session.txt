@@ -1,0 +1,31 @@
+$ pslide.py prepare
+MODE: adapt  (starting deck starting-deck.pptx -> template target-template.pptx; slide count asked: 6)
+  s1   #1  title   [Title Slide] -> Title Slide          title 44->41pt
+  s2   #2  text    [Title and Content] -> Title and Content    
+  s3   #3  media   [Title Only] -> Title Only           media:picture 
+  s4   #4  media   [Title Only] -> Title Only           media:table 
+  s5   #5  media   [Title Only] -> Title Only           media:chart 
+  s6   #6  text    [Title and Content] -> Title and Content    
+  early-save: deck=/app/output/presentation.pptx status=success (adapted deck; result.json written)
+
+$ pslide.py map < example-map.txt
+map s2 -> two (put the callout text next to the bullets instead of floating over them)
+  s2   #2  text    [Title and Content] -> Two Content          
+rebuilt; earlier edits were discarded. [elapsed 19s of 900]
+
+$ pslide.py edit < example-edits.txt
+OK     set_bullets     s2    Content Placeholder 2  <- shorten for the template's text area; the sensor details move to the n
+OK     set_notes       s2    notes  <- sensor details kept in the notes
+saved v001 (6 slides now: s1 s2 s3 s4 s5 s6). 2 op(s) applied, 0 rejected, 0 failed, 0 error(s), 0 warning(s). Fix an op by sending it again; `rollback --to v000` undoes the last batch. [elapsed 20s of 900]
+
+$ pslide.py audit
+INHERITANCE: 6/6 slides use a layout of the template | 9/10 text shapes are placeholders | 0 placeholder geometry override(s) | explicit runs: fonts 4, colours 1, sizes 2
+  layout Title Only           slides [3, 4, 5] | title sizes [44] | body sizes [] | title positions 1
+CONTENT: 0 missing item(s); 3 removed on purpose by edits with a reason
+
+$ pslide.py make
+render: 6 pages in 5.5s | 0 errors, 0 warnings | unverified boxes 0
+result.json: status=success | 3 exceptions | failing checks: none
+  - [content removed on purpose] s2: sensor depth 0.3 m; 15-minute sampling
+  - [content removed on purpose] s2: H2O content matters for failure
+  - [content removed on purpose] s2: Rainfall alone misses events after a wet fortnight. Say the 14-day win
