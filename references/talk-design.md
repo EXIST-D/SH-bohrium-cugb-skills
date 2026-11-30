@@ -1,0 +1,10 @@
+# How a talk is organised here (the reasoning behind the checks)
+
+1. **Goal before content.** A goal is a change in the audience: "the panel can restate the novelty", "the collaborators accept the delay". "Present the paper" is not a goal. The success test is how you would know.
+2. **Audience decides the proportions.** Experts need the problem in a sentence and time on evidence; novices need terms explained and the problem argued. The checks use background share of time (context + problem) and unexplained acronyms as the measurable proxies.
+3. **The clock is a constraint, not a wish.** Speaking time is about 130 words (English) or 220 characters (Chinese) per minute; notes longer than the slide's seconds allow are a script nobody can deliver. Leave 5-15% of the talk for transitions and questions.
+4. **One claim per slide, with its evidence and its strength.** Strength is honest labelling: strong = own data, plain statement; moderate = own data but one dataset, hedged or indicative; weak = suggested, preliminary or background only. The checker caps the label by what the cited text supports and by the weakest result.
+5. **Narrative is a choice.** The default arc is problem -> approach -> evidence -> limits -> conclusion. Following the paper's section order one to one is allowed only on purpose (`narrative:`).
+6. **Questions are prepared, not improvised.** Mechanism (why would it work), data (what exactly), control (against what), limitation (where does it fail), plus one per audience concern. Every answer is anchored and points to a slide to show; backups are the slides you do not present but are ready to show.
+7. **Leaving out is a decision and is recorded.** `=== omit` with reasons; strong result sentences that are neither used nor omitted are flagged. The selection log lists each section, figure and table as used, omitted or not accounted for, so another person can retrace the cut.
+8. **What the scripts cannot judge:** whether the goal is the right goal, whether the chosen findings are the ones that matter, whether the notes will land with this audience. They make the choices visible and checkable.
