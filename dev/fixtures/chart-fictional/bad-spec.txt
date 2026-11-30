@@ -1,0 +1,6 @@
+=== chart c9
+type: bar
+data: D:viability
+x: Compound
+y: Viabilityz
+title: Bad column on purpose
