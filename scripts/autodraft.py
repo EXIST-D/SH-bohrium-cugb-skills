@@ -127,8 +127,8 @@ def autodraft(ev, ix, constraints=None, meta=None):
         if not rc:
             rc = pick(["result", "contribution"], n=1, roles=("result", "abstract"))
         ct = claim_title(rc[0]["text"]) if rc and nlib.cjk_ratio(rc[0]["text"]) < 0.2 else ""
-        title = ct if len(ct.split()) >= 5 else _caption_title(obj["caption"])
-        slides.append({"id": "s%d" % (len(slides) + 1), "role": "result", "title": title, "claim": "", "bullets": bullets(rc),
+        result_title = ct if len(ct.split()) >= 5 else _caption_title(obj["caption"])
+        slides.append({"id": "s%d" % (len(slides) + 1), "role": "result", "title": result_title, "claim": "", "bullets": bullets(rc),
                        "figure": {"anchor": aid, "kind": "own"} if kind == "fig" else None, "table": {"anchor": aid, "mode": "auto"} if kind == "tab" else None, "layout": "auto",
                        "notes": notes_for(rc, ("读这张图/表（%s）：先说坐标轴或列表示什么，再指出要看的那一组对比。" if zh else "Read %s: what is on each axis or column, then the one comparison to look at.") % label), "transition": L["next"] + ("下一项结果" if zh else "next result."), "qa": [], "status": "auto", "order": len(slides) + 1})
     if not res_items:

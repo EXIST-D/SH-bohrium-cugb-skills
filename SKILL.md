@@ -12,6 +12,10 @@ and write `result.json` from what was actually delivered. Nothing calls a model 
 
 Not for: summarising a paper in chat, drawing new figures, polishing prose, or inventing results. If the paper cannot be read, say so (status `cannot_determine`).
 
+## Rendering in 1.2
+
+The template builder checks inherited text boxes and footer placeholders. After PDF export, overflow checks can trigger up to two fitting passes. Each accepted repair is rendered again and recorded in the result. Review the final previews alongside the scientific evidence.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 20 requests
 | step | requests | what |
 |-|-|-|

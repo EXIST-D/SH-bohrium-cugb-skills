@@ -653,8 +653,11 @@ def do_build(w, out, quiet=False):
     return rep
 
 
-def do_render(w, out, quiet=False):
+def do_render(w, out, quiet=False, repair=True, allowed=None):
+    """export with LibreOffice, read the PDF back; text that overflowed its box in the real render is shrunk on that box only
+    (render-feedback, at most two rounds, never below 10 pt body / 16 pt title) and the deck is rendered again. `allowed` = slide numbers that may be repaired."""
     import render
+    import tempfile
     pptx = os.path.join(out, "presentation.pptx")
     r = render.export_pdf(pptx, out)
     if not r["ok"]:
@@ -664,6 +667,38 @@ def do_render(w, out, quiet=False):
         P("render: FAILED - %s (the deck exists but has no preview)" % r["error"])
         return rep
     rep = render.check(pptx, r["pdf"], out)
+    fixes = []
+    if repair and os.environ.get("PSLIDE_NO_FITREPAIR") != "1":
+        try:
+            import fixfit
+            for rnd in (1, 2):
+                ov = [i for i in rep["issues"] if i["code"] in ("OVERFLOW", "OFF_PAGE") and i.get("shape") and (allowed is None or i.get("slide") in allowed)]
+                if not ov:
+                    break
+                # Publish a repair only after the changed deck has a matching, readable PDF.
+                with tempfile.TemporaryDirectory(dir=w) as tmp:
+                    candidate = os.path.join(tmp, "presentation.pptx")
+                    shutil.copyfile(pptx, candidate)
+                    fx = fixfit.repair(candidate, r["pdf"], ov, round_no=rnd)
+                    if not fx:
+                        break
+                    trial = render.export_pdf(candidate, tmp)
+                    if not trial["ok"]:
+                        fixes.append({"error": "fit repair discarded: " + trial["error"]})
+                        break
+                    checked = render.check(candidate, trial["pdf"], tmp)
+                    if not checked.get("ok"):
+                        fixes.append({"error": "fit repair discarded: PDF check failed"})
+                        break
+                    os.replace(candidate, pptx)
+                    os.replace(trial["pdf"], r["pdf"])
+                    rep = render.check(pptx, r["pdf"], out)
+                    fixes.extend(fx)
+        except Exception as e:  # noqa: BLE001
+            fixes.append({"error": "fit repair skipped: %s" % str(e)[:120]})
+    rep["fit_repairs"] = fixes
+    if fixes:
+        log(w, "fit repair after render: %d text box(es) shrunk" % len([f for f in fixes if "slide" in f]))
     rep["pdf"] = r["pdf"]
     rep["version"] = r.get("version")
     rep["seconds"] = r.get("seconds")

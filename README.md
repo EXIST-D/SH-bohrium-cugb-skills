@@ -6,6 +6,10 @@ and an **honest `result.json`**. The model decides the storyline; scripts make i
 
 See `SKILL.md` for the step-by-step use (written for the agent that runs it); this file explains the method, the limits and the self-checks.
 
+## Rendering in 1.2
+
+The template builder checks inherited text boxes and footer placeholders. After PDF export, overflow checks can trigger up to two fitting passes. Each accepted repair is rendered again and recorded in the result. Review the final previews alongside the scientific evidence.
+
 ## Why it exists (the failure it targets)
 A paper is continuous prose; a talk is a sequence of single claims, each hanging on a figure or table. The usual failures are not "no slides" but slides that look right and are not usable:
 paragraphs pasted into boxes (no storyline), figure numbers that do not match the text, a schematic shown as data, numbers and units drifting in transit, text overflowing narrow boxes,
