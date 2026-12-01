@@ -4,6 +4,10 @@ A Skill that organises a research paper into a **talk for a stated goal, audienc
 It adds to the paper-to-slides evidence ledger the part that makes a talk a talk: a **brief** (goal, success test, audience, expertise, concerns, minutes), a **time budget** per slide, an **evidence-strength label** per claim, a **question bank** with anchored answers and backup slides,
 and a **selection record** of what was left out and why. The model chooses; scripts check. No model calls, no network, no prepared answers. `SKILL.md` is the step-by-step use; this file explains method, limits and self-checks.
 
+## Changes in 1.1
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Why it exists
 Typical failures are not "no slides": the abstract and Results pasted page by page, a page count unrelated to the speaking time, figures that do not match the claim, notes that repeat the slide, conclusions stronger than the data, and no preparation for the first hard question.
 Each is made visible here: goal and audience are explicit, the seconds must add up, strength is capped by what the cited text supports, every answer in the question bank is anchored to the paper and to a slide, and the omit log shows the cut.

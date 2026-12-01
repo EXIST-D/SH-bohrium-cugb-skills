@@ -11,6 +11,10 @@ evidence can support, the **seconds** must add up to the talk, the **question ba
 **what you left out** is recorded. The deck is built inside the template, rendered for real, and `result.json` says exactly what was and was not verified.
 Nothing calls a model or the network. Not for: reading the paper for you, polishing prose, drawing new figures.
 
+## Working with batches
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 25 requests
 | step | requests | what |
 |-|-|-|

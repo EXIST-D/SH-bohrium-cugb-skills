@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import glob
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -48,21 +49,23 @@ def export_pdf(pptx, outdir, timeout=170):
     if not exe:
         return {"ok": False, "error": "no LibreOffice/soffice found on this machine (looked in PATH and the usual install paths)", "tool": None}
     os.makedirs(outdir, exist_ok=True)
-    prof = tempfile.mkdtemp(prefix="pslide_lo_")
-    cmd = [exe, "--headless", "--norestore", "--nolockcheck", "-env:UserInstallation=file://" + prof, "--convert-to", "pdf", "--outdir", outdir, pptx]
+    pdf = os.path.join(outdir, Path(pptx).stem + ".pdf")
     t0 = time.time()
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        # A fresh output directory prevents an earlier successful export masking a conversion error.
+        with tempfile.TemporaryDirectory(prefix="pslide_lo_", dir=outdir) as tmp:
+            profile_uri = (Path(tmp).resolve() / "profile").as_uri()
+            cmd = [exe, "--headless", "--norestore", "--nolockcheck", "-env:UserInstallation=" + profile_uri,
+                   "--convert-to", "pdf", "--outdir", os.path.abspath(tmp), os.path.abspath(pptx)]
+            r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+            converted = Path(tmp) / Path(pdf).name
+            if r.returncode or not converted.is_file() or converted.stat().st_size < 500:
+                return {"ok": False, "error": "soffice conversion failed (exit %d): %s" % (r.returncode, (r.stderr or r.stdout or "")[-300:]), "tool": exe}
+            os.replace(converted, pdf)
     except subprocess.TimeoutExpired:
-        shutil.rmtree(prof, ignore_errors=True)
         return {"ok": False, "error": "soffice timed out after %ds" % timeout, "tool": exe}
-    except Exception as e:  # noqa: BLE001
-        shutil.rmtree(prof, ignore_errors=True)
-        return {"ok": False, "error": "soffice failed to start: %s" % e, "tool": exe}
-    shutil.rmtree(prof, ignore_errors=True)
-    pdf = os.path.join(outdir, os.path.splitext(os.path.basename(pptx))[0] + ".pdf")
-    if not os.path.exists(pdf) or os.path.getsize(pdf) < 500:
-        return {"ok": False, "error": "soffice produced no PDF: %s" % ((r.stderr or r.stdout or "")[-300:]), "tool": exe}
+    except OSError as e:
+        return {"ok": False, "error": "soffice export failed: %s" % e, "tool": exe}
     ver = ""
     try:
         ver = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()[:60]
@@ -228,5 +231,6 @@ def check(pptx, pdf, outdir, dpi=80):
         if nf and not any(nf in r or r in nf for r in rnorm if r):
             add("info", "FONT_SUBSTITUTED", None, "theme font '%s' is not among the fonts embedded in the PDF (rendered with: %s)" % (f, ", ".join(rep["fonts_rendered"][:5])))
     rep["errors"] = sum(1 for x in rep["issues"] if x["level"] == "error")
+    doc.close()
     rep["warnings"] = sum(1 for x in rep["issues"] if x["level"] == "warn")
     return rep

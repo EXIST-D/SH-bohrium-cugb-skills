@@ -612,10 +612,11 @@ def cmd_ingest(a):
             P("slide %s %s [%s] '%s' -> %s" % (sid, verb, s["role"], s["title"][:50], "OK" if not iss else "%d error(s), %d warning(s)" % (len(e), len(wn))))
             for i in iss:
                 P("   %s %s: %s" % (i["level"].upper(), i["code"], i["msg"]))
-    if a.drop_auto:
-        n0 = len(pl["slides"])
-        pl["slides"] = [s for s in pl["slides"] if s.get("status") != "auto"]
-        P("dropped %d remaining auto-draft slide(s)" % (n0 - len(pl["slides"])))
+    remove_auto = a.drop_auto or auto_drop_reason(pl, cons)
+    if remove_auto:
+        original = len(pl["slides"])
+        pl["slides"] = [slide for slide in pl["slides"] if slide.get("status") != "auto"]
+        P("dropped %d remaining auto-draft slide(s)" % (original - len(pl["slides"])))
     save_plan(w, pl)
     deck = [i for i in talk.check_talk(pl, ix, cons, lim) if i["level"] in ("error", "warn")]
     if deck:
@@ -624,7 +625,24 @@ def cmd_ingest(a):
             P("   %s %s: %s" % (i["level"].upper(), i["code"], i["msg"][:230]))
     auto = [s["id"] for s in pl["slides"] if s.get("status") == "auto"]
     P("plan: %d slides (%d still auto-drafted%s) | this batch: %d errors, %d warnings. Fix errors by re-sending the slide with the same id. %s" % (len(pl["slides"]), len(auto), (": " + ",".join(auto)) if auto else "", nerr, nwarn, elapsed_note(w)))
-    return 0
+    if a.no_make:
+        return 0
+    return make(a, quiet=True)
+
+
+def auto_drop_reason(pl, cons):
+    """leftover auto-draft slides go once the model's own slides carry the talk: every required role present among them, or the slide budget reached"""
+    own = [s for s in pl["slides"] if s.get("status") != "auto"]
+    if not own or not any(s.get("status") == "auto" for s in pl["slides"]):
+        return None
+    roles = {s["role"] for s in own}
+    need = ("problem", "method", "result", "conclusion")
+    if all(r in roles for r in need):
+        return "your slides now cover %s" % ", ".join(need)
+    target = cons.get("total_slides")
+    if target and len(own) >= int(target):
+        return "your slides reach the slide count %s" % target
+    return None
 
 
 def cmd_check(a):
@@ -667,8 +685,11 @@ def do_build(w, out, quiet=False):
     return rep
 
 
-def do_render(w, out, quiet=False):
+def do_render(w, out, quiet=False, repair=True, allowed=None):
+    """export with LibreOffice, read the PDF back; text that overflowed its box in the real render is shrunk on that box only
+    (render-feedback, at most two rounds, never below 10 pt body / 16 pt title) and the deck is rendered again. `allowed` = slide numbers that may be repaired."""
     import render
+    import tempfile
     pptx = os.path.join(out, "presentation.pptx")
     r = render.export_pdf(pptx, out)
     if not r["ok"]:
@@ -678,6 +699,38 @@ def do_render(w, out, quiet=False):
         P("render: FAILED - %s (the deck exists but has no preview)" % r["error"])
         return rep
     rep = render.check(pptx, r["pdf"], out)
+    fixes = []
+    if repair and os.environ.get("PSLIDE_NO_FITREPAIR") != "1":
+        try:
+            import fixfit
+            for rnd in (1, 2):
+                ov = [i for i in rep["issues"] if i["code"] in ("OVERFLOW", "OFF_PAGE") and i.get("shape") and (allowed is None or i.get("slide") in allowed)]
+                if not ov:
+                    break
+                # Publish a repair only after the changed deck has a matching, readable PDF.
+                with tempfile.TemporaryDirectory(dir=w) as tmp:
+                    candidate = os.path.join(tmp, "presentation.pptx")
+                    shutil.copyfile(pptx, candidate)
+                    fx = fixfit.repair(candidate, r["pdf"], ov, round_no=rnd)
+                    if not fx:
+                        break
+                    trial = render.export_pdf(candidate, tmp)
+                    if not trial["ok"]:
+                        fixes.append({"error": "fit repair discarded: " + trial["error"]})
+                        break
+                    checked = render.check(candidate, trial["pdf"], tmp)
+                    if not checked.get("ok"):
+                        fixes.append({"error": "fit repair discarded: PDF check failed"})
+                        break
+                    os.replace(candidate, pptx)
+                    os.replace(trial["pdf"], r["pdf"])
+                    rep = render.check(pptx, r["pdf"], out)
+                    fixes.extend(fx)
+        except Exception as e:  # noqa: BLE001
+            fixes.append({"error": "fit repair skipped: %s" % str(e)[:120]})
+    rep["fit_repairs"] = fixes
+    if fixes:
+        log(w, "fit repair after render: %d text box(es) shrunk" % len([f for f in fixes if "slide" in f]))
     rep["pdf"] = r["pdf"]
     rep["version"] = r.get("version")
     rep["seconds"] = r.get("seconds")
@@ -711,6 +764,15 @@ def do_finalize(w, out, quiet=False, status_hint=None):
 def make(a, quiet=False):
     inp, w, out = dirs(a)
     os.makedirs(out, exist_ok=True)
+    cons = jload(os.path.join(w, "constraints.json"), {})
+    pl = load_plan(w)
+    why = auto_drop_reason(pl, cons)
+    if why:
+        n0 = len(pl["slides"])
+        pl["slides"] = [s for s in pl["slides"] if s.get("status") != "auto"]
+        save_plan(w, pl)
+        log(w, "auto-draft slides dropped automatically at make (%s)" % why)
+        P("dropped %d leftover auto-draft slide(s): %s" % (n0 - len(pl["slides"]), why))
     try:
         rep = do_build(w, out, quiet=quiet)
     except Exception as e:  # noqa: BLE001
@@ -723,11 +785,11 @@ def make(a, quiet=False):
         res["exceptions"] = list(res.get("exceptions") or []) + ["[build error] %s" % str(e)[:300]]
         jsave(os.path.join(out, "result.json"), res)
         return 1
-    if not a.no_render:
+    if not getattr(a, "no_render", False):
         do_render(w, out, quiet=quiet)
     res = do_finalize(w, out, quiet=quiet)
     if quiet:
-        P("  early-save: deck=%s status=%s (auto-draft; result.json written)" % (os.path.join(out, "presentation.pptx"), res.get("status")))
+        P("  early-save: deck=%s status=%s (result.json written)" % (os.path.join(out, "presentation.pptx"), res.get("status")))
     else:
         P(elapsed_note(w))
     return 0
@@ -798,6 +860,7 @@ def main(argv=None):
     p.add_argument("--top", type=int, default=12)
     p = sub.add_parser("ingest")
     p.add_argument("--drop-auto", action="store_true")
+    p.add_argument("--no-make", action="store_true", help="save the plan now and defer rendering until make")
     sub.add_parser("check")
     sub.add_parser("build")
     p = sub.add_parser("render")

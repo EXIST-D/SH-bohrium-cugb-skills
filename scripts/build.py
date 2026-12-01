@@ -16,6 +16,8 @@ import math
 import os
 import re
 import sys
+import tempfile
+import time
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +69,8 @@ def wrap_lines(text, width_pt, size_pt):
     """greedy word wrap -> number of lines (CJK breaks anywhere)"""
     if not text.strip():
         return 1
+    if width_pt <= 0:
+        return math.inf
     toks = re.findall(r"[㐀-鿿豈-﫿]|[^\s㐀-鿿豈-﫿]+|\s+", text)
     lines, cur = 1, 0.0
     for t in toks:
@@ -372,11 +376,42 @@ def _clone_footer_placeholders(slide, layout, footer_text):
             tf = sh.text_frame
             _clear_tf(tf)
             tf.paragraphs[0].add_run().text = fit_one_line(footer_text, int(ph.width), 12.0)
+        elif t == "FOOTER":
+            sh = slide.shapes[-1]
+            if re.fullmatch(r"\s*(?:<[^<>]{0,20}>|footer|页脚)?\s*", sh.text_frame.text or "", re.I):  # a layout prompt such as "<footer>" is not slide text
+                _clear_tf(sh.text_frame)
 
 
 def _set_geom(shape, l, t, w, h):
     from pptx.util import Emu
     shape.left, shape.top, shape.width, shape.height = Emu(int(l)), Emu(int(t)), Emu(int(w)), Emu(int(h))
+
+def fix_inherited_geometry(slide, layout):
+    """some templates (e.g. LibreOffice exports) give a layout's title and body the same placeholder idx; python-pptx and renderers then resolve the
+    body's box through the title. Write the layout's own box on the slide whenever the inherited box is not the layout placeholder's box. -> n fixed"""
+    lay = {}
+    for p in layout.placeholders:
+        lay.setdefault(_ph_type(p), []).append(p)
+    seen, fixed = {}, 0
+    for p in slide.placeholders:
+        t = _ph_type(p)
+        k = seen.get(t, 0)
+        seen[t] = k + 1
+        cand = lay.get(t, [])
+        if k >= len(cand):
+            continue
+        lp = cand[k]
+        try:
+            want = (lp.left, lp.top, lp.width, lp.height)
+            have = (p.left, p.top, p.width, p.height)
+        except Exception:
+            continue
+        if None in want or have == want:
+            continue
+        _set_geom(p, *want)
+        fixed += 1
+    return fixed
+
 
 
 def shorten_to_lines(text, width_pt, size_pt, max_lines):
@@ -435,17 +470,31 @@ def _native_table(slide, rows, left, top, width, height, size_pt, name, ea_font=
     return gs
 
 
-def _norm_zip(path):
-    """fixed timestamps so the same plan always gives the same bytes"""
-    tmp = path + ".tmp"
-    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
-        for info in sorted(zin.infolist(), key=lambda i: (i.filename != "[Content_Types].xml", i.filename)):
-            data = zin.read(info.filename)
-            zi = zipfile.ZipInfo(info.filename, date_time=(2026, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zi.external_attr = 0o600 << 16
-            zout.writestr(zi, data)
-    os.replace(tmp, path)
+def save_deck(prs, path):
+    """Publish the complete presentation once, with deterministic timestamps."""
+    with io.BytesIO() as raw:
+        prs.save(raw)
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(path) or ".", suffix=".pptx.tmp", delete=False) as tmp:
+            tmp_path = tmp.name
+        try:
+            with zipfile.ZipFile(raw) as zin, zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zout:
+                for name in sorted(zin.namelist(), key=lambda n: (n != "[Content_Types].xml", n)):
+                    entry = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                    entry.compress_type = zipfile.ZIP_DEFLATED
+                    entry.external_attr = 0o600 << 16
+                    zout.writestr(entry, zin.read(name))
+            # On Windows an indexer may briefly hold a newly closed Office file.
+            for attempt in range(6):
+                try:
+                    os.replace(tmp_path, path)
+                    break
+                except PermissionError:
+                    if os.name != "nt" or attempt == 5:
+                        raise
+                    time.sleep(0.1 * (attempt + 1))
+        finally:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
 
 
 def pick_ea_font(env, theme):
@@ -489,8 +538,12 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
             raise RuntimeError("template has no usable layout")
         layout = tpl.layout_obj(prs, entry)
         sl = prs.slides.add_slide(layout)
+        n_geo = fix_inherited_geometry(sl, layout)
         rec = {"id": s["id"], "n": idx, "role": role, "layout": layout.name, "adjust": [], "overflow_risk": [], "notes_chars": 0, "pictures": [], "tables": [], "fallbacks": []}
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
+        if n_geo:
+            report.setdefault("template_notes_geo", 0)
+            report["template_notes_geo"] += n_geo
         phs = list(sl.placeholders)
         title_ph = next((p for p in phs if _ph_type(p) in ("TITLE", "CENTER_TITLE")), None)
         sub_ph = next((p for p in phs if _ph_type(p) == "SUBTITLE"), None)
@@ -648,8 +701,7 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
     cp.created = cp.modified = datetime.datetime(2026, 1, 1)
     cp.revision = 1
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    prs.save(out_path)
-    _norm_zip(out_path)
+    save_deck(prs, out_path)
     with open(out_path, "rb") as fh:
         report["sha256"] = hashlib.sha256(fh.read()).hexdigest()
     report["n_slides"] = len(report["slides"])

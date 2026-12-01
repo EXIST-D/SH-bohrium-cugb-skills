@@ -118,6 +118,21 @@ def classify_layout(phs, name):
     return "blank"
 
 
+def _content_capacity(layout, slide_w, slide_h):
+    """Prefer an on-slide content layout with a separate title and a larger usable body."""
+    slots = layout["placeholders"]
+    title = next((p["geom"] for p in slots if p["type"] in ("TITLE", "CENTER_TITLE")), None)
+    body = next((p["geom"] for p in slots if p["type"] in ("BODY", "OBJECT")), None)
+    if not title or not body:
+        return (False, 0)
+    x, y, w, h = body
+    tx, ty, tw, th = title
+    overlap = max(0, min(tx + tw, x + w) - max(tx, x)) * max(0, min(ty + th, y + h) - max(ty, y))
+    in_bounds = all(l >= -12700 and t >= -12700 and l + width <= slide_w + 12700 and t + height <= slide_h + 12700
+                    for l, t, width, height in (title, body))
+    return (in_bounds and not overlap, w * h - overlap)
+
+
 def analyze(path):
     from pptx import Presentation
     prs = Presentation(path)
@@ -145,6 +160,9 @@ def analyze(path):
     first = {}
     for L in m["layouts"]:
         first.setdefault(L["kind"], L)
+    content = [layout for layout in m["layouts"] if layout["kind"] == "content"]
+    if content:
+        first["content"] = max(content, key=lambda layout: _content_capacity(layout, prs.slide_width, prs.slide_height))
     for k in ("title", "content", "two", "picture", "title_only", "section", "blank"):
         if k in first:
             m["roles"][k] = {"master": first[k]["master"], "index": first[k]["index"], "name": first[k]["name"]}
