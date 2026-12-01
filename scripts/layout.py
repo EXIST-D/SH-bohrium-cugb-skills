@@ -127,9 +127,12 @@ def _separate_containers(layer, ids, nmap, groups, edges, back):
             if len(kids) < 2:
                 continue
             spans = {k: (min(layer[i] for i in members[k]), max(layer[i] for i in members[k])) for k in kids}
-            prev_max = None
+            prev_max, prev_span = None, None
             for k in sorted(kids, key=lambda k: (spans[k][0], spans[k][1])):
                 lo, hi = spans[k]
+                if prev_span is not None and lo == hi and prev_span == (lo, hi):
+                    continue  # parallel one-row groups (e.g. two target regions) stay side by side in that row
+                prev_span = (lo, hi)
                 if prev_max is not None and lo <= prev_max:
                     sh = prev_max + 1 - lo
                     for i in members[k]:
@@ -300,14 +303,18 @@ def layout(nodes, edges, groups, opts):
             return len(b_ - a_) * (o["group_pad"] + 24) + len(a_ - b_) * o["group_pad"]
         if not horizontal:
             y = o["margin"] + o["title_h"]
-            width = {l: sum(boxes[i]["w"] for i in layers[l]) + gx * (len(layers[l]) - 1) for l in L}
+            def sep(a_, b_):  # extra room where neighbours in a row belong to different container groups (their boxes need a gap)
+                ca = [g for g in _group_chain(nmap[a_].get("group"), gmap) if gmap[g].get("kind") not in ("compartment", "band", "lane")]
+                cb = [g for g in _group_chain(nmap[b_].get("group"), gmap) if gmap[g].get("kind") not in ("compartment", "band", "lane")]
+                return o["group_pad"] * (len(set(ca) ^ set(cb)) and 2) if ca != cb else 0
+            width = {l: sum(boxes[i]["w"] for i in layers[l]) + gx * (len(layers[l]) - 1) + sum(sep(a_, b_) for a_, b_ in zip(layers[l], layers[l][1:])) for l in L}
             W0 = max(width.values()) if width else 300
             for li, l in enumerate(L):
                 rh = max(boxes[i]["h"] for i in layers[l])
                 x = o["margin"] + (W0 - width[l]) / 2.0
-                for i in layers[l]:
+                for k_, i in enumerate(layers[l]):
                     boxes[i]["x"], boxes[i]["y"] = x, y + (rh - boxes[i]["h"]) / 2.0
-                    x += boxes[i]["w"] + gx
+                    x += boxes[i]["w"] + gx + (sep(i, layers[l][k_ + 1]) if k_ + 1 < len(layers[l]) else 0)
                 y += rh + gy + (cgap(layers[l], layers[L[li + 1]]) if li + 1 < len(L) else 0)
             W, H = W0 + 2 * o["margin"], y - gy + o["margin"]
             gbox = {}

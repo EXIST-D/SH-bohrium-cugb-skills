@@ -24,59 +24,59 @@
     </g>
   </g>
   <g id="layer-edges" inkscape:groupmode="layer" inkscape:label="edges">
-    <g id="edge-a" data-label="s flows g" data-src="E003.1" data-role="edge">
-      <line id="edge-a-line" x1="282.00" y1="192.75" x2="282.00" y2="244.75" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-a-head" points="282.00,256.75 277.50,244.75 286.50,244.75" fill="#1565C0" stroke="none"/>
-      <rect id="edge-a-label-bg" x="288.00" y="217.35" width="52.50" height="15.00" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
-      <g id="edge-a-label" data-label="readings">
-        <text id="edge-a-label-r0" x="291.00" y="228.75" font-size="12.00" fill="#333" xml:space="preserve">readings</text>
+    <g id="edge-e_s_g" data-label="s flows g" data-src="E003.1" data-role="edge">
+      <line id="edge-e_s_g-line" x1="282.00" y1="192.75" x2="282.00" y2="244.75" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_s_g-head" points="282.00,256.75 277.50,244.75 286.50,244.75" fill="#1565C0" stroke="none"/>
+      <rect id="edge-e_s_g-label-bg" x="288.00" y="216.40" width="56.00" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_s_g-label" data-label="readings">
+        <text id="edge-e_s_g-label-r0" x="291.00" y="228.75" font-size="13.00" fill="#333" xml:space="preserve">readings</text>
       </g>
     </g>
-    <g id="edge-b" data-label="g flows db" data-src="E003.2" data-role="edge">
-      <line id="edge-b-line" x1="282.00" y1="293.50" x2="282.00" y2="413.50" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-b-head" points="282.00,425.50 277.50,413.50 286.50,413.50" fill="#1565C0" stroke="none"/>
-      <rect id="edge-b-label-bg" x="288.00" y="352.10" width="48.50" height="15.00" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
-      <g id="edge-b-label" data-label="uploads">
-        <text id="edge-b-label-r0" x="291.00" y="363.50" font-size="12.00" fill="#333" xml:space="preserve">uploads</text>
+    <g id="edge-e_g_db" data-label="g flows db" data-src="E003.2" data-role="edge">
+      <line id="edge-e_g_db-line" x1="282.00" y1="293.50" x2="282.00" y2="413.50" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_g_db-head" points="282.00,425.50 277.50,413.50 286.50,413.50" fill="#1565C0" stroke="none"/>
+      <rect id="edge-e_g_db-label-bg" x="288.00" y="351.15" width="51.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_g_db-label" data-label="uploads">
+        <text id="edge-e_g_db-label-r0" x="291.00" y="363.50" font-size="13.00" fill="#333" xml:space="preserve">uploads</text>
       </g>
     </g>
-    <g id="edge-c" data-label="db flows an" data-src="E003.3" data-role="edge">
-      <line id="edge-c-line" x1="282.00" y1="462.25" x2="282.00" y2="514.25" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-c-head" points="282.00,526.25 277.50,514.25 286.50,514.25" fill="#1565C0" stroke="none"/>
-      <rect id="edge-c-label-bg" x="288.00" y="486.85" width="46.25" height="15.00" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
-      <g id="edge-c-label" data-label="read by">
-        <text id="edge-c-label-r0" x="291.00" y="498.25" font-size="12.00" fill="#333" xml:space="preserve">read by</text>
+    <g id="edge-e_db_an" data-label="db flows an" data-src="E003.3" data-role="edge">
+      <line id="edge-e_db_an-line" x1="282.00" y1="462.25" x2="282.00" y2="514.25" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_db_an-head" points="282.00,526.25 277.50,514.25 286.50,514.25" fill="#1565C0" stroke="none"/>
+      <rect id="edge-e_db_an-label-bg" x="288.00" y="485.90" width="49.25" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_db_an-label" data-label="read by">
+        <text id="edge-e_db_an-label-r0" x="291.00" y="498.25" font-size="13.00" fill="#333" xml:space="preserve">read by</text>
       </g>
     </g>
-    <g id="edge-d" data-label="an flows op" data-src="E003.3" data-role="edge">
-      <line id="edge-d-line" x1="282.00" y1="563.00" x2="282.00" y2="659.00" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-d-head" points="282.00,671.00 277.50,659.00 286.50,659.00" fill="#1565C0" stroke="none"/>
-      <rect id="edge-d-label-bg" x="288.00" y="609.60" width="35.50" height="15.00" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
-      <g id="edge-d-label" data-label="alerts">
-        <text id="edge-d-label-r0" x="291.00" y="621.00" font-size="12.00" fill="#333" xml:space="preserve">alerts</text>
+    <g id="edge-e_an_op" data-label="an flows op" data-src="E003.3" data-role="edge">
+      <line id="edge-e_an_op-line" x1="282.00" y1="563.00" x2="282.00" y2="659.00" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_an_op-head" points="282.00,671.00 277.50,659.00 286.50,659.00" fill="#1565C0" stroke="none"/>
+      <rect id="edge-e_an_op-label-bg" x="288.00" y="608.65" width="37.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_an_op-label" data-label="alerts">
+        <text id="edge-e_an_op-label-r0" x="291.00" y="621.00" font-size="13.00" fill="#333" xml:space="preserve">alerts</text>
       </g>
     </g>
   </g>
   <g id="layer-nodes" inkscape:groupmode="layer" inkscape:label="nodes">
-    <g id="node-s" data-label="Temperature sensors" data-src="E002.2" data-role="node">
+    <g id="node-s" data-label="Temperature sensors" data-src="E002.2 E003.1" data-role="node">
       <rect id="node-s-box" x="199.01" y="156.00" width="165.97" height="36.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-s-label" data-label="Temperature sensors">
         <text id="node-s-label-r0" x="211.01" y="180.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Temperature sensors</text>
       </g>
     </g>
-    <g id="node-g" data-label="Gateway" data-src="E002.2" data-role="node">
+    <g id="node-g" data-label="Gateway" data-src="E002.2 E003.1 E003.2" data-role="node">
       <rect id="node-g-box" x="234.00" y="256.75" width="96.00" height="36.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-g-label" data-label="Gateway">
         <text id="node-g-label-r0" x="252.50" y="280.75" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Gateway</text>
       </g>
     </g>
-    <g id="node-db" data-label="Time-series database" data-src="E002.3" data-role="node">
+    <g id="node-db" data-label="Time-series database" data-src="E002.3 E003.2 E003.3" data-role="node">
       <rect id="node-db-box" x="198.25" y="425.50" width="167.49" height="36.75" rx="6.00" fill="#E5F4EA" stroke="#2E7D32" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-db-label" data-label="Time-series database">
         <text id="node-db-label-r0" x="210.25" y="449.50" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Time-series database</text>
       </g>
     </g>
-    <g id="node-an" data-label="Analytics service" data-src="E002.3" data-role="node">
+    <g id="node-an" data-label="Analytics service" data-src="E002.3 E003.3" data-role="node">
       <rect id="node-an-box" x="214.38" y="526.25" width="135.25" height="36.75" rx="6.00" fill="#E5F4EA" stroke="#2E7D32" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-an-label" data-label="Analytics service">
         <text id="node-an-label-r0" x="226.38" y="550.25" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Analytics service</text>

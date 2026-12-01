@@ -23,16 +23,15 @@ Scientific schematic / relationship diagram with a source ledger. Input: the cas
 SK=/skills/weekly-skill
 python3 $SK/scripts/figctl.py prepare            # work order, sources (sections / figures / tables / data tables), relation candidates, KIND, export constraints
 python3 $SK/scripts/figctl.py read E012 fig:2    # exact source text, by anchor (D:table#r3cValue for data cells)
-python3 $SK/scripts/figctl.py spec <<'EOF'       # the figure as blocks; verified and rebuilt at once (see "Spec blocks")
-=== node a
-label: Name as in the source
-kind: protein
-source: @E012.1
-=== edge e1
-from: a
-to: b
-type: activates
-source: @E012.1
+python3 $SK/scripts/figctl.py spec <<'EOF'       # the figure; verified against the sources and rebuilt + saved at once
+=== figure
+kind: schematic
+title: What the figure shows
+=== graph
+group g1 | First zone | container | 1
+in g1: Name A
+Name A -> Name B @E012.1
+Name B -| Name C : label on the arrow @E012.3
 EOF
 python3 $SK/scripts/figctl.py make               # final: exports + source map + edit record + result.json
 ```
@@ -41,7 +40,8 @@ Other commands: `cites 3` / `cites Wnx7` (every sentence that mentions Figure 3 
 `prepare` prints the **raw work order and case.json**: they fix the kind of figure, formats, size and any constraints. **The work order wins.** Paths: `FIGCTL_INPUT` `/input`, `FIGCTL_WORK` `/app/work/figctl`, `FIGCTL_OUT` `/app/output`.
 
 ## Spec blocks (all fields: `figctl.py format` or `references/spec-format.md`)
-`=== figure` (kind, title, width_mm, dpi) | `=== group <id>` (label, kind compartment|container|lane, order, parent) | `=== node <id>` (label, alias, kind, group, badge, source) | `=== edge <id>` (from, to, type, label, source) | `=== chart <id>` | `=== panel <id>` | `=== drop <id>`.
+**`=== graph` is the fast way**: one line per relation, `A -> B @E012.3` (`->` activates, `-|` inhibits, `--` binds, `-P->` phosphorylates, `~>` transports, `=>` flows, `..>` indirect, `-[type]->` any type), `group <id> | <label> | <kind> | <order>`, `in <group>: A, B`, `node <id> | <label> | <kind> | <group> | @anchors | alias: x; y | badge: 3`. Nodes named in relation lines are created with that line's anchors.
+Also: `=== figure` (kind, title, width_mm, dpi) | `=== group <id>` | `=== node <id>` | `=== edge <id>` (the long form, one field per line) | `=== chart <id>` | `=== panel <id>` | `=== drop <id>`.
 A block with an existing id replaces it. **`source: @anchor` is required** on every node, edge and claim: the label must occur in the cited text, an edge needs both endpoints in the cited sentence with the stated relation word, numbers and units must be the source's.
 Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate choice that triggers a warning: `ack: reason`.
 
@@ -59,6 +59,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 **An element with an error is NOT drawn** (it stays in `figure.source.json`): fix it and resend the block. The figure never shows what the sources do not support.
 
 ## Schematic: specifics
+* **A figure named by the work order** (e.g. `figure03`): `figctl.py cites 3` lists every sentence that discusses Figure 3 (panels such as `Figure 3b` included) and its caption; draw the entities and relations those sentences state, in one `=== graph` block, citing those sentences.
 * **Containment vs parallel vs flow.** `consists of / contains / is part of` -> a `container` group (nested groups via `parent:`); `A sends X to B` -> an edge `flows` with a `label:`; `A is next to / associated with B` -> `association` (dotted).
 * **Hierarchy depth.** Keep at most 3 container levels; deeper nesting makes boxes narrow and the text small (the print-size check will say so).
 * **One meaning per glyph.** The legend is built from what is really drawn (node kinds and edge types used), never from a template.

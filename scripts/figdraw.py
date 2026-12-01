@@ -136,7 +136,7 @@ def draw(spec, opts=None):
             kids.append(S.circle("edge-%s-P" % e["id"], mx, my, 9, fill="#ffffff", stroke=color, sw=1.6))
             kids.append(S.text("edge-%s-P-t" % e["id"], mx, my + 4.5, "P", size=12, fill=color, weight="bold"))
         if e.get("label"):
-            lw = T.width(T.plain(e["label"]), size - 3)
+            lw = T.width(T.plain(e["label"]), size - 2)
             vertical = r.get("mid_dir") == "v"
             if vertical:
                 lx, ly, anc = mx + 9, my + 4, "start"
@@ -144,8 +144,8 @@ def draw(spec, opts=None):
             else:
                 lx, ly, anc = mx, my - (14 if head != "arrow+P" else 20), "middle"
                 bgx = lx - lw / 2 - 3
-            kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, ly - (size - 3) * 0.95, lw + 6, (size - 3) * 1.25, fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
-            kids.append(S.text("edge-%s-label" % e["id"], lx, ly, e["label"], size=size - 3, fill="#333", anchor=anc))
+            kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, ly - (size - 2) * 0.95, lw + 6, (size - 2) * 1.25, fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
+            kids.append(S.text("edge-%s-label" % e["id"], lx, ly, e["label"], size=size - 2, fill="#333", anchor=anc))
         sc.add("edges", S.group("edge-" + e["id"], kids, src=" ".join(e.get("anchors") or []) or None, label="%s %s %s" % (e["from"], e["type"], e["to"]), role="edge"))
     # ---- nodes
     for n in nodes:
@@ -165,8 +165,9 @@ def draw(spec, opts=None):
         ty = b["y"] + (b["h"] - len(lines) * size * 1.25) / 2.0 + size * 1.0
         kids.append(S.text("node-%s-label" % n["id"], tx, ty, n["label"], size=size, fill=tcol, lines=lines, italic=bool(n.get("italic")) or (n.get("kind") == "gene" and ital)))
         if n.get("badge"):
-            kids.append(S.circle("node-%s-badge" % n["id"], b["x"] + 4, b["y"] + 4, 11, fill="#1F4E79", stroke="#ffffff", sw=1.5))
-            kids.append(S.text("node-%s-badge-t" % n["id"], b["x"] + 4, b["y"] + 8.5, str(n["badge"]), size=12, fill="#ffffff", weight="bold"))
+            bs = max(12, size - 2)
+            kids.append(S.circle("node-%s-badge" % n["id"], b["x"] + 4, b["y"] + 4, bs * 0.85, fill="#1F4E79", stroke="#ffffff", sw=1.5))
+            kids.append(S.text("node-%s-badge-t" % n["id"], b["x"] + 4, b["y"] + 4 + bs * 0.36, str(n["badge"]), size=bs, fill="#ffffff", weight="bold"))
         sc.add("nodes", S.group("node-" + n["id"], kids, src=" ".join(n.get("anchors") or []) or None, label=n["label"], role="node"))
     # ---- title and legend
     if title:

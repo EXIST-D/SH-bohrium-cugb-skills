@@ -23,6 +23,7 @@ Fonts: Arial / Liberation Sans / DejaVu Sans for Latin; a CJK font (Noto Sans CJ
 6. **Honest status.** `success` only when nothing failed; otherwise `partial` / `failed` / `cannot_determine` with the reasons.
 
 ## Tested (all inputs are invented or public; none is an organiser case; no score is claimed)
+* A real open-access paper (eLife, CC BY): a relationship schematic of the findings behind its Figure 3 (event contrasts -> cerebellar and cerebral regions, 8 relations) written as one `graph` block in 3 calls; the verifier caught a label that its sentence did not contain ("lateral cerebellar hemispheres" vs "cerebellar hemispheres") and an alias fixed it; parallel target groups are laid out side by side.
 * Fictional "monitoring platform" text: nested containers (platform > edge layer / cloud layer), flows with labels, sibling containers separated, title and container labels not overlapping; status `success`, 0 errors.
 * Failure paths: invented component name (`NODE_NOT_IN_SOURCE`, left out of the SVG), edge whose sentence does not mention an endpoint, wrong anchor, relation type contradicting the sentence, duplicate labels.
 * Exports: SVG valid and layered, PNG pixel checks, PDF text selectable + fonts embedded, rebuild identical (deterministic), selftest 100%.

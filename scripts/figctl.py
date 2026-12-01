@@ -770,7 +770,7 @@ def cmd_cites(a):
     if m:
         n = m.group(1)
         kind = "tab" if re.match(r"^(table|tab)", q, re.I) else "fig"
-        rx = re.compile(r"\b(?:Fig(?:ure)?s?\.?)\s*%s\b" % re.escape(n), re.I) if kind == "fig" else re.compile(r"\bTable\s*%s\b" % re.escape(n), re.I)
+        rx = re.compile(r"(?:\b(?:Fig(?:ure)?s?\.?)\s*|图\s*)%s(?![0-9])" % re.escape(n), re.I) if kind == "fig" else re.compile(r"(?:\bTable\s*|表\s*)%s(?![0-9])" % re.escape(n), re.I)
         cap = idx.resolve("%s:%s" % (kind, n))
         if cap:
             P("--- %s:%s caption (p.%s)\n%s\n" % (kind, n, cap.get("page"), cap["text"][:700]))
@@ -805,7 +805,7 @@ def cmd_spec(a):
         P("no `=== kind id` blocks found on stdin. Blocks: figure | group | node | edge | legend | chart | panel | drop (see SKILL.md)")
         return 1
     spec = load_spec(w, st.get("kind"))
-    if spec["figure"].get("draft") and any(b["kind"] in ("node", "edge", "chart", "panel", "group") for b in blocks) and not getattr(a, "keep_draft", False):
+    if spec["figure"].get("draft") and any(b["kind"] in ("node", "edge", "chart", "panel", "group", "graph") for b in blocks) and not getattr(a, "keep_draft", False):
         spec = fspec.new_spec()
         spec["figure"]["kind"] = st.get("kind") or skill_conf().get("default_kind")
         P("(the auto-draft is replaced by your blocks)")

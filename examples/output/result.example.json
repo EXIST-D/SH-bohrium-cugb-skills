@@ -12,7 +12,7 @@
    "layer-title",
    "layer-legend"
   ],
-  "sha256": "3a65df46198c70ee4554332540d09de6181f707620a16d632cfe369c09d5d695",
+  "sha256": "46e3dd60e9dd1ba12afe2dfacc425541b68e46ea6dd538c9fcc479a470b2d813",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -31,7 +31,7 @@
    "Arial Bold.ttf",
    "Arial.ttf"
   ],
-  "min_text_pt_at_print_width": 10.9,
+  "min_text_pt_at_print_width": 11.8,
   "rendered": true
  },
  "content_map": {
@@ -45,7 +45,8 @@
     "kind": "device",
     "group": "edge",
     "sources": [
-     "E002.2"
+     "E002.2",
+     "E003.1"
     ]
    },
    {
@@ -54,7 +55,9 @@
     "kind": "device",
     "group": "edge",
     "sources": [
-     "E002.2"
+     "E002.2",
+     "E003.1",
+     "E003.2"
     ]
    },
    {
@@ -63,7 +66,9 @@
     "kind": "process",
     "group": "cloud",
     "sources": [
-     "E002.3"
+     "E002.3",
+     "E003.2",
+     "E003.3"
     ]
    },
    {
@@ -72,7 +77,8 @@
     "kind": "process",
     "group": "cloud",
     "sources": [
-     "E002.3"
+     "E002.3",
+     "E003.3"
     ]
    },
    {
@@ -87,7 +93,7 @@
   ],
   "relations": [
    {
-    "id": "a",
+    "id": "e_s_g",
     "from": "s",
     "to": "g",
     "type": "flows",
@@ -97,7 +103,7 @@
     ]
    },
    {
-    "id": "b",
+    "id": "e_g_db",
     "from": "g",
     "to": "db",
     "type": "flows",
@@ -107,7 +113,7 @@
     ]
    },
    {
-    "id": "c",
+    "id": "e_db_an",
     "from": "db",
     "to": "an",
     "type": "flows",
@@ -117,7 +123,7 @@
     ]
    },
    {
-    "id": "d",
+    "id": "e_an_op",
     "from": "an",
     "to": "op",
     "type": "flows",
@@ -140,8 +146,8 @@
   },
   {
    "check": "relation_type_and_direction",
-   "status": "warn",
-   "detail": "RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (Temperature sensors send readings to the gateway.): ch; RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (The gateway uploads the readings to the time-series da; RELATION_NOT_STATED: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database a"
+   "status": "pass",
+   "detail": "no problem found"
   },
   {
    "check": "numbers_units_provenance",
@@ -201,7 +207,7 @@
   {
    "check": "png_facts",
    "status": "pass",
-   "detail": "[1750, 2649] px at 300 dpi, ink 7.5%, min text 10.9 pt at print width"
+   "detail": "[1750, 2649] px at 300 dpi, ink 7.6%, min text 11.8 pt at print width"
   },
   {
    "check": "pdf_facts",
@@ -209,19 +215,14 @@
    "detail": "1 page, [420.0, 635.8] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 17/17 labels selectable"
   }
  ],
- "exceptions": [
-  "[warn RELATION_NOT_STATED] edge a: the sentence names both endpoints but no relation verb (Temperature sensors send readings to the gateway.): check that 'flows' is really what the source says",
-  "[warn RELATION_NOT_STATED] edge b: the sentence names both endpoints but no relation verb (The gateway uploads the readings to the time-series database.): check that 'flows' is really what the source says",
-  "[warn RELATION_NOT_STATED] edge c: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database and sends alerts to the ope): check that 'flows' is really what the source says",
-  "[warn RELATION_NOT_STATED] edge d: the sentence names both endpoints but no relation verb (The analytics service reads the time-series database and sends alerts to the ope): check that 'flows' is really what the source says"
- ],
+ "exceptions": [],
  "_meta": {
   "tool": "sci-schematic-ledger",
   "unfilled_fields": [],
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-11-30T08:26:46Z",
+  "generated_at": "2026-11-30T09:46:23Z",
   "elapsed_s": 1,
   "final": true,
   "constraints": {
@@ -233,7 +234,7 @@
      1750,
      2649
     ],
-    "ink_fraction": 0.0755,
+    "ink_fraction": 0.0757,
     "ink_bbox": [
      37,
      48,
@@ -241,7 +242,7 @@
      2599
     ],
     "color_bins": 45,
-    "min_text_pt_at_print": 10.9
+    "min_text_pt_at_print": 11.8
    },
    "pdf": {
     "pages": 1,
