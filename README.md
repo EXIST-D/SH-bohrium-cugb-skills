@@ -5,6 +5,10 @@ In edit mode the deck's own master, layouts and formatting are inherited, slides
 and every change is versioned (before / after / reason / source) and can be rolled back. Deliverables: `presentation.pptx`, a real PDF + PNG render, before/after previews, change log, diff, time plan, claim-source map and an honest `result.json`.
 No model calls, no network, no prepared answers. `SKILL.md` is the step-by-step use; this file explains method, limits and self-checks.
 
+## Changes in 1.1
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Why it exists
 Editing a deck with a general-purpose agent usually means rebuilding it: formatting gets flattened, untouched slides drift, numbers change in translation, a new slide ignores the footer and slide number, and nobody can say what changed or why.
 Here edits are small and local, verified against the original and the paper, and recorded.

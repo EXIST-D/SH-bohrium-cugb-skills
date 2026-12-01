@@ -11,6 +11,10 @@ Two modes, one tool (`pslide.py`), picked from the input:
 
 Nothing calls a model or the network. Not for: deciding the science, polishing prose beyond the task, drawing new figures.
 
+## Working with batches
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 15 requests (edit) / 25 (generate)
 | step | requests | what |
 |-|-|-|

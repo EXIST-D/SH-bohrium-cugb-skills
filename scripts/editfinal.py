@@ -153,6 +153,11 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     if render_rep:
         for i in render_rep.get("issues", []):
             exceptions.append("[render %s] %s%s: %s" % (i["level"], i["code"], (" slide %s" % i["slide"]) if i.get("slide") else "", i["msg"]))
+        for f in render_rep.get("fit_repairs", []) or []:
+            if "slide" in f:
+                exceptions.append("[fit repair] slide %s '%s': the render showed the text %.0fpt below its box; font %.1f -> %.1f pt%s" % (f["slide"], f["shape"], f["over_pt"], f["from_pt"], f["to_pt"], ", spacing tightened" if f.get("spacing_tightened") else ""))
+            elif f.get("error"):
+                exceptions.append("[fit repair] " + f["error"])
         if not render_rep.get("ok", True):
             exceptions.append("[render error] %s" % render_rep.get("error"))
     for x in (constraints or {}).get("notes", []):
