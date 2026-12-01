@@ -9,6 +9,10 @@ Inputs: a **starting deck** (`starting-deck.pptx`) and a **target template** (`t
 The tool rebuilds the deck **inside the template** (never edits the old master), then checks that it is true: template layouts really used, inheritance real, deck consistent, content preserved, export matching.
 No paper and no template? See "Other modes". Nothing calls a model or the network.
 
+## Working with batches
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. Layout overrides via `map` also refresh the adapted deliverables. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

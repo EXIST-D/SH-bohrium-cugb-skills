@@ -205,6 +205,8 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         rec["layout"] = layout.name
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
         sl = prs.slides.add_slide(layout)
+        if build.fix_inherited_geometry(sl, layout):
+            rec["fallbacks"].append("layout '%s' gives two placeholders the same idx: the body's own box was written on the slide" % layout.name)
         phs = list(sl.placeholders)
         title_ph = next((p for p in phs if deck.shape_kind(p) == "title"), None)
         sub_ph = next((p for p in phs if deck.shape_kind(p) == "subtitle"), None)
@@ -262,6 +264,29 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 media_box = list(bph["geom"]) if bph and bph.get("geom") else [int(0.6 * EMU), int(1.6 * EMU), sw - int(1.2 * EMU), sh - int(2.6 * EMU)]
                 if want != "title_only":
                     rec["fallbacks"].append("layout '%s' has no body area: media placed in the content area of the template" % layout.name)
+        # Captions and source lines belong with the remapped content even when
+        # their coordinates in the starting deck cross the target title.
+        annotation_boxes = {}
+        for family, box in (("caption", media_box), ("source", (
+                [text_target.left, text_target.top, text_target.width, text_target.height]
+                if text_target is not None else None))):
+            if not box:
+                continue
+            items = [i for i, fr in enumerate(s["free"]) if fr["kind"] == "text"
+                     and (fr["name"].casefold().startswith("caption") if family == "caption"
+                          else fr["name"].casefold() == "source line")]
+            if not items:
+                continue
+            left, top, width, height = box
+            band = min(int(height * 0.35), sum(max(int(0.32 * EMU), int(s["free"][i]["geom"][3] * sy)) for i in items))
+            slot = band // len(items)
+            for pos, i in enumerate(items):
+                annotation_boxes[i] = (left, top + height - band + pos * slot, width, slot)
+            if family == "caption":
+                media_box = [left, top, width, height - band]
+            else:
+                build._set_geom(text_target, left, top, width, height - band)
+                rec["geometry_overrides"].append(text_target.name + " shortened for the source line")
         if paras and text_target is not None:
             base = next((i["font_pt"] for L in tm["layouts"] if L["name"] == layout.name for i in L["placeholders"] if i["type"] in ("BODY", "OBJECT", "SUBTITLE")), 24.0)
             size, ok = _fit(paras, text_target.width, text_target.height, base, max(14.0, base * 0.6))
@@ -330,13 +355,16 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                                 placed = True
                         rec["media"].append({"kind": "chart", "name": item["name"], "editable": False, "picture": placed})
         # ---- free shapes (callouts, labels): kept as text boxes at their scaled position, theme font
-        for fr in s["free"]:
+        for free_index, fr in enumerate(s["free"]):
             if fr["kind"] == "text" and fr["text"]:
                 g = fr["geom"]
                 L, T, W, H = int(g[0] * sx), int(g[1] * sy), max(int(g[2] * sx), int(0.6 * EMU)), max(int(g[3] * sy), int(0.3 * EMU))
                 L, T = max(0, min(L, sw - W)), max(0, min(T, sh - H))
-                build._add_textbox(sl, L, T, W, H, fr["text"], 14, gray, name=fr["name"], ea_font=ea_font)
-                rec["free_shapes"].append({"name": fr["name"], "kept_as": "text box at the scaled position"})
+                moved = free_index in annotation_boxes
+                if moved:
+                    L, T, W, H = annotation_boxes[free_index]
+                build._add_textbox(sl, L, T, W, H, fr["text"], 10 if moved else 14, gray, name=fr["name"], ea_font=ea_font)
+                rec["free_shapes"].append({"name": fr["name"], "kept_as": "caption or source line below its content" if moved else "text box at the scaled position"})
             else:
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "NOT carried over (%s)" % fr["kind"]})
                 rec["fallbacks"].append("free shape '%s' (%s) could not be carried over" % (fr["name"], fr["kind"]))
@@ -353,8 +381,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
     cp.last_modified_by = ""
     cp.created = cp.modified = datetime.datetime(2026, 1, 1)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    prs.save(out_path)
-    build._norm_zip(out_path)
+    build.save_deck(prs, out_path)
     with open(out_path, "rb") as fh:
         report["sha256"] = hashlib.sha256(fh.read()).hexdigest()
     report["n_slides"] = len(report["slides"])

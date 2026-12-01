@@ -4,6 +4,10 @@ A Skill that applies a **target PowerPoint template** to an existing deck so tha
 pictures, tables and charts are scaled into the media area with their aspect kept (charts stay editable); notes are carried over; nothing of the content is lost. Audits then check inheritance, whole-deck consistency, content preservation and export parity, and every deviation is recorded slide by slide.
 Fix-ups afterwards are checked, versioned edits. No model calls, no network, no prepared answers. `SKILL.md` is the step-by-step use; this file explains method, limits and self-checks.
 
+## Changes in 1.1
+
+Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. Layout overrides via `map` also refresh the adapted deliverables. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
+
 ## Why it exists
 "Apply the template" usually means pasting the old shapes onto new slides: the old fonts, sizes and colours stay hard-coded, 4:3 positions float on a 16:9 canvas, charts and notes get lost, footers and slide numbers vanish, and nobody can show that the master was inherited.
 Here the content is rebuilt on placeholders, the old formatting is dropped on purpose, and the result is audited.

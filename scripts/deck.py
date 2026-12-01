@@ -418,6 +418,11 @@ class Editor:
         layout = tpl.layout_obj(self.prs, entry)
         self.renumber()
         sl = self.prs.slides.add_slide(layout)
+        try:
+            import build as _b
+            _b.fix_inherited_geometry(sl, layout)
+        except Exception:
+            pass
         phs = list(sl.placeholders)
         title_ph = next((p for p in phs if shape_kind(p) == "title"), None)
         bodies = sorted([p for p in phs if shape_kind(p) == "body"], key=lambda p: (p.left or 0, p.top or 0))
