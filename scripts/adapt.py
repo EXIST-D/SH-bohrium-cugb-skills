@@ -8,7 +8,6 @@ Needs python-pptx + lxml (+ pymupdf for the chart fallback). Nothing here calls 
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import io
 import os
@@ -24,6 +23,12 @@ import template as tpl  # noqa: E402
 
 EMU = 914400
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+
+def merged_cells(table):
+    return [(row, col, cell.span_height, cell.span_width)
+            for row, cells in enumerate(table.rows) for col, cell in enumerate(cells.cells)
+            if cell.is_merge_origin]
 
 
 def _runs(p):
@@ -62,7 +67,11 @@ def read_source(path):
                 except Exception:
                     d["free"].append({"name": shp.name, "text": "", "geom": geom, "kind": "picture-unreadable"})
             elif k == "table":
-                d["tables"].append({"rows": [[c.text for c in r.cells] for r in shp.table.rows], "geom": geom, "name": shp.name})
+                tbl = shp.table
+                d["tables"].append({"rows": [[c.text for c in r.cells] for r in tbl.rows],
+                                    "merges": merged_cells(tbl), "widths": [col.width for col in tbl.columns],
+                                    "first_row": tbl.first_row, "first_col": tbl.first_col,
+                                    "geom": geom, "name": shp.name})
             elif k == "chart":
                 d["charts"].append({"shape": shp, "geom": geom, "name": shp.name})
             elif k == "footer":
@@ -150,30 +159,48 @@ def _grid(box, n):
 
 
 def clone_chart(src_shape, dst_slide, box):
-    """editable chart copy: chart part + embedded workbook cloned into the destination package, graphicFrame re-pointed and re-positioned"""
-    from pptx.parts.chart import ChartPart
+    """Copy the chart's OPC subtree. Cached values alone cannot support Edit Data."""
+    from pptx.opc.packuri import PackURI
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
-    from pptx.util import Emu
+    from pptx.oxml import parse_xml
     pkg = dst_slide.part.package
-    sp = src_shape.chart.part
-    partname = pkg.next_partname("/ppt/charts/chart%d.xml")
-    new = ChartPart.load(partname, sp.content_type, pkg, sp.blob)
-    try:
-        xlsx = sp.chart_workbook.xlsx_part
-        if xlsx is not None:
-            new.chart_workbook.update_from_xlsx_blob(xlsx.blob)
-    except Exception:
-        pass
-    rid = dst_slide.part.relate_to(new, RT.CHART)
-    el = copy.deepcopy(src_shape._element)
-    for c in el.iter("{http://schemas.openxmlformats.org/drawingml/2006/chart}chart"):
-        c.set("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id", rid)
-    used = [int(x) for x in dst_slide.shapes._spTree.xpath("//p:cNvPr/@id") if str(x).isdigit()]
-    el.xpath(".//p:cNvPr")[0].set("id", str(max(used + [1]) + 1))
-    dst_slide.shapes._spTree.append(el)
-    gf = dst_slide.shapes[-1]
-    gf.left, gf.top, gf.width, gf.height = Emu(box[0]), Emu(box[1]), Emu(box[2]), Emu(box[3])
-    return gf
+    taken = {p.partname for p in pkg.iter_parts()}
+    copied = {}
+    def copy_part(part):
+        if part.partname in copied:
+            return copied[part.partname]
+        name = part.partname
+        stem, suffix = os.path.splitext(name)
+        index = 1
+        while name in taken:
+            name = PackURI("%s-adapt%d%s" % (stem, index, suffix))
+            index += 1
+        taken.add(name)
+        clone = type(part).load(name, part.content_type, pkg, part.blob)
+        copied[part.partname] = clone
+        for rel in part.rels.values():
+            if rel.is_external:
+                continue
+            kind = rel.reltype.rsplit("/", 1)[-1]
+            if kind not in ("package", "image", "chartUserShapes", "chartStyle", "chartColorStyle", "themeOverride", "theme"):
+                raise ValueError("unsupported chart dependency %s" % kind)
+            copy_part(rel.target_part)
+        # Keeping each part in its original directory lets the loader resolve
+        # the source Targets using their original names, while storing cloned
+        # part objects as targets and preserving the rIds used in the chart.
+        clone.rels.load_from_xml(name.baseURI, parse_xml(part.rels.xml), copied)
+        return clone
+
+    src_chart = src_shape.chart.part
+    clone = copy_part(src_chart)
+    rid = dst_slide.part.relate_to(clone, RT.CHART)
+    element = dst_slide.shapes._add_chart_graphicFrame(rid, *box)
+    metadata = element.xpath(".//p:cNvPr")[0]
+    original = src_shape._element.xpath(".//p:cNvPr")[0]
+    for key in ("name", "title", "descr"):
+        if original.get(key):
+            metadata.set(key, original.get(key))
+    return dst_slide.shapes[-1]
 
 
 def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=None, before_pdf=None, crops_dir=None):
@@ -334,10 +361,17 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                     size = 14.0
                     while size > 9 and len(rows) * size * 1.9 > H / 12700.0:
                         size -= 1
-                    build._native_table(sl, rows, L, T, W, min(H, int(len(rows) * size * 1.9 * 12700)), size, item["name"], ea_font)
+                    table = build._native_table(sl, rows, L, T, W, min(H, int(len(rows) * size * 1.9 * 12700)), size, item["name"], ea_font).table
+                    total = sum(item["widths"])
+                    if total:
+                        for col, width in zip(table.columns, item["widths"]):
+                            col.width = max(1, round(W * width / total))
+                    table.first_row, table.first_col = item["first_row"], item["first_col"]
+                    for row, col, height, width in item["merges"]:
+                        table.cell(row, col).merge(table.cell(row + height - 1, col + width - 1))
                     if len(rows) * size * 1.9 > H / 12700.0:
                         rec["overflow_risk"].append("table '%s' (%d rows) may not fit its area at %.0fpt" % (item["name"], len(rows), size))
-                    rec["media"].append({"kind": "table", "name": item["name"], "rows": len(rows), "font_pt": size})
+                    rec["media"].append({"kind": "table", "name": item["name"], "rows": len(rows), "font_pt": size, "merged_ranges": item["merges"]})
                 else:
                     try:
                         gf = clone_chart(item["shape"], sl, [L, T, W, H])

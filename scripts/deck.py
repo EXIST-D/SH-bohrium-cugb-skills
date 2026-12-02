@@ -39,6 +39,11 @@ def _ph_name(sh):
 
 
 def shape_kind(sh):
+    # A filled chart/table placeholder is a GraphicFrame and has no text frame.
+    if sh.has_chart:
+        return "chart"
+    if sh.has_table:
+        return "table"
     if sh.is_placeholder:
         n = _ph_name(sh)
         if "TITLE" in n and "SUB" not in n:
@@ -52,10 +57,6 @@ def shape_kind(sh):
         return "body"
     if sh.shape_type == 13:
         return "picture"
-    if getattr(sh, "has_table", False) and sh.has_table:
-        return "table"
-    if getattr(sh, "has_chart", False) and sh.has_chart:
-        return "chart"
     if sh.shape_type == 6:
         return "group"
     if sh.has_text_frame:

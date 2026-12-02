@@ -11,6 +11,10 @@ No paper and no template? See "Other modes". Nothing calls a model or the networ
 
 ## Working with batches
 
+For a chart or table in the starting deck, run `prepare` and read `content_preservation.md` after the final edit. The adapter carries the chart part and its workbook into the target package, preserves table column proportions and merged headings, then reopens the saved deck to compare chart instructions, workbook content and table grids. Chart caches alone cannot establish that PowerPoint's Edit Data operation will work. External workbook links retain their original target and require that target to remain available. A chart dependency outside the supported chart, style, theme, drawing, image and workbook parts goes through the existing render fallback and is recorded.
+
+To exercise this path on a fictional two-slide input, run `python examples/verify_native_media.py NEW_WORK_DIRECTORY`. The test checks the package after a real LibreOffice export. Public workflow used for comparison: [shaxiaoguang123, q09](https://github.com/shaxiaoguang123/bohrium-cugb-round2-skills/tree/main/q09).
+
 Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. Layout overrides via `map` also refresh the adapted deliverables. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
 
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests

@@ -9,6 +9,7 @@ Nothing here calls a model.
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 import os
 import re
 import sys
@@ -184,6 +185,20 @@ def deck_content(snap):
     return out
 
 
+def chart_fingerprint(shape):
+    """Identify chart instructions and the data object to which Edit Data resolves."""
+    part = shape.chart.part
+    xml_hash = hashlib.sha256(part.blob).hexdigest()
+    rid = part._element.xlsx_part_rId
+    if not rid:
+        return (xml_hash, "cached values")
+    if rid not in part.rels:
+        return (xml_hash, "missing relationship")
+    rel = part.rels[rid]
+    data = rel.target_ref if rel.is_external else hashlib.sha256(rel.target_part.blob).hexdigest()
+    return (xml_hash, data)
+
+
 def content_preservation(src, prs_new, waived=None):
     """src = adapt.read_source() result, prs_new = Presentation of the adapted deck -> per slide missing items"""
     rows, miss_total = [], 0
@@ -210,7 +225,22 @@ def content_preservation(src, prs_new, waived=None):
         npic = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "picture")
         nch = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "chart")
         ntb = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "table")
-        picture_total = npic + (0 if nch >= len(s["charts"]) else 0)
+        from adapt import merged_cells
+        charts = Counter(chart_fingerprint(sh) for sh in nsl.shapes if sh.has_chart)
+        for item in s["charts"]:
+            fingerprint = chart_fingerprint(item["shape"])
+            if fingerprint[1] == "missing relationship" or charts[fingerprint] == 0:
+                missing.append("chart settings or linked data: %s" % item["name"])
+            else:
+                charts[fingerprint] -= 1
+        grids = Counter((len(sh.table.rows), len(sh.table.columns), tuple(merged_cells(sh.table)))
+                        for sh in nsl.shapes if sh.has_table)
+        for item in s["tables"]:
+            grid = (len(item["rows"]), len(item["widths"]), tuple(item["merges"]))
+            if not grids[grid]:
+                missing.append("table grid or merged cells: %s" % item["name"])
+            else:
+                grids[grid] -= 1
         if npic < len(s["pictures"]):
             missing.append("pictures: %d of %d" % (npic, len(s["pictures"])))
         if ntb < len(s["tables"]):
