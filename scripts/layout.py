@@ -127,9 +127,12 @@ def _separate_containers(layer, ids, nmap, groups, edges, back):
             if len(kids) < 2:
                 continue
             spans = {k: (min(layer[i] for i in members[k]), max(layer[i] for i in members[k])) for k in kids}
-            prev_max = None
+            prev_max, prev_span = None, None
             for k in sorted(kids, key=lambda k: (spans[k][0], spans[k][1])):
                 lo, hi = spans[k]
+                if prev_span is not None and lo == hi and prev_span == (lo, hi):
+                    continue  # parallel one-row groups (e.g. two target regions) stay side by side in that row
+                prev_span = (lo, hi)
                 if prev_max is not None and lo <= prev_max:
                     sh = prev_max + 1 - lo
                     for i in members[k]:
@@ -300,14 +303,18 @@ def layout(nodes, edges, groups, opts):
             return len(b_ - a_) * (o["group_pad"] + 24) + len(a_ - b_) * o["group_pad"]
         if not horizontal:
             y = o["margin"] + o["title_h"]
-            width = {l: sum(boxes[i]["w"] for i in layers[l]) + gx * (len(layers[l]) - 1) for l in L}
+            def sep(a_, b_):  # extra room where neighbours in a row belong to different container groups (their boxes need a gap)
+                ca = [g for g in _group_chain(nmap[a_].get("group"), gmap) if gmap[g].get("kind") not in ("compartment", "band", "lane")]
+                cb = [g for g in _group_chain(nmap[b_].get("group"), gmap) if gmap[g].get("kind") not in ("compartment", "band", "lane")]
+                return o["group_pad"] * (len(set(ca) ^ set(cb)) and 2) if ca != cb else 0
+            width = {l: sum(boxes[i]["w"] for i in layers[l]) + gx * (len(layers[l]) - 1) + sum(sep(a_, b_) for a_, b_ in zip(layers[l], layers[l][1:])) for l in L}
             W0 = max(width.values()) if width else 300
             for li, l in enumerate(L):
                 rh = max(boxes[i]["h"] for i in layers[l])
                 x = o["margin"] + (W0 - width[l]) / 2.0
-                for i in layers[l]:
+                for k_, i in enumerate(layers[l]):
                     boxes[i]["x"], boxes[i]["y"] = x, y + (rh - boxes[i]["h"]) / 2.0
-                    x += boxes[i]["w"] + gx
+                    x += boxes[i]["w"] + gx + (sep(i, layers[l][k_ + 1]) if k_ + 1 < len(layers[l]) else 0)
                 y += rh + gy + (cgap(layers[l], layers[L[li + 1]]) if li + 1 < len(L) else 0)
             W, H = W0 + 2 * o["margin"], y - gy + o["margin"]
             gbox = {}
@@ -391,7 +398,13 @@ def layout(nodes, edges, groups, opts):
             else:
                 g["x"] += dx
         W = mw
-    routes = route_edges(edges, boxes, o, mode, back)
+    headers = {}
+    for gid, box in gbox.items():
+        label = gmap[gid].get("label")
+        if label:
+            headers["group " + gid] = {"x": box["x"] + 8, "y": box["y"] + 3,
+                                       "w": T.width(label, o["font"] - 1) + 6, "h": o["font"] + 3}
+    routes = route_edges(edges, boxes, o, mode, back, headers, (W, H))
     # ---- checks
     keys = list(boxes)
     for a in range(len(keys)):
@@ -437,7 +450,7 @@ def _anchor(b, side, k=0, n=1):
     return (b["x"], b["y"] + b["h"] * f)
 
 
-def route_edges(edges, boxes, o, mode, back):
+def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
     horizontal = mode == "lr"
     use = {}
     plan = []
@@ -462,30 +475,38 @@ def route_edges(edges, boxes, o, mode, back):
         k1, n1 = use[(e["from"], s1)].index(e["id"]), len(use[(e["from"], s1)])
         k2, n2 = use[(e["to"], s2)].index(e["id"]), len(use[(e["to"], s2)])
         p, q = _anchor(a, s1, k1, n1), _anchor(b, s2, k2, n2)
-        others = [bb for nid, bb in boxes.items() if nid not in (e["from"], e["to"])]
+        obstacles = {nid: bb for nid, bb in boxes.items() if nid not in (e["from"], e["to"])}
+        obstacles.update(headers or {})
         pts = [p, q]
-        through = [nid for nid, bb in boxes.items() if nid not in (e["from"], e["to"]) and _seg_hits_box(p, q, bb)]
+        through = [nid for nid, bb in obstacles.items() if _seg_hits_box(p, q, bb)]
         if through:
             if s1 in ("b", "t"):
                 my = (p[1] + q[1]) / 2.0
                 cand = [[p, (p[0], my), (q[0], my), q]]
                 lane = 28 + lane_step * lanes["n"]
                 for off in (lane, lane + 26):
-                    cand.append([p, (p[0], p[1] + (14 if s1 == "b" else -14)), (max(a["x"] + a["w"], b["x"] + b["w"]) + abs(off), p[1] + (14 if s1 == "b" else -14)), (max(a["x"] + a["w"], b["x"] + b["w"]) + abs(off), q[1] + (-14 if s2 == "t" else 14)), (q[0], q[1] + (-14 if s2 == "t" else 14)), q])
+                    py = p[1] + (14 if s1 == "b" else -14)
+                    qy = q[1] + (-14 if s2 == "t" else 14)
+                    for x in (max(a["x"] + a["w"], b["x"] + b["w"]) + off, min(a["x"], b["x"]) - off):
+                        cand.append([p, (p[0], py), (x, py), (x, qy), (q[0], qy), q])
             else:
                 mx = (p[0] + q[0]) / 2.0
                 cand = [[p, (mx, p[1]), (mx, q[1]), q]]
                 for off in (30, 60):
-                    ty = min(a["y"], b["y"]) - off
-                    cand.append([p, (p[0] + (14 if s1 == "r" else -14), p[1]), (p[0] + (14 if s1 == "r" else -14), ty), (q[0] + (-14 if s2 == "l" else 14), ty), (q[0] + (-14 if s2 == "l" else 14), q[1]), q])
+                    px = p[0] + (14 if s1 == "r" else -14)
+                    qx = q[0] + (-14 if s2 == "l" else 14)
+                    for y in (min(a["y"], b["y"]) - off, max(a["y"] + a["h"], b["y"] + b["h"]) + off):
+                        cand.append([p, (px, p[1]), (px, y), (qx, y), (qx, q[1]), q])
             best = None
             for c in cand:
-                hit = [nid for nid, bb in boxes.items() if nid not in (e["from"], e["to"]) and any(_seg_hits_box(c[i], c[i + 1], bb) for i in range(len(c) - 1))]
-                if best is None or len(hit) < len(best[1]):
-                    best = (c, hit)
-                if not hit:
-                    break
-            pts, through = best
+                segments = list(zip(c, c[1:]))
+                hit = [nid for nid, bb in obstacles.items() if any(_seg_hits_box(i, j, bb) for i, j in segments)]
+                outside = bounds and any(x < 2 or x > bounds[0]-2 or y < 2 or y > bounds[1]-2 for x, y in c)
+                crosses = sum(_intersect(i, j, aa, bb) for r in routes.values() for aa, bb in zip(r["pts"], r["pts"][1:]) for i, j in segments)
+                score = (bool(outside), len(hit), crosses, sum(math.dist(i, j) for i, j in segments))
+                if best is None or score < best[0]:
+                    best = (score, c, hit)
+            _, pts, through = best
             if len(pts) > 4:
                 lanes["n"] += 1
         elif abs(p[0] - q[0]) > 1 and abs(p[1] - q[1]) > 1 and e.get("route") == "orth":

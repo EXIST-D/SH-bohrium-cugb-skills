@@ -165,16 +165,16 @@ def scene_checks(sc):
 
 
 # ------------------------------------------------------------------------------------------------ exports
-def export_all(sc, spec, out_dir, name="figure"):
+def export_all(sc, spec, out_dir, name="figure", width_mm=None):
     fig = spec["figure"]
     dpi = int(fig.get("dpi") or 300)
     os.makedirs(out_dir, exist_ok=True)
     svg_path, png_path, pdf_path = [os.path.join(out_dir, "%s.%s" % (name, e)) for e in ("svg", "png", "pdf")]
-    with open(svg_path, "w", encoding="utf-8") as fh:
-        fh.write(S.to_svg(sc))
-    im = S.to_png(sc, dpi=dpi)
+    with open(svg_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(S.to_svg(sc, width_mm))
+    im = S.to_png(sc, dpi=dpi, width_mm=width_mm)
     im.save(png_path, dpi=(dpi, dpi))
-    pdfinfo = S.to_pdf(sc, pdf_path)
+    pdfinfo = S.to_pdf(sc, pdf_path, width_mm=width_mm)
     with open(os.path.join(out_dir, name + ".source.json"), "w", encoding="utf-8") as fh:
         json.dump(spec, fh, ensure_ascii=False, indent=1, sort_keys=True)
     return {"svg": svg_path, "png": png_path, "pdf": pdf_path, "source": os.path.join(out_dir, name + ".source.json"), "dpi": dpi, "png_size": list(im.size), "pdf_fonts": pdfinfo, "image": im}
@@ -236,12 +236,13 @@ def export_checks(sc, spec, exp, width_mm):
     return out, facts
 
 
-def deterministic(spec, index, default_kind, svg_path):
+def deterministic(spec, index, default_kind, svg_path, width_mm=None):
     try:
         r = build_scene(json.loads(json.dumps(spec)), index, default_kind)
         if r["scene"] is None:
             return None
-        return hashlib.sha1(S.to_svg(r["scene"]).encode()).hexdigest() == hashlib.sha1(open(svg_path, "rb").read()).hexdigest()
+        with open(svg_path, "rb") as fh:
+            return S.to_svg(r["scene"], width_mm).encode("utf-8") == fh.read()
     except Exception:
         return None
 
@@ -273,6 +274,10 @@ def source_map(spec, index, res, issues):
         rows.append({"type": "edge", "id": e["id"], "from": e["from"], "to": e["to"], "relation": e["type"], "confidence": e.get("confidence"), "anchors": e["anchors"], "sources": snippet(index, e["anchors"]), "flags": flagged.get(e["id"], []), "ack": e.get("ack")})
     for g in spec["groups"]:
         rows.append({"type": "group", "id": g["id"], "label": g["label"], "kind": g["kind"], "anchors": g["anchors"], "sources": snippet(index, g["anchors"]), "flags": flagged.get(g["id"], [])})
+    if res.get("mode") == "draw":
+        layout = res.get("layout") or {}
+        for row in rows:
+            row["rendered"] = row["id"] in layout.get(row["type"] + "s", {})
     for cid, dm in (res.get("datamap") or {}).items():
         for m in dm:
             rows.append({"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),

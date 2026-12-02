@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import csv
+import domain_evidence
 import glob
 import json
 import os
@@ -311,8 +313,9 @@ CHECK_GROUPS = [
     ("source_grounding", {"NODE_NO_SOURCE", "NODE_NOT_IN_SOURCE", "EDGE_NO_SOURCE", "EDGE_NOT_IN_SOURCE", "BAD_ANCHOR", "ITEM_NO_SOURCE", "ENTITY_NOT_IN_SOURCE", "QUOTE_NOT_VERBATIM", "TABLE_MISSING", "COLUMN_MISSING", "CLAIM_WEAK_SUPPORT",
                           "EDGE_ENDPOINTS_SPLIT", "NODE_BAD_GROUP", "EDGE_BAD_ENDPOINT", "GROUP_BAD_PARENT", "NO_NODES", "NO_PANELS", "PANEL_CHART_UNKNOWN"}),
     ("relation_type_and_direction", {"RELATION_TYPE_MISMATCH", "DIRECTION_CHECK", "RELATION_NOT_STATED", "UPSTREAM_BELOW", "LOCATION_CHECK", "STEP_NUMBERING", "STEP_ORDER", "STEP_BADGE", "STEP_VS_SOURCE_ORDER", "FLOW_ISOLATED", "FLOW_NO_START_OR_END",
+                                    "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED",
                                     "GENE_SYMBOL_CASE", "PROTEIN_ITALIC", "GENE_TO_GENE", "PART_OF_SAME_GROUP", "ORPHAN_NODE", "SELF_LOOP", "DUPLICATE_EDGE", "DUPLICATE_NODE"}),
-    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
+    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
                                "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES"}),
     ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
@@ -428,12 +431,13 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
             print_issues(issues)
         return res, issues
     issues += FB.scene_checks(sc)
-    exp = FB.export_all(sc, spec, out)
+    print_width = width_mm_of(spec, constraints) if spec["figure"].get("kind") in ("pathway", "apparatus", "route", "flow") else None
+    exp = FB.export_all(sc, spec, out, width_mm=print_width)
     ex_issues, facts = FB.export_checks(sc, spec, exp, width_mm_of(spec, constraints))
     issues += ex_issues
     more, more_notes = extra_exports(constraints, exp, out)
     exp["extra"] = more
-    det = FB.deterministic(spec, idx, conf.get("default_kind"), exp["svg"])
+    det = FB.deterministic(spec, idx, conf.get("default_kind"), exp["svg"], width_mm=print_width)
     facts["deterministic_rebuild"] = det
     classify(issues, spec)
     dm = FB.write_datamap(out, res.get("datamap") or {})
@@ -528,7 +532,9 @@ def write_source_map(out, rows):
                 head += "  [%s] '%s'" % (r["kind"], r["label"])
             elif r["type"] == "edge":
                 head += "  %s -%s-> %s" % (r["from"], r["relation"], r["to"])
-            elif r["type"] == "mark":
+            if r.get("rendered") is False:
+                head += " (omitted from figure)"
+            if r["type"] == "mark":
                 head += "  %s / %s = %s %s%s" % (r.get("series"), r.get("category"), r.get("value"), r.get("unit") or "", (" +- " + str(r["error"]) + " (" + str(r.get("error_kind")) + ")") if r.get("error") else "")
             fh.write("- **%s**%s\n" % (head, "  FLAGS: " + ", ".join(r["flags"]) if r.get("flags") else ""))
             for s in r.get("sources") or []:
@@ -583,6 +589,11 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
     case_id = (case or {}).get("case_id") or (case or {}).get("id") or "unknown"
     ent = [{"id": n["id"], "label": T.plain(n["label"]), "kind": n["kind"], "group": n.get("group"), "sources": n["anchors"]} for n in spec["nodes"]]
     rel = [{"id": e["id"], "from": e["from"], "to": e["to"], "type": e["type"], "confidence": e.get("confidence"), "sources": e["anchors"]} for e in spec["edges"]]
+    if res.get("mode") == "draw":
+        layout = res.get("layout") or {}
+        for entries, name in ((ent, "nodes"), (rel, "edges")):
+            for entry in entries:
+                entry["rendered"] = entry["id"] in layout.get(name, {})
     svg = exp["svg"] if exp else None
     values = {
         "case_id": case_id,
@@ -598,6 +609,17 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
         "exceptions": exceptions,
     }
     fields = FB.contract_fields(case)
+    if spec["figure"].get("kind") in ("apparatus", "route", "flow"):
+        register = os.path.join(out, "stream_register.csv")
+        rendered = ((res.get("layout") or {}).get("edges") or {})
+        labels = {n["id"]: T.plain(n["label"]) for n in spec["nodes"]}
+        with open(register, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(("svg_id", "from_device", "to_device", "medium", "source_anchors"))
+            for e in spec["edges"]:
+                if e["type"] in ("material_flow", "signal_flow", "energy_flow") and e["id"] in rendered:
+                    writer.writerow(("edge-" + e["id"], labels[e["from"]], labels[e["to"]], e["type"], " ".join(e["anchors"])))
+        values["content_map"]["stream_register"] = register
     result, unfilled = {}, []
     for f in fields:
         if f in values:
@@ -699,6 +721,7 @@ def cmd_prepare(a):
         if mode == "edit":
             P("MODE: edit")
     if mode == "build":
+        show_domain_hints(idx, kind, 8)
         rows = fsrc.relation_candidates(idx, limit=30)
         if rows and kind != "chart":
             P("\nRELATION CANDIDATES (cue sentences; entities are guesses; YOU decide type and direction; passive = the first-named entity may be the target):")
@@ -770,7 +793,7 @@ def cmd_cites(a):
     if m:
         n = m.group(1)
         kind = "tab" if re.match(r"^(table|tab)", q, re.I) else "fig"
-        rx = re.compile(r"\b(?:Fig(?:ure)?s?\.?)\s*%s\b" % re.escape(n), re.I) if kind == "fig" else re.compile(r"\bTable\s*%s\b" % re.escape(n), re.I)
+        rx = re.compile(r"(?:\b(?:Fig(?:ure)?s?\.?)\s*|图\s*)%s(?![0-9])" % re.escape(n), re.I) if kind == "fig" else re.compile(r"(?:\bTable\s*|表\s*)%s(?![0-9])" % re.escape(n), re.I)
         cap = idx.resolve("%s:%s" % (kind, n))
         if cap:
             P("--- %s:%s caption (p.%s)\n%s\n" % (kind, n, cap.get("page"), cap["text"][:700]))
@@ -786,9 +809,18 @@ def cmd_cites(a):
     return 0
 
 
+def show_domain_hints(index, kind, limit):
+    hints = list(domain_evidence.review_hints(index, kind, limit))
+    if hints:
+        P("\nEvidence to review (select endpoints and confirm in context):")
+        for anchor, flags, sentence in hints:
+            P("  @%-9s [%s] %s" % (anchor, flags, sentence[:200]))
+
+
 def cmd_rels(a):
     inp, w, out = dirs(a)
     idx, info, notes = build_index(a)
+    show_domain_hints(idx, skill_conf().get("default_kind"), int(a.limit))
     rows = fsrc.relation_candidates(idx, limit=int(a.limit))
     for r in rows:
         P("%-9s %-28s %s%s | %s" % (r["anchor"], ",".join(r["types"]), "PASSIVE " if r["passive"] else "", ", ".join(r["entities"][:5]), r["text"]))
@@ -805,7 +837,7 @@ def cmd_spec(a):
         P("no `=== kind id` blocks found on stdin. Blocks: figure | group | node | edge | legend | chart | panel | drop (see SKILL.md)")
         return 1
     spec = load_spec(w, st.get("kind"))
-    if spec["figure"].get("draft") and any(b["kind"] in ("node", "edge", "chart", "panel", "group") for b in blocks) and not getattr(a, "keep_draft", False):
+    if spec["figure"].get("draft") and any(b["kind"] in ("node", "edge", "chart", "panel", "group", "graph") for b in blocks) and not getattr(a, "keep_draft", False):
         spec = fspec.new_spec()
         spec["figure"]["kind"] = st.get("kind") or skill_conf().get("default_kind")
         P("(the auto-draft is replaced by your blocks)")

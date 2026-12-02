@@ -1,6 +1,6 @@
 ---
 name: pathway-figure-ledger
-description: "Draw a biological mechanism or signalling pathway from a paper PDF or text (genes, proteins, complexes, ligands, compartments, activation / inhibition / binding / phosphorylation / translocation / feedback) as a layered editable SVG plus PNG and PDF. Gene and protein names, every arrow and its type and direction must be found in the cited source sentence - an inhibition drawn as activation, a reversed upstream/downstream, a gene name or number that is not in the source is refused and left out of the figure. Compartment bands (extracellular, membrane, cytoplasm, nucleus ...), gene-vs-protein typography, location cues, step order, legend, text fit and export checks, element-level edit record. Use for pathway / mechanism / cascade / regulatory-network figure tasks. English and Chinese."
+description: "Draw a biological mechanism or signalling pathway from a paper PDF or text (genes, proteins, complexes, ligands, compartments, activation / inhibition / binding / phosphorylation / translocation / feedback) as a layered editable SVG plus PNG and PDF. Check named endpoints against a cited clause, including supported active/passive, negated and tentative predicates. Draw unsigned influence with a hollow diamond. Compartment bands (extracellular, membrane, cytoplasm, nucleus ...), gene-vs-protein typography, location cues, step order, legend, text fit and export checks, element-level edit record. Use for pathway / mechanism / cascade / regulatory-network figure tasks. English and Chinese."
 ---
 
 # pathway-figure-ledger
@@ -23,16 +23,15 @@ Biological mechanism / signalling pathway figure with a source ledger. Input: th
 SK=/skills/weekly-skill
 python3 $SK/scripts/figctl.py prepare            # work order, sources (sections / figures / tables / data tables), relation candidates, KIND, export constraints
 python3 $SK/scripts/figctl.py read E012 fig:2    # exact source text, by anchor (D:table#r3cValue for data cells)
-python3 $SK/scripts/figctl.py spec <<'EOF'       # the figure as blocks; verified and rebuilt at once (see "Spec blocks")
-=== node a
-label: Name as in the source
-kind: protein
-source: @E012.1
-=== edge e1
-from: a
-to: b
-type: activates
-source: @E012.1
+python3 $SK/scripts/figctl.py spec <<'EOF'       # the figure; verified against the sources and rebuilt + saved at once
+=== figure
+kind: pathway
+title: What the figure shows
+=== graph
+group g1 | First zone | compartment | 1
+in g1: Name A
+Name A -> Name B @E012.1
+Name B -| Name C : label on the arrow @E012.3
 EOF
 python3 $SK/scripts/figctl.py make               # final: exports + source map + edit record + result.json
 ```
@@ -41,7 +40,8 @@ Other commands: `cites 3` / `cites Wnx7` (every sentence that mentions Figure 3 
 `prepare` prints the **raw work order and case.json**: they fix the kind of figure, formats, size and any constraints. **The work order wins.** Paths: `FIGCTL_INPUT` `/input`, `FIGCTL_WORK` `/app/work/figctl`, `FIGCTL_OUT` `/app/output`.
 
 ## Spec blocks (all fields: `figctl.py format` or `references/spec-format.md`)
-`=== figure` (kind, title, width_mm, dpi) | `=== group <id>` (label, kind compartment|container|lane, order, parent) | `=== node <id>` (label, alias, kind, group, badge, source) | `=== edge <id>` (from, to, type, label, source) | `=== chart <id>` | `=== panel <id>` | `=== drop <id>`.
+**`=== graph` is the fast way**: one line per relation, `A -> B @E012.3` (`->` activates, `-|` inhibits, `--` binds, `-P->` phosphorylates, `~>` transports, `=>` flows, `..>` indirect, `-[type]->` any type), `group <id> | <label> | <kind> | <order>`, `in <group>: A, B`, `node <id> | <label> | <kind> | <group> | @anchors | alias: x; y | badge: 3`. Nodes named in relation lines are created with that line's anchors.
+Also: `=== figure` (kind, title, width_mm, dpi) | `=== group <id>` | `=== node <id>` | `=== edge <id>` (the long form, one field per line) | `=== chart <id>` | `=== panel <id>` | `=== drop <id>`.
 A block with an existing id replaces it. **`source: @anchor` is required** on every node, edge and claim: the label must occur in the cited text, an edge needs both endpoints in the cited sentence with the stated relation word, numbers and units must be the source's.
 Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate choice that triggers a warning: `ack: reason`.
 
@@ -61,7 +61,8 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 ## Pathway: specifics
 * **Compartments** are `group` blocks with `kind: compartment` and an `order:` from outside to inside (1 extracellular, 2 membrane, 3 cytoplasm, 4 nucleus ...); the cascade is laid out along that order. An upstream node placed below its target gets `UPSTREAM_BELOW`.
 * **Edge types.** `activates` (promotes, induces, upregulates), `inhibits` (represses, blocks, antagonises), `binds` (interacts, recruits, dimerises), `phosphorylates`, `transports` (translocates, imports), `produces`, `feedback`. The source sentence must carry a cue word of that family; a sentence that says *activates* under an `inhibits` edge is `RELATION_TYPE_MISMATCH`.
-* **Direction.** Active voice: subject -> object. Passive (`X is inhibited by Y`): Y -> X. The checker looks at the nearest mention pair and warns (`DIRECTION_CHECK`); acknowledge a deliberate choice with `ack: reason` on the edge.
+* **Direction and sign.** For an explicit predicate such as 'Rilo is inhibited by Pavo', draw Pavo to Rilo with a T-bar. A negated predicate, a reversed simple claim or endpoints split across independent clauses receives an error. Other phrasings use cue-based checks and need review.
+* **Uncertainty.** Use `A -[unknown_influence]-> B @E003.2` for a stated influence whose sign is unspecified. The edge and legend use a hollow diamond. For 'may activate', keep the positive direction, label it 'proposed' and set `confidence: weak` in the edge block. See [notation and evidence examples](references/domain-guide.md).
 * **Genes vs proteins.** `kind: gene` is italic; human symbols are CAPITALS, mouse symbols capitalised (`species: human|mouse` in the figure block); protein names are not italic.
 * **Feedback.** Mark the closing edge of a loop with `route: feedback` (drawn dashed, kept out of the layering) so that the cascade still reads top to bottom.
 * **Location.** A receptor in the cytoplasm band, or a node placed where the cited clause says otherwise, gives `LOCATION_CHECK`.

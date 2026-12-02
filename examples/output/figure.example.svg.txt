@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="560px" height="971px" viewBox="0 0 560 971" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="180mm" height="329.046mm" viewBox="0 0 560.0000 1023.7000" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
   <title>Fictional Wnx7 signalling (test)</title>
   <desc></desc>
-  <rect id="background" x="0" y="0" width="560" height="971" fill="#ffffff"/>
+  <rect id="background" x="0" y="0" width="560" height="1023" fill="#ffffff"/>
   <g id="layer-groups" inkscape:groupmode="layer" inkscape:label="groups">
     <g id="group-extra" data-label="Extracellular space" data-role="group">
       <rect id="group-extra-box" x="20.00" y="84.00" width="520.00" height="102.00" rx="6.00" fill="#F4F8FC" stroke="#B7C3D3" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
@@ -30,89 +30,93 @@
     </g>
   </g>
   <g id="layer-edges" inkscape:groupmode="layer" inkscape:label="edges">
-    <g id="edge-e1" data-label="wnx7 binds frzl2" data-src="E002.1" data-role="edge">
-      <line id="edge-e1-line" x1="270.00" y1="164.75" x2="270.00" y2="240.00" stroke="#555555" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle id="edge-e1-end" cx="270.00" cy="240.00" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle id="edge-e1-start" cx="270.00" cy="164.75" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="edge-e_wnx7_frzl2" data-label="wnx7 binds frzl2" data-src="E002.1" data-role="edge">
+      <line id="edge-e_wnx7_frzl2-line" x1="270.00" y1="164.75" x2="270.00" y2="240.00" stroke="#555555" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle id="edge-e_wnx7_frzl2-end" cx="270.00" cy="240.00" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle id="edge-e_wnx7_frzl2-start" cx="270.00" cy="164.75" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
-    <g id="edge-e2" data-label="frzl2 activates dvlx" data-src="E002.2" data-role="edge">
-      <line id="edge-e2-line" x1="254.00" y1="276.75" x2="267.50" y2="340.26" stroke="#222222" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-e2-head" points="270.00,352.00 263.10,341.20 271.91,339.33" fill="#222222" stroke="none"/>
+    <g id="edge-e_frzl2_dvlx" data-label="frzl2 activates dvlx" data-src="E002.2" data-role="edge">
+      <line id="edge-e_frzl2_dvlx-line" x1="254.00" y1="276.75" x2="267.50" y2="340.26" stroke="#222222" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_frzl2_dvlx-head" points="270.00,352.00 263.10,341.20 271.91,339.33" fill="#222222" stroke="none"/>
     </g>
-    <g id="edge-e3" data-label="dvlx inhibits axn" data-src="E003.1" data-role="edge">
-      <line id="edge-e3-line" x1="270.00" y1="388.75" x2="270.00" y2="433.55" stroke="#B71C1C" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <line id="edge-e3-bar" x1="260.00" y1="433.55" x2="280.00" y2="433.55" stroke="#B71C1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="edge-e_dvlx_axn" data-label="dvlx inhibits axn" data-src="E003.1" data-role="edge">
+      <line id="edge-e_dvlx_axn-line" x1="270.00" y1="388.75" x2="270.00" y2="433.55" stroke="#B71C1C" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <line id="edge-e_dvlx_axn-bar" x1="260.00" y1="433.55" x2="280.00" y2="433.55" stroke="#B71C1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
-    <g id="edge-e4" data-label="axn inhibits bcat1" data-src="E003.2" data-role="edge">
-      <line id="edge-e4-line" x1="270.00" y1="470.30" x2="270.00" y2="515.10" stroke="#B71C1C" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <line id="edge-e4-bar" x1="260.00" y1="515.10" x2="280.00" y2="515.10" stroke="#B71C1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="edge-e_axn_bcat1" data-label="axn unknown_influence bcat1" data-src="E003.2" data-role="edge">
+      <line id="edge-e_axn_bcat1-line" x1="270.00" y1="470.30" x2="270.00" y2="503.10" stroke="#374151" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_axn_bcat1-head" points="270.00,515.10 265.20,509.10 270.00,503.10 274.80,509.10" fill="#ffffff" stroke="#374151" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
-    <g id="edge-e5" data-label="bcat1 binds tcf9" data-src="E004.1" data-role="edge">
-      <polyline id="edge-e5-line" points="270.00,551.85 270.00,565.85 346.00,565.85 346.00,691.40 254.00,691.40 254.00,705.40" fill="none" stroke="#555555" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle id="edge-e5-end" cx="254.00" cy="705.40" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle id="edge-e5-start" cx="270.00" cy="551.85" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="edge-e_bcat1_tcf9" data-label="bcat1 binds tcf9" data-src="E004.1" data-role="edge">
+      <polyline id="edge-e_bcat1_tcf9-line" points="270.00,551.85 270.00,565.85 194.00,565.85 194.00,691.40 254.00,691.40 254.00,705.40" fill="none" stroke="#555555" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle id="edge-e_bcat1_tcf9-end" cx="254.00" cy="705.40" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle id="edge-e_bcat1_tcf9-start" cx="270.00" cy="551.85" r="4.50" fill="#555555" stroke="#555555" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
-    <g id="edge-e6" data-label="tcf9 activates mycx" data-src="E004.1" data-role="edge">
-      <line id="edge-e6-line" x1="270.00" y1="742.15" x2="270.00" y2="774.95" stroke="#222222" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-e6-head" points="270.00,786.95 265.50,774.95 274.50,774.95" fill="#222222" stroke="none"/>
+    <g id="edge-e_tcf9_mycx" data-label="tcf9 activates mycx" data-src="E004.2" data-role="edge">
+      <line id="edge-e_tcf9_mycx-line" x1="270.00" y1="742.15" x2="270.00" y2="774.95" stroke="#222222" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_tcf9_mycx-head" points="270.00,786.95 265.50,774.95 274.50,774.95" fill="#222222" stroke="none"/>
     </g>
-    <g id="edge-e7" data-label="tcf9 activates dkkn1" data-src="E004.2" data-role="edge">
-      <line id="edge-e7-line" x1="286.00" y1="705.40" x2="272.60" y2="645.11" stroke="#222222" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <polygon id="edge-e7-head" points="270.00,633.40 277.00,644.14 268.21,646.09" fill="#222222" stroke="none"/>
+    <g id="edge-e_tcf9_dkkn1" data-label="tcf9 activates dkkn1" data-src="E004.3" data-role="edge">
+      <line id="edge-e_tcf9_dkkn1-line" x1="286.00" y1="705.40" x2="272.60" y2="645.11" stroke="#222222" stroke-width="2.0" stroke-dasharray="3 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_tcf9_dkkn1-head" points="270.00,633.40 277.00,644.14 268.21,646.09" fill="#222222" stroke="none"/>
+      <rect id="edge-e_tcf9_dkkn1-label-bg" x="247.88" y="643.05" width="60.25" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_tcf9_dkkn1-label" data-label="proposed">
+        <text id="edge-e_tcf9_dkkn1-label-r0" x="250.88" y="655.40" font-size="13.00" fill="#333" xml:space="preserve">proposed</text>
+      </g>
     </g>
-    <g id="edge-e8" data-label="dkkn1 inhibits frzl2" data-src="E004.2" data-role="edge">
-      <polyline id="edge-e8-line" points="270.00,596.65 270.00,582.65 368.00,582.65 368.00,290.75 286.00,290.75 286.00,276.75" fill="none" stroke="#B71C1C" stroke-width="2.0" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
-      <line id="edge-e8-bar" x1="296.00" y1="276.75" x2="276.00" y2="276.75" stroke="#B71C1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="edge-e_dkkn1_frzl2" data-label="dkkn1 inhibits frzl2" data-src="E004.4" data-role="edge">
+      <polyline id="edge-e_dkkn1_frzl2-line" points="270.00,596.65 270.00,582.65 394.00,582.65 394.00,290.75 286.00,290.75 286.00,276.75" fill="none" stroke="#B71C1C" stroke-width="2.0" stroke-dasharray="10 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <line id="edge-e_dkkn1_frzl2-bar" x1="296.00" y1="276.75" x2="276.00" y2="276.75" stroke="#B71C1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
   </g>
   <g id="layer-nodes" inkscape:groupmode="layer" inkscape:label="nodes">
-    <g id="node-wnx7" data-label="Wnx7" data-src="E002.1" data-role="node">
-      <rect id="node-wnx7-box" x="222.00" y="128.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <g id="node-wnx7-label" data-label="Wnx7">
-        <text id="node-wnx7-label-r0" x="250.88" y="152.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Wnx7</text>
-      </g>
-    </g>
-    <g id="node-frzl2" data-label="Frzl2" data-src="E002.1" data-role="node">
-      <rect id="node-frzl2-box" x="222.00" y="240.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <g id="node-frzl2-label" data-label="Frzl2">
-        <text id="node-frzl2-label-r0" x="253.38" y="264.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Frzl2</text>
-      </g>
-    </g>
-    <g id="node-dvlx" data-label="Dvlx" data-src="E002.2" data-role="node">
-      <rect id="node-dvlx-box" x="222.00" y="352.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <g id="node-dvlx-label" data-label="Dvlx">
-        <text id="node-dvlx-label-r0" x="255.50" y="376.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Dvlx</text>
-      </g>
-    </g>
-    <g id="node-axn" data-label="Axn-GSK" data-src="E003.1" data-role="node">
+    <g id="node-axn" data-label="Axn-GSK" data-src="E003.1 E003.2" data-role="node">
       <rect id="node-axn-box" x="222.00" y="433.55" width="96.00" height="36.75" rx="12.00" fill="#EFE6F7" stroke="#6A3D9A" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <rect id="node-axn-inner" x="226.00" y="437.55" width="88.00" height="28.75" rx="9.00" fill="none" stroke="#6A3D9A" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-axn-label" data-label="Axn-GSK">
         <text id="node-axn-label-r0" x="238.75" y="457.55" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Axn-GSK</text>
       </g>
     </g>
-    <g id="node-bcat1" data-label="Bcat1" data-src="E003.2" data-role="node">
+    <g id="node-wnx7" data-label="Wnx7" data-src="E002.1" data-role="node">
+      <rect id="node-wnx7-box" x="222.00" y="128.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-wnx7-label" data-label="Wnx7">
+        <text id="node-wnx7-label-r0" x="250.88" y="152.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Wnx7</text>
+      </g>
+    </g>
+    <g id="node-frzl2" data-label="Frzl2" data-src="E002.1 E002.2 E004.4" data-role="node">
+      <rect id="node-frzl2-box" x="222.00" y="240.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-frzl2-label" data-label="Frzl2">
+        <text id="node-frzl2-label-r0" x="253.38" y="264.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Frzl2</text>
+      </g>
+    </g>
+    <g id="node-dvlx" data-label="Dvlx" data-src="E002.2 E003.1" data-role="node">
+      <rect id="node-dvlx-box" x="222.00" y="352.00" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-dvlx-label" data-label="Dvlx">
+        <text id="node-dvlx-label-r0" x="255.50" y="376.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Dvlx</text>
+      </g>
+    </g>
+    <g id="node-bcat1" data-label="Bcat1" data-src="E003.2 E004.1" data-role="node">
       <rect id="node-bcat1-box" x="222.00" y="515.10" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-bcat1-label" data-label="Bcat1">
         <text id="node-bcat1-label-r0" x="250.88" y="539.10" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Bcat1</text>
       </g>
     </g>
-    <g id="node-tcf9" data-label="Tcf9" data-src="E004.1" data-role="node">
+    <g id="node-dkkn1" data-label="Dkkn1" data-src="E004.3 E004.4" data-role="node">
+      <rect id="node-dkkn1-box" x="222.00" y="596.65" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-dkkn1-label" data-label="Dkkn1">
+        <text id="node-dkkn1-label-r0" x="248.88" y="620.65" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Dkkn1</text>
+      </g>
+    </g>
+    <g id="node-tcf9" data-label="Tcf9" data-src="E004.1 E004.2 E004.3" data-role="node">
       <rect id="node-tcf9-box" x="222.00" y="705.40" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-tcf9-label" data-label="Tcf9">
         <text id="node-tcf9-label-r0" x="255.39" y="729.40" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Tcf9</text>
       </g>
     </g>
-    <g id="node-mycx" data-label="MYCX" data-src="E004.1" data-role="node">
+    <g id="node-mycx" data-label="MYCX" data-src="E004.2" data-role="node">
       <rect id="node-mycx-box" x="222.00" y="786.95" width="96.00" height="36.75" rx="8.00" fill="#E6F0FA" stroke="#0072B2" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="node-mycx-label" data-label="MYCX">
         <text id="node-mycx-label-r0" x="248.38" y="810.95" font-size="15.00" font-style="italic" fill="#1a1a1a" xml:space="preserve">MYCX</text>
-      </g>
-    </g>
-    <g id="node-dkkn1" data-label="Dkkn1" data-src="E004.2" data-role="node">
-      <rect id="node-dkkn1-box" x="222.00" y="596.65" width="96.00" height="36.75" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <g id="node-dkkn1-label" data-label="Dkkn1">
-        <text id="node-dkkn1-label-r0" x="248.88" y="620.65" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Dkkn1</text>
       </g>
     </g>
   </g>
@@ -123,14 +127,14 @@
   </g>
   <g id="layer-legend" inkscape:groupmode="layer" inkscape:label="legend">
     <g id="legend" data-label="Legend" data-role="legend">
-      <rect id="legend-box" x="12.00" y="877.70" width="536.00" height="78.00" rx="6.00" fill="#ffffff" stroke="#B7C3D3" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round"/>
-      <rect id="legend-protein-swatch" x="24.00" y="890.70" width="30.00" height="17.00" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-      <g id="legend-protein-label" data-label="Protein">
-        <text id="legend-protein-label-r0" x="68.00" y="903.70" font-size="13.00" fill="#222" xml:space="preserve">Protein</text>
-      </g>
-      <rect id="legend-complex-swatch" x="131.25" y="890.70" width="30.00" height="17.00" rx="8.00" fill="#EFE6F7" stroke="#6A3D9A" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect id="legend-box" x="12.00" y="877.70" width="536.00" height="130.00" rx="6.00" fill="#ffffff" stroke="#B7C3D3" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect id="legend-complex-swatch" x="24.00" y="890.70" width="30.00" height="17.00" rx="8.00" fill="#EFE6F7" stroke="#6A3D9A" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="legend-complex-label" data-label="Complex">
-        <text id="legend-complex-label-r0" x="175.25" y="903.70" font-size="13.00" fill="#222" xml:space="preserve">Complex</text>
+        <text id="legend-complex-label-r0" x="68.00" y="903.70" font-size="13.00" fill="#222" xml:space="preserve">Complex</text>
+      </g>
+      <rect id="legend-protein-swatch" x="141.50" y="890.70" width="30.00" height="17.00" rx="8.00" fill="#FDEBD3" stroke="#D55E00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-protein-label" data-label="Protein">
+        <text id="legend-protein-label-r0" x="185.50" y="903.70" font-size="13.00" fill="#222" xml:space="preserve">Protein</text>
       </g>
       <rect id="legend-gene-swatch" x="248.75" y="890.70" width="30.00" height="17.00" rx="8.00" fill="#E6F0FA" stroke="#0072B2" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="legend-gene-label" data-label="Gene">
@@ -151,6 +155,19 @@
       <line id="legend-inhibits-bar" x1="237.75" y1="931.70" x2="237.75" y2="917.70" stroke="#B71C1C" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
       <g id="legend-inhibits-label" data-label="inhibits / represses">
         <text id="legend-inhibits-label-r0" x="249.75" y="929.70" font-size="13.00" fill="#222" xml:space="preserve">inhibits / represses</text>
+      </g>
+      <line id="legend-unknown_influence-line" x1="24.00" y1="950.70" x2="52.00" y2="950.70" stroke="#374151" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="legend-unknown_influence-head" points="60.00,950.70 54.00,955.50 48.00,950.70 54.00,945.90" fill="#ffffff" stroke="#374151" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-unknown_influence-label" data-label="influence (sign unspecified)">
+        <text id="legend-unknown_influence-label-r0" x="68.00" y="955.70" font-size="13.00" fill="#222" xml:space="preserve">influence (sign unspecified)</text>
+      </g>
+      <line id="legend-qualified-line" x1="247.75" y1="950.70" x2="275.75" y2="950.70" stroke="#444444" stroke-width="2" stroke-dasharray="3 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-qualified-label" data-label="proposed / uncertain">
+        <text id="legend-qualified-label-r0" x="291.75" y="955.70" font-size="13.00" fill="#222" xml:space="preserve">proposed / uncertain</text>
+      </g>
+      <line id="legend-feedback-route-line" x1="24.00" y1="976.70" x2="52.00" y2="976.70" stroke="#444444" stroke-width="2" stroke-dasharray="10 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-feedback-route-label" data-label="feedback loop">
+        <text id="legend-feedback-route-label-r0" x="68.00" y="981.70" font-size="13.00" fill="#222" xml:space="preserve">feedback loop</text>
       </g>
     </g>
   </g>

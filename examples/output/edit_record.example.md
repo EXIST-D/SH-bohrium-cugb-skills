@@ -2,33 +2,14 @@
 
 The editable source is `figure.source.json` (the spec) and `figure.svg`. Every submission of blocks is one version; the diff lists element ids that were added / removed / changed, everything else is unchanged (same geometry, same text, same source anchors).
 
-## v001  (2026-11-30T08:26:58Z, +0s)  auto-draft
-- auto-draft: 2 unambiguous two-entity sentences (mention order = direction; dashed = unverified)
+## v001  (2026-12-02T05:26:31Z, +1s)  auto-draft
+- auto-draft: 4 unambiguous two-entity sentences (mention order = direction; dashed = unverified)
 
-## v002  (2026-11-30T08:26:59Z, +1s)  spec
+## v002  (2026-12-02T05:26:34Z, +4s)  spec
 - figure: kind, species, title
-- group extra added
-- group mem added
-- group cyto added
-- group nuc added
-- node wnx7 added
-- node frzl2 added
-- node dvlx added
-- node axn added
-- node bcat1 added
-- node tcf9 added
-- node mycx added
-- node dkkn1 added
-- edge e1 added
-- edge e2 added
-- edge e3 added
-- edge e4 added
-- edge e5 added
-- edge e6 added
-- edge e7 added
-- edge e8 added
-- element diff: 60 added, 10 removed, 20 changed, 2 unchanged (6% preserved)
-  - changed: edge-e1, edge-e1-line, edge-e2, edge-e2-head, edge-e2-line, legend-activates-head, legend-activates-label, legend-activates-line, legend-box, legend-protein-label, legend-protein-swatch, node-bcat1-box ...
-  - removed: draft-banner, edge-e1-head, edge-e2-P, edge-e2-P-t, legend-phosphorylates-head, legend-phosphorylates-label, legend-phosphorylates-line, node-destruction_complex, node-destruction_complex-box, node-destruction_complex-label
-  - added: edge-e1-end, edge-e1-start, edge-e3, edge-e3-bar, edge-e3-line, edge-e4, edge-e4-bar, edge-e4-line, edge-e5, edge-e5-end, edge-e5-line, edge-e5-start ...
+- graph: 8 edge(s), 7 new node(s) (Wnx7, Frzl2, Dvlx, Bcat1, Dkkn1, Tcf9, MYCX), 4 group(s)
+- element diff: 60 added, 16 removed, 29 changed, 2 unchanged (4% preserved)
+  - changed: legend-activates-head, legend-activates-label, legend-activates-line, legend-box, legend-inhibits-bar, legend-inhibits-label, legend-inhibits-line, legend-protein-label, legend-protein-swatch, legend-qualified-label, legend-qualified-line, node-bcat1 ...
+  - removed: draft-banner, edge-e1, edge-e1-head, edge-e1-line, edge-e2, edge-e2-head, edge-e2-line, edge-e3, edge-e3-head, edge-e3-line, edge-e4, edge-e4-bar ...
+  - added: edge-e_axn_bcat1, edge-e_axn_bcat1-head, edge-e_axn_bcat1-line, edge-e_bcat1_tcf9, edge-e_bcat1_tcf9-end, edge-e_bcat1_tcf9-line, edge-e_bcat1_tcf9-start, edge-e_dkkn1_frzl2, edge-e_dkkn1_frzl2-bar, edge-e_dkkn1_frzl2-line, edge-e_dvlx_axn, edge-e_dvlx_axn-bar ...
 

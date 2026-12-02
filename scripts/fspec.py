@@ -16,12 +16,13 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fk_text as T  # noqa: E402
+import domain_evidence as domain  # noqa: E402
 import fsrc  # noqa: E402
 import nlib  # noqa: E402
 
-BLOCK = re.compile(r"^===\s*(figure|group|node|edge|legend|chart|panel|drop|edit|encode)\b\s*([\w\-.:]*)\s*$", re.I)
+BLOCK = re.compile(r"^===\s*(figure|graph|group|node|edge|legend|chart|panel|drop|edit|encode)\b\s*([\w\-.:]*)\s*$", re.I)
 NODE_KINDS = ("gene", "protein", "complex", "molecule", "process", "step", "device", "material", "input", "output", "cell", "organelle", "result", "text")
-EDGE_TYPES = ("activates", "inhibits", "binds", "interacts", "phosphorylates", "transports", "translocates", "produces", "flows", "precedes", "feedback", "part_of", "association")
+EDGE_TYPES = ("activates", "inhibits", "binds", "interacts", "phosphorylates", "transports", "translocates", "produces", "flows", "precedes", "feedback", "part_of", "association", "unknown_influence", *domain.MEDIA)
 GROUP_KINDS = ("compartment", "band", "lane", "container", "stage", "panel")
 GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta", "κ": "kappa", "λ": "lambda", "μ": "mu", "π": "pi", "σ": "sigma", "τ": "tau", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega"}
 LOC_CUES = {"extracellular": r"extracellular|ligand|secreted|outside the cell|serum", "membrane": r"membrane|receptor|transmembrane|plasma membrane", "cytoplasm": r"cytoplasm\w*|cytosol\w*",
@@ -74,6 +75,9 @@ def parse_blocks(text):
             cur, last = None, None
             continue
         if cur is None or not line.strip():
+            continue
+        if cur["kind"] == "graph":  # one statement per line (see graph_items)
+            cur.setdefault("lines", []).append(re.sub(r"^\s*[-•]\s+", "", line).strip())
             continue
         if re.match(r"^\s*[-•]\s+\S", line):
             cur["bullets"].append(re.sub(r"^\s*[-•]\s+", "", line))
@@ -180,6 +184,22 @@ def merge(spec, blocks):
             else:
                 lst.append(item)
             msgs.append("%s %s saved" % (k, b["id"]))
+        elif k == "graph":
+            gs, ns, es, m2 = graph_items(b.get("lines", []), spec)
+            for g in gs:
+                ids = [x["id"] for x in spec["groups"]]
+                if g["id"] in ids:
+                    spec["groups"][ids.index(g["id"])] = g
+                else:
+                    spec["groups"].append(g)
+            spec["nodes"] = ns
+            for e in es:
+                ids = [x["id"] for x in spec["edges"]]
+                if e["id"] in ids:
+                    spec["edges"][ids.index(e["id"])] = e
+                else:
+                    spec["edges"].append(e)
+            msgs += m2
         elif k == "drop":
             target = b["id"]
             n = 0
@@ -191,6 +211,144 @@ def merge(spec, blocks):
                 spec["edges"] = [e for e in spec["edges"] if e.get("from") != target and e.get("to") != target]
             msgs.append("dropped %s (%d object(s)) and the edges that touched it" % (target, n))
     return msgs
+
+
+# ------------------------------------------------------------------------------------------------ compact graph block
+ARROWS = [("-P->", "phosphorylates"), ("-p->", "phosphorylates"), ("..>", "indirect"), ("~>", "transports"), ("=>", "flows"), ("-|", "inhibits"), ("--|", "inhibits"), ("<->", "binds"), ("--", "binds"), ("->", "activates")]
+DEFAULT_KIND = {"pathway": "protein", "apparatus": "device", "route": "step", "flow": "step", "schematic": "process", "abstract": "process"}
+
+
+def _slug(s):
+    t = re.sub(r"[^A-Za-z0-9]+", "_", T.plain(s)).strip("_").lower()
+    return (t or "n")[:28]
+
+
+def graph_items(lines, spec):
+    """compact statements -> (groups, nodes, edges, messages).
+    group <id> | <label> | <kind> [| <order>] [| <parent>]
+    node <id> | <label> | <kind> [| <group>] [| @anchors] [| alias: a; b]
+    in <group>: A, B, C                                   (put nodes into a group)
+    A -> B [: label] @E012.3 [|| "quote"] [!indirect] [!feedback] [!ack why]
+    arrows: -> activates   -| inhibits   -- binds   -P-> phosphorylates   ~> transports   => flows/produces   ..> indirect (dashed)   -[type]-> any type"""
+    kind_fig = (spec["figure"].get("kind") or "schematic").lower()
+    dkind = DEFAULT_KIND.get(kind_fig, "process")
+    nodes = {n["id"]: dict(n) for n in spec["nodes"]}
+    groups, edges, msgs = [], [], []
+    new_nodes = []
+    by_label = {squash(n["label"]): n["id"] for n in spec["nodes"]}
+    id_alias = {}
+    for n in spec["nodes"]:
+        for a in n.get("alias") or []:
+            by_label.setdefault(squash(a), n["id"])
+
+    def node_ref(txt, anchors):
+        t = txt.strip()
+        m = re.match(r"^(.*?)\{(\w+)\}$", t)
+        kind = None
+        if m:
+            t, kind = m.group(1).strip(), m.group(2).lower()
+        nid = id_alias.get(t) or (t if t in nodes else by_label.get(squash(t)))
+        if nid is None:
+            nid = _slug(t)
+            base, k = nid, 2
+            while nid in nodes:
+                nid = "%s_%d" % (base, k)
+                k += 1
+            nodes[nid] = {"id": nid, "label": t, "kind": kind or dkind, "group": None, "alias": [], "value": None, "badge": None, "generic": False, "italic": None, "fill": None, "stroke": None,
+                          "anchors": list(anchors), "quote": None, "order": None, "text_color": None, "species": None, "ack": None, "reason": None}
+            by_label[squash(t)] = nid
+            new_nodes.append(nid)
+        else:
+            if kind:
+                nodes[nid]["kind"] = kind
+            for a in anchors:
+                if a not in nodes[nid]["anchors"]:
+                    nodes[nid]["anchors"].append(a)
+        return nid
+    for ln in lines:
+        m = re.match(r"^group\s*:?\s*([\w\-.]+)\s*\|(.*)$", ln, re.I)
+        if m:
+            parts = [p.strip() for p in ANCH.sub("", m.group(2)).replace("@", "").split("|")]
+            o = parts[2] if len(parts) > 2 else ""
+            groups.append({"id": m.group(1), "label": parts[0] or m.group(1), "kind": (parts[1] if len(parts) > 1 and parts[1] else "container").lower(), "parent": parts[3] if len(parts) > 3 and parts[3] else None,
+                           "order": float(o) if re.fullmatch(r"-?\d+(\.\d+)?", o) else None, "anchors": ANCH.findall(ln), "quote": None, "fill": None, "place": None, "ack": None, "reason": None})
+            continue
+        m = re.match(r"^node\s*:?\s*([\w\-.]+)\s*\|(.*)$", ln, re.I)
+        if m:
+            parts = [p.strip() for p in ANCH.sub("", m.group(2)).replace("@", "").split("|")]
+            anchors = ANCH.findall(ln)
+            alias = next((re.split(r"[;,，；]", p.split(":", 1)[1]) for p in parts if p.lower().startswith("alias")), [])
+            nid = m.group(1)
+            lab0 = parts[0] if parts and parts[0] else nid
+            if nid not in nodes and squash(lab0) in by_label:  # same label as a node created implicitly: update that node, the new id becomes a name for it
+                real = by_label[squash(lab0)]
+                id_alias[nid] = real
+                nid = real
+            old = nodes.get(nid, {})
+            nodes[nid] = dict(old, **{"id": nid, "label": parts[0] if parts and parts[0] else nid, "kind": (parts[1] if len(parts) > 1 and parts[1] and not parts[1].startswith("@") else old.get("kind", dkind)).lower(),
+                                     "group": (parts[2] if len(parts) > 2 and parts[2] and not parts[2].startswith("@") and ":" not in parts[2] else old.get("group")), "anchors": anchors or old.get("anchors", []),
+                                     "alias": [x.strip() for x in alias if x.strip()] or old.get("alias", [])})
+            for p_ in parts:
+                kv = re.match(r"^(badge|value|generic|italic|fill|stroke)\s*:\s*(.+)$", p_, re.I)
+                if kv:
+                    key_, val_ = kv.group(1).lower(), kv.group(2).strip()
+                    nodes[nid][key_] = (val_.lower() in ("yes", "true", "1")) if key_ in ("generic", "italic") else val_
+            for k_, v_ in (("value", None), ("badge", None), ("generic", False), ("italic", None), ("fill", None), ("stroke", None), ("quote", None), ("order", None), ("text_color", None), ("species", None), ("ack", None), ("reason", None)):
+                nodes[nid].setdefault(k_, v_)
+            by_label[squash(nodes[nid]["label"])] = nid
+            for a in nodes[nid]["alias"]:
+                by_label[squash(a)] = nid
+            continue
+        m = re.match(r"^in\s+([\w\-.]+)\s*:\s*(.+)$", ln, re.I)
+        if m:
+            for name in [x.strip() for x in m.group(2).split(",") if x.strip()]:
+                nid = node_ref(name, [])
+                nodes[nid]["group"] = m.group(1)
+            continue
+        # relation
+        flags = re.findall(r"!(\w+)(?:\s+([^!@|]+))?", ln)
+        body = re.sub(r"\s!\w+(?:\s+[^!@|]+)?", " ", ln)
+        quote = None
+        if "||" in body:
+            body, q = body.split("||", 1)
+            mq = re.search(r"[\"“”']\s*(.+?)\s*[\"“”']", q)
+            quote = mq.group(1) if mq else q.strip()
+        anchors = ANCH.findall(body)
+        body = ANCH.sub("", body).replace("@", " ").strip()
+        mt = re.match(r"^(.+?)\s*-\[\s*([a-z_]+)\s*\]->\s*(.+)$", body, re.I)
+        typ = None
+        if mt:
+            a_txt, typ, rest = mt.group(1), mt.group(2).lower(), mt.group(3)
+        else:
+            a_txt = rest = None
+            for arrow, t in ARROWS:
+                ma = re.search(r"\s%s\s" % re.escape(arrow), body) or re.search(re.escape(arrow), body)
+                if ma and ma.start() > 0:
+                    a_txt, typ, rest = body[:ma.start()], t, body[ma.end():]
+                    break
+        if not a_txt:
+            msgs.append("graph: line not understood (no arrow): %s" % ln[:80])
+            continue
+        label = ""
+        if ":" in rest:
+            rest, label = rest.split(":", 1)
+        a_id, b_id = node_ref(a_txt, anchors), node_ref(rest, anchors)
+        dashed = False
+        if typ == "indirect":
+            typ, dashed = "activates", True
+        if typ == "flows" and kind_fig == "pathway":
+            typ = "produces"
+        eid = "e_%s_%s" % (a_id, b_id)
+        k = 2
+        while any(e["id"] == eid for e in edges):
+            eid = "e_%s_%s_%d" % (a_id, b_id, k)
+            k += 1
+        fl = {f.lower(): (v or "").strip() for f, v in flags}
+        confidence = next((flag for flag in ("weak", "inferred", "indirect") if flag in fl), "indirect" if dashed else None)
+        edges.append({"id": eid, "from": a_id, "to": b_id, "type": typ, "label": label.strip(), "anchors": anchors, "quote": quote, "dashed": bool(confidence), "confidence": confidence,
+                      "route": "feedback" if "feedback" in fl else None, "color": None, "ack": fl.get("ack") or None, "reason": fl.get("reason") or None})
+    msgs.append("graph: %d edge(s), %d new node(s)%s, %d group(s)" % (len(edges), len(new_nodes), (" (" + ", ".join(nodes[n]["label"] for n in new_nodes[:12]) + ")") if new_nodes else "", len(groups)))
+    return groups, list(nodes.values()), edges, msgs
 
 
 def new_spec():
@@ -290,7 +448,7 @@ def verify_spec(spec, index):
             continue
         if e.get("quote") and nlib.squash(e["quote"]) not in nlib.squash(txt):
             out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
-        out += check_relation(e, nodes[e["from"]], nodes[e["to"]], txt)
+        out += check_relation(e, nodes[e["from"]], nodes[e["to"]], txt, kind)
     for n in spec["nodes"]:
         if n["id"] not in ends and n["kind"] not in ("text",) and spec["edges"]:
             out.append(issue("warn", "ORPHAN_NODE", "node %s" % n["id"], "no edge touches this node"))
@@ -317,11 +475,28 @@ def local_window(sent, pos, n):
     return left[lb + 1:] + sent[pos:pos + term] + right[:rb]
 
 
-def check_relation(e, u, v, txt):
+def check_relation(e, u, v, txt, kind=None):
     """are both endpoints stated together, with the stated relation and direction?"""
     out = []
     w = "edge %s" % e["id"]
     sents = nlib.split_sentences(txt) or [txt]
+    if (kind == "pathway" and e["type"] in domain.VERBS) or e["type"] in domain.MEDIA:
+        # Keep separate anchors separate, even if the first has no terminal period.
+        sentences = [fold(s) for anchor in txt.splitlines() for s in nlib.split_sentences(anchor)]
+        patterns = [[rx for t in terms_of(n) if (rx := term_regex(t))] for n in (u, v)]
+        if e["type"] in domain.MEDIA:
+            problem = domain.stream_issue(e["type"], sentences, *patterns)
+            return [issue("error", problem[0], w, problem[1])] if problem else []
+        clauses = [part for s in sentences for part in domain.separate_assertions(s)]
+        if not any(any(p.search(c) for p in patterns[0]) and any(p.search(c) for p in patterns[1]) for c in clauses):
+            return [issue("error", "INFLUENCE_NO_JOINT_CLAUSE", w, "Cite a clause that relates these two endpoints. Their separate mentions do not establish a direct signed influence.")]
+        claims = domain.signed_claims(clauses, *patterns)
+        problem = domain.signed_issue(e, claims)
+        if problem:
+            return [issue("error", problem[0], w, problem[1])]
+        if claims:
+            return []
+        sents = clauses
     best = None
     for s in sents:
         us = [m for t in terms_of(u) for m in _all(s, t)]
@@ -341,7 +516,7 @@ def check_relation(e, u, v, txt):
         return out
     s, pu, pv = best
     stated = e["type"]
-    fam = {"interacts": "binds", "translocates": "transports", "flows": "produces", "association": "binds", "part_of": None, "feedback": None}
+    fam = {"interacts": "binds", "translocates": "transports", "flows": "produces", "association": None, "part_of": None, "feedback": None}
     want = fam.get(stated, stated)
     if want:
         cues = [t for t, rx in fsrc.REL_RX.items() if rx.search(s)]
@@ -403,11 +578,21 @@ def domain_checks(spec, kind, nodes, groups, index):
             if a and b and e["type"] == "inhibits" and a["kind"] == "gene" and b["kind"] == "gene":
                 out.append(issue("info", "GENE_TO_GENE", "edge %s" % e["id"], "gene-to-gene edges usually mean 'the product of A regulates B': consider protein / complex nodes between them"))
     if kind in ("apparatus", "route", "flow"):
+        for n in spec["nodes"]:
+            source, _ = anchor_text(index, n["anchors"])
+            if not source:
+                continue
+            claimed = domain.quantities(T.plain(n["label"]) + " " + (n.get("value") or ""))
+            for num, unit in sorted(claimed - domain.quantities(source)):
+                out.append(issue("error", "CONDITION_UNIT_MISMATCH", "node %s" % n["id"],
+                                 "The source does not pair %s with %s. Preserve the source unit or cite a matching condition." % (num, unit)))
         badges = [(n["id"], n.get("badge")) for n in spec["nodes"] if n.get("badge")]
         nums = []
         for nid, b in badges:
             try:
-                nums.append((int(float(b)), nid))
+                if not re.fullmatch(r"[1-9]\d*", str(b)):
+                    raise ValueError(b)
+                nums.append((int(b), nid))
             except Exception:
                 out.append(issue("error", "STEP_BADGE", "node %s" % nid, "badge '%s' is not a number" % b))
         if nums:
@@ -416,7 +601,7 @@ def domain_checks(spec, kind, nodes, groups, index):
                 out.append(issue("error", "STEP_NUMBERING", "figure", "step numbers are %s: they must be 1..N without gaps or repeats (parallel branches need their own numbers or a, b)" % ns))
             num_of = {nid: n for n, nid in nums}
             for e in edges:
-                if e["type"] in ("precedes", "flows", "produces") and e["from"] in num_of and e["to"] in num_of and num_of[e["to"]] < num_of[e["from"]]:
+                if e["type"] in ("precedes", "flows", "produces", "material_flow") and e["from"] in num_of and e["to"] in num_of and num_of[e["to"]] < num_of[e["from"]] and e.get("route") != "feedback":
                     out.append(issue("error", "STEP_ORDER", "edge %s" % e["id"], "step %d flows into step %d: numbers must follow the direction of the flow (use `feedback` for a return)" % (num_of[e["from"]], num_of[e["to"]])))
             pos = {}
             for n in spec["nodes"]:
