@@ -136,7 +136,7 @@ def load(cfg, index, issues, cid):
         xcol = xcol or t["header"][0]
         ycols = ycols or [h for h in t["header"] if sq(h) != sq(xcol)]
     err_kw = (cfg.get("agg") or "").lower() == "mean" and (cfg.get("error") or "").lower() in ("sd", "sem")
-    for c in [xcol] + ycols + [cfg.get("series"), None if err_kw else cfg.get("error"), cfg.get("sig")]:
+    for c in [xcol] + ycols + [cfg.get("series"), cfg.get("sample"), None if err_kw else cfg.get("error"), cfg.get("sig")]:
         if c:
             for part in re.split(r"[;,，]", c):
                 if part.strip() and col_index(t, part.strip()) is None:
@@ -148,6 +148,10 @@ def load(cfg, index, issues, cid):
     xi, si = col_index(t, xcol), col_index(t, cfg.get("series"))
     ei = None if err_kw else col_index(t, cfg.get("error"))
     gi = col_index(t, cfg.get("sig"))
+    sample_col = col_index(t, cfg.get("sample"))
+    if sample_col is not None and (cfg.get("agg", "").lower() != "mean" or cfg.get("type") not in ("line", "bar") or cfg.get("error", "").lower() not in ("", "sd", "sem")):
+        issues.append(issue("error", "SAMPLE_AGGREGATION", "chart " + cid, "sample requires a bar or line with agg: mean and optional error: sd or sem"))
+        return None
     rows = t["rows"]
     pts, cats, series_names = [], [], []
     for r, row in enumerate(rows, 1):
@@ -166,6 +170,11 @@ def load(cfg, index, issues, cid):
             if p["y"] is None:
                 issues.append(issue("warn", "VALUE_NOT_NUMERIC", "chart %s %s" % (cid, p["anchors"][0]), "'%s' is not a number: not drawn (listed in exceptions)" % raw))
                 continue
+            if sample_col is not None:
+                p["sample"] = row[sample_col].strip()
+                if not p["sample"]:
+                    issues.append(issue("error", "SAMPLE_ID_MISSING", "chart " + cid, "missing independent sample ID at row %d" % r))
+                    return None
             if sname not in series_names:
                 series_names.append(sname)
             if xv not in cats:
@@ -182,7 +191,7 @@ def aggregate(cfg, d, issues, cid):
     for p in d["points"]:
         groups.setdefault((p["series"], p["x_raw"]), []).append(p)
     dups = {k: v for k, v in groups.items() if len(v) > 1}
-    if not dups:
+    if not dups and not cfg.get("sample"):
         return
     agg = (cfg.get("agg") or "").lower()
     if cfg.get("type") in ("scatter", "heat"):
@@ -201,14 +210,25 @@ def aggregate(cfg, d, issues, cid):
         done.add(k)
         g = groups[k]
         ys = [q["y"] for q in g]
+        samples = {}
+        if cfg.get("sample"):
+            for point in g:
+                samples.setdefault(point["sample"], []).append(point)
+            ys = [sum(p["y"] for p in members) / len(members) for members in samples.values()]
         m = sum(ys) / len(ys)
         sd = math.sqrt(sum((y - m) ** 2 for y in ys) / (len(ys) - 1)) if len(ys) > 1 else None
         q = dict(g[0], y=m, y_raw="%.6g" % m, anchors=[x["anchors"][0] for x in g], computed="mean of %d rows (%s)" % (len(g), ", ".join("r%d" % x["row"] for x in g)), n=len(g))
+        if samples:
+            q["computed"] = "equally weighted mean of %d independent sample means from %d rows" % (len(samples), len(g))
+            q["n"] = len(samples)
+            q["sample_rows"] = {name: [p["row"] for p in members] for name, members in samples.items()}
         if kind in ("sd", "sem"):
             q["e"] = sd if kind == "sd" or sd is None else sd / math.sqrt(len(ys))
             q["e_raw"] = "%.6g" % q["e"] if q["e"] is not None else ""
             q["e_anchor"] = None
             q["e_computed"] = "%s of rows %s" % (kind.upper(), ", ".join("r%d" % x["row"] for x in g))
+            if samples:
+                q["e_computed"] = "%s across %d independent sample means" % (kind.upper(), len(samples)) if sd is not None else None
         out.append(q)
     d["points"] = out
     d["agg"] = "mean"
@@ -472,7 +492,7 @@ def build(cid, cfg, index, fig=None):
             if cfg.get("values", "").lower() in ("yes", "true"):
                 tx, ty = (px + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(p["y"] + (p["e"] or 0)), py) - (22 if p.get("sig") else 7))
                 vals_t.append(S.text("value-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
-            datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
+            datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
                             "error_anchor": p.get("e_anchor"), "sig": p.get("sig"), "n": p.get("n")})
         if typ == "line" and len(line_pts) > 1:
             sc.add("marks-lines", S.polyline("line-%s-%d" % (cid, si), line_pts, stroke=color[s], sw=2.2, role="series-line", src=None))

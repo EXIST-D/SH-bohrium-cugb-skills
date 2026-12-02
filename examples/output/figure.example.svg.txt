@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="900px" height="538px" viewBox="0 0 900 538" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="900px" height="538px" viewBox="0 0 900.0000 538.9000" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
   <title>Fictional Wnx7 abstract (test)</title>
   <desc></desc>
   <rect id="background" x="0" y="0" width="900" height="538" fill="#ffffff"/>

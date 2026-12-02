@@ -258,7 +258,7 @@ REL_CUES = {
     "binds": r"bind\w*|interact\w*|associat\w*|complex(?:es)? with|dimeri[sz]\w*|recruit\w*",
     "phosphorylates": r"phosphorylat\w*",
     "transports": r"translocat\w*|import\w*|export\w*|transport\w*|shuttl\w*|migrat\w*",
-    "produces": r"produc\w*|generat\w*|convert\w*|cleav\w*|release[sd]?\b|yield\w*|synthesi[sz]\w*|pass(?:es|ed|ing)?\b|flow\w*|fed\b|feed\w*|enter\w*|deliver\w*|pump\w*|inject\w*|transfer\w*|route[sd]?\b|collect\w*|supplie[sd]\b|connect\w*",
+    "produces": r"produc\w*|generat\w*|convert\w*|cleav\w*|release[sd]?\b|yield\w*|synthesi[sz]\w*|pass(?:es|ed|ing)?\b|flow\w*|fed\b|feed\w*|enter\w*|deliver\w*|pump\w*|inject\w*|transfer\w*|route[sd]?\b|collect\w*|supplie[sd]\b|connect\w*|send\w*|sent\b|upload\w*|download\w*|transmit\w*|forward\w*|store[sd]?\b|writes?\b|written\b|reads?\b|receiv\w*|stream\w*|outputs?\b|returns?\b|passes\b",
     "precedes": r"then\b|followed by|subsequently|next\b|after\b|before\b|first\b|finally\b|step \d+|passed (?:to|through)|flows? (?:to|into|through)",
 }
 REL_CUES_ZH = {

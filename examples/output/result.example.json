@@ -18,7 +18,7 @@
    "layer-legend",
    "layer-flow"
   ],
-  "sha256": "ae85b381c17b049942f48fe55c6a6a954260649f5f48504d19ab8067c1db4b18",
+  "sha256": "6c0aa7a4800df7eb3a93ad746744f33adb47453c5c47a537f618240056e923dc",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -34,8 +34,8 @@
   "print_width_mm": 180.0,
   "colour_space": "sRGB (RGB)",
   "fonts_embedded_in_pdf": [
-   "Arial Bold.ttf",
-   "Arial.ttf"
+   "arial.ttf",
+   "arialbd.ttf"
   ],
   "min_text_pt_at_print_width": 6.2,
   "rendered": true
@@ -180,7 +180,7 @@
   {
    "check": "pdf_facts",
    "status": "pass",
-   "detail": "1 page, [675.0, 404.2] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 29/29 labels selectable"
+   "detail": "1 page, [675.0, 404.2] pt, fonts embedded: arial.ttf, arialbd.ttf, 29/29 labels selectable"
   }
  ],
  "exceptions": [],
@@ -190,8 +190,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-11-30T08:27:14Z",
-  "elapsed_s": 1,
+  "generated_at": "2026-12-02T17:30:12Z",
+  "elapsed_s": 6,
   "final": true,
   "constraints": {
    "formats": []
@@ -202,7 +202,7 @@
      2812,
      1684
     ],
-    "ink_fraction": 0.5443,
+    "ink_fraction": 0.544,
     "ink_bbox": [
      37,
      60,
@@ -220,8 +220,8 @@
     ],
     "fonts": {
      "embedded_font_files": [
-      "Arial Bold.ttf",
-      "Arial.ttf"
+      "arial.ttf",
+      "arialbd.ttf"
      ],
      "fonts_in_pdf": [
       "Arial Bold",
@@ -252,10 +252,10 @@
     "data_src": 25
    },
    "fonts": {
-    "regular": "Arial.ttf",
-    "italic": "Arial Italic.ttf",
-    "bold": "Arial Bold.ttf",
-    "cjk": "STHeiti Light.ttc"
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
    },
    "deterministic_rebuild": true
   }
