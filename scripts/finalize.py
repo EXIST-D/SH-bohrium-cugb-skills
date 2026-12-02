@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import evid  # noqa: E402
 import plan as planlib  # noqa: E402
+import paper_chart  # noqa: E402
 
 DEFAULT_FIELDS = ["case_id", "status", "editable_source", "export_artifact", "content_map", "compliance_checks", "exceptions"]
 
@@ -71,13 +72,16 @@ def evid_find(obj, names):
     return None
 
 
-def readback(pptx_path):
+def readback(pptx_path, expected_charts=None):
     """what the delivered file really contains, per slide"""
     from pptx import Presentation
     prs = Presentation(pptx_path)
     out = []
     for i, sl in enumerate(prs.slides, 1):
         rec = {"n": i, "title": "", "body": [], "source": "", "pictures": [], "tables": [], "notes": "", "layout": sl.slide_layout.name, "placeholders": 0}
+        expected = (expected_charts or {}).get(i)
+        if expected:
+            rec["paper_chart"] = dict(expected, verified=False)
         for sh in sl.shapes:
             if sh.is_placeholder:
                 rec["placeholders"] += 1
@@ -86,6 +90,12 @@ def readback(pptx_path):
                 continue
             if getattr(sh, "has_table", False) and sh.has_table:
                 rec["tables"].append(sh.name)
+                continue
+            if expected and sh.has_chart and sh.name == "Paper chart " + expected["anchor"]:
+                try:
+                    rec["paper_chart"]["verified"] = paper_chart.verify(sh.chart, expected)
+                except (ValueError, LookupError, AttributeError, ArithmeticError, OSError) as err:
+                    rec["paper_chart"]["read_error"] = str(err)
                 continue
             if not sh.has_text_frame:
                 continue
@@ -130,6 +140,8 @@ def build_map(plan, ix, rb, build_rep):
                      "table": ({"anchor": s["table"]["anchor"], **locate(ix, s["table"]["anchor"])} if s.get("table") else None),
                      "source_line": got.get("source", ""), "pictures_in_file": got.get("pictures", []), "tables_in_file": got.get("tables", []),
                      "notes_in_file": bool(got.get("notes")), "layout": got.get("layout"), "issues": []})
+        if "paper_chart" in got:
+            rows[-1]["paper_chart"] = got["paper_chart"]
     return rows
 
 
@@ -183,7 +195,15 @@ def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, au
 def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, out_dir, plan_issues, state, status_hint=None, parse_ok=True):
     os.makedirs(out_dir, exist_ok=True)
     have = bool(pptx_path and os.path.exists(pptx_path))
-    rb = readback(pptx_path) if have else []
+    expected_charts = {}
+    for n, slide in enumerate(planlib.order_slides(plan["slides"]), 1):
+        item = slide.get("table") or {}
+        if item.get("mode") == "chart":
+            try:
+                expected_charts[n] = paper_chart.source_series(ix.tabs.get(item["anchor"], {}), item.get("measure"))
+            except ValueError:
+                pass  # plan validation records CHART_SOURCE with a corrective message
+    rb = readback(pptx_path, expected_charts) if have else []
     rows = build_map(plan, ix, rb, build_rep) if have else []
     mp = os.path.join(out_dir, "slide_evidence_map.json")
     with open(mp, "w", encoding="utf-8") as fh:
@@ -195,6 +215,12 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
     auto_ids = [s["id"] for s in plan["slides"] if s.get("status") == "auto"]
     n = len(plan["slides"])
     checks = checks_summary(plan_issues, render_rep, build_rep, constraints, n, auto_ids, rb)
+    invalid_sources = [i for i in plan_issues if i["code"] == "CHART_SOURCE"]
+    if expected_charts or invalid_sources:
+        verified = {r["n"] for r in rb if (r.get("paper_chart") or {}).get("verified")}
+        checks.append({"check": "paper_chart_cells_match_saved_chart_and_workbook",
+                       "status": "pass" if verified == set(expected_charts) and not invalid_sources else "fail",
+                       "detail": "Verified slides %s; invalid source requests %d." % (sorted(verified), len(invalid_sources))})
     exceptions = []
     for i in plan_issues:
         if i["level"] in ("error", "warn"):

@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import evid  # noqa: E402
 import nlib  # noqa: E402
+import paper_chart  # noqa: E402
 import template as tpl  # noqa: E402
 
 EMU = 914400
@@ -640,7 +641,16 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
                     mode = (item.get("mode") or "auto")
                     bb = t.get("bbox")
                     aspect = ((bb[3] - bb[1]) / max(bb[2] - bb[0], 1)) if bb else 9
-                    if rows and (mode == "native" or (mode == "auto" and short and ncols <= 6)):
+                    if mode == "chart":
+                        try:
+                            series = paper_chart.source_series(t, item.get("measure"))
+                        except ValueError as err:
+                            mode = "auto"
+                            report["fallbacks"].append("slide %s: requested chart: %s" % (s["id"], err))
+                        else:
+                            paper_chart.add_chart(sl, series, (L1, T1, W1, H1 - cap_h))
+                            placed = True
+                    if not placed and rows and (mode == "native" or (mode == "auto" and short and ncols <= 6)):
                         keep = rows if len(rows) <= 9 else rows[:9]  # header + 8 rows: a slide shows an excerpt, the paper keeps the full table
                         size = 14.0
                         while size > 10 and (len(keep) * size * 1.9) > (H1 - cap_h) / PT:
@@ -652,7 +662,7 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
                             rec["fallbacks"].append("%s shows %d of %d rows (excerpt)" % (label, len(keep) - 1, len(rows) - 1))
                             report["fallbacks"].append("slide %s: %s shows only the first %d of %d rows (excerpt, cell text verbatim)" % (s["id"], label, len(keep) - 1, len(rows) - 1))
                         placed = True
-                    elif bb and aspect <= 1.3:
+                    elif not placed and bb and aspect <= 1.3:
                         c = crop_png(pdf_path, t["page"], bb, os.path.join(crops_dir, a.replace(":", "-") + ".png"))
                         if c:
                             _picture_in_box(sl, c["png"], L1, T1, W1, H1 - cap_h, "Table " + a, "%s from the paper, p.%s: %s" % (label, t["page"], (t["caption"] or "")[:160]))

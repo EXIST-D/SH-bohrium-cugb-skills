@@ -14,6 +14,17 @@ Not for: summarising a paper in chat, drawing new figures, polishing prose, or i
 
 ## Rendering in 1.2
 
+### Compare a measured outcome across groups
+
+On a results slide, use the table's first column as category labels and choose one numeric column by its exact header. Example slide fields:
+
+```text
+table: tab:1 chart
+measure: Recall / %
+```
+
+The delivered PowerPoint contains a native bar chart with an editable workbook. The evidence map records the PDF page, table anchor, one-based source row and column, original cell text and value for each bar. `make` reopens the saved chart and checks both its plotted cache and its workbook against the source table. Use this mode for two to eight distinct categories with one measured value per category. For intervals, uncertainty columns, censored values or incomplete cells, keep `table: tab:1 native`. A rejected chart request is reported in the checks and the source table is retained where feasible. You can reproduce the fictional comparison with `python examples/check_paper_chart.py`.
+
 The template builder checks inherited text boxes and footer placeholders. After PDF export, overflow checks can trigger up to two fitting passes. Each accepted repair is rendered again and recorded in the result. Review the final previews alongside the scientific evidence.
 
 ## Budget: 64 model requests, 900 seconds - plan for about 20 requests

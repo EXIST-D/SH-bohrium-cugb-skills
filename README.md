@@ -8,6 +8,8 @@ See `SKILL.md` for the step-by-step use (written for the agent that runs it); th
 
 ## Rendering in 1.2
 
+Result slides can plot a named source-table column as an editable PowerPoint bar chart. The evidence map carries the original cells and a readback check covering the saved chart and its workbook. The chart sample runs through the public `prepare`, `ingest` and `make` commands. Run `python examples/check_paper_chart.py --output chart-demo` in an environment with LibreOffice to inspect the PPTX and the actual PDF preview.
+
 The template builder checks inherited text boxes and footer placeholders. After PDF export, overflow checks can trigger up to two fitting passes. Each accepted repair is rendered again and recorded in the result. Review the final previews alongside the scientific evidence.
 
 ## Why it exists (the failure it targets)

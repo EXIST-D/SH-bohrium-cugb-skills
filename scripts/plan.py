@@ -113,6 +113,8 @@ def slide_from_block(b, auto_id):
     if f.get("table"):
         parts = f["table"].split()
         s["table"] = {"anchor": parts[0].lstrip("@"), "mode": (parts[1].lower() if len(parts) > 1 else "auto")}
+        if "measure" in f:
+            s["table"]["measure"] = f["measure"]
     if f.get("source"):
         s["source_extra"] = [a for a in ANCH_TOKEN.findall(f["source"])]
     return s
@@ -234,6 +236,12 @@ def verify_slide(s, ix, limits):
         if r is None:
             add("error", "BAD_FIGURE", "%s anchor '%s' does not exist" % (key, item["anchor"]))
             continue
+        if key == "table" and item.get("mode") == "chart":
+            import paper_chart
+            try:
+                paper_chart.source_series(ix.tabs.get(item["anchor"], {}), item.get("measure"))
+            except ValueError as err:
+                add("error", "CHART_SOURCE", str(err))
         if key == "figure":
             hint = r.get("hint")
             kind = item.get("kind")
