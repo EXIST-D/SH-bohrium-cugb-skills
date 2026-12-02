@@ -412,6 +412,9 @@ def parse_edit_block(b):
           "bullets": bullets, "notes": f.get("notes", ""), "reason": f.get("reason", ""), "anchors": anchors, "terms": [x.strip() for x in re.split(r"[;,，；]", f.get("terms", "")) if x.strip()], "drop": f.get("drop", ""),
           "to": f.get("to", ""), "after": f.get("after", ""), "at": f.get("at", ""), "layout": f.get("layout", ""), "figure": (f.get("figure") or "").split(" ")[0].lstrip("@"), "table": (f.get("table") or "").split(" ")[0].lstrip("@"),
           "file": f.get("file", ""), "alt": f.get("alt", "")}
+    if op["op"] == "revise_phrase":
+        op.update(match=f.get("match"), replacement=op["text"] if "text" in f else None,
+                  cell=f.get("cell"), paragraph=f.get("paragraph"))
     return op
 
 
@@ -422,6 +425,8 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
     recs = []
     if kind in ("set_title", "title"):
         recs.append(ed.set_text(sid, "title", op["text"] or op["title"], op))
+    elif kind == "revise_phrase":
+        recs.append(ed.revise_phrase(sid, op))
     elif kind in ("set_text", "rewrite", "compress", "expand", "translate", "audience", "replace_text"):
         if op["bullets"]:
             recs.append(ed.set_bullets(sid, op["shape"] or "body", op["bullets"], op))
@@ -506,7 +511,7 @@ def cmd_edit(a):
     ed = deck.Editor(cur, ids)
     ed.touched = {k: set(v) for k, v in touched.items()}
     done, failed, rejected, nerr, nwarn = [], [], [], 0, 0
-    for b in blocks:
+    for ordinal, b in enumerate(blocks):
         op = parse_edit_block(b)
         snap = ed.snapshot()
         try:
@@ -517,6 +522,8 @@ def cmd_edit(a):
             failed.append(msg)
             P("FAILED  %s" % msg)
             continue
+        for rec in recs:
+            rec["edit_order"] = [len(vs), ordinal]
         errs = [i for r in recs for i in r["issues"] if i["level"] == "error"]
         if errs:  # all-or-nothing: the deck stays as it was, the op is kept in the log as rejected
             ed.restore(snap)

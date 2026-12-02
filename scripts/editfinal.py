@@ -63,6 +63,9 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
             fh.write("## %s (%s)\n\n" % (v["name"], v.get("time", "")))
             for r in v.get("ops", []):
                 fh.write("- **%s** slide %s%s: %s\n" % (r["op"], r["slide"], (" / " + r["shape"]) if r.get("shape") and r["shape"] != "-" else "", r.get("reason") or "(no reason given)"))
+                if r["op"] == "revise_phrase":
+                    fh.write("  - shape #%d%s, paragraph %d, %d changed text run(s)\n" % (
+                        r["shape_id"], (", cell " + r["cell"]) if r["cell"] else "", r["paragraph"], r["changed_runs"]))
                 if r.get("before") or r.get("after"):
                     fh.write("  - before: %s\n  - after: %s\n" % ((r.get("before") or "")[:240].replace("\n", " / "), (r.get("after") or "")[:240].replace("\n", " / ")))
                 if r.get("anchors"):
@@ -124,8 +127,23 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     ok_ops = [r for v in versions for r in v.get("ops", [])]
     failed = [f for v in versions for f in v.get("failed", [])]
     rej = [r for v in versions for r in v.get("rejected", [])]
-    applied_later = lambda r: any(o["slide"] == r["slide"] and (o["op"] == r["op"] or o["op"] == "abandon") for o in ok_ops)  # an op is resolved when a corrected one was applied later on the same slide
-    unresolved = [r for r in rej if not applied_later(r)]
+    stamps = {id(r): v.get("time", "") for v in versions for r in v.get("ops", []) + v.get("rejected", [])}
+
+    def resolution(r):
+        for o in ok_ops:
+            if o["slide"] != r["slide"]:
+                continue
+            later = (o["edit_order"] > r["edit_order"] if "edit_order" in o and "edit_order" in r
+                     else stamps[id(o)] > stamps[id(r)])
+            if not later:
+                continue
+            if o["op"] == "abandon":
+                return "withdrawn on purpose"
+            if o["op"] == r["op"] and all(o.get(k) == r.get(k) for k in ("shape", "shape_id", "cell", "paragraph")):
+                return "resolved later"
+        return "UNRESOLVED"
+
+    unresolved = [r for r in rej if resolution(r) == "UNRESOLVED"]
     add("all_requested_ops_applied", "pass" if not failed and not unresolved else "fail", "; ".join(failed[:2] + ["%s on %s was rejected: %s" % (r["op"], r["slide"], "; ".join(i["code"] for i in r["issues"] if i["level"] == "error")) for r in unresolved[:3]]))
     total = (constraints or {}).get("total_slides")
     add("slide_count_matches_workorder", "pass" if total and now["n_slides"] == total else ("unverified" if not total else "fail"), "deck has %d slides%s" % (now["n_slides"], (", workorder asks %s" % total) if total else ", no slide count found"))
@@ -149,7 +167,7 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
             exceptions.append("[%s] %s slide %s (%s): %s" % (i["level"], i["code"], i["slide"], i["op"], i["msg"]))
     exceptions += ["[preservation] " + v for v in pres["violations"]]
     exceptions += ["[op failed] " + f for f in failed]
-    exceptions += ["[op rejected, %s] %s on %s: %s" % (("withdrawn on purpose" if any(o["slide"] == r["slide"] and o["op"] == "abandon" for o in ok_ops) else "resolved later") if applied_later(r) else "UNRESOLVED", r["op"], r["slide"], "; ".join("%s %s" % (i["code"], i["msg"][:80]) for i in r["issues"] if i["level"] == "error")) for r in rej]
+    exceptions += ["[op rejected, %s] %s on %s: %s" % (resolution(r), r["op"], r["slide"], "; ".join("%s %s" % (i["code"], i["msg"][:80]) for i in r["issues"] if i["level"] == "error")) for r in rej]
     if render_rep:
         for i in render_rep.get("issues", []):
             exceptions.append("[render %s] %s%s: %s" % (i["level"], i["code"], (" slide %s" % i["slide"]) if i.get("slide") else "", i["msg"]))

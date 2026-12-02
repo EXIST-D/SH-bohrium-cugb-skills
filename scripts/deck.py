@@ -9,6 +9,7 @@ Needs python-pptx + lxml. Nothing here calls a model.
 from __future__ import annotations
 
 import copy
+import difflib
 import hashlib
 import os
 import re
@@ -39,6 +40,12 @@ def _ph_name(sh):
 
 
 def shape_kind(sh):
+    # A content placeholder populated with a table or chart retains its
+    # placeholder metadata. Inspect its payload first so cells remain visible.
+    if sh.has_table:
+        return "table"
+    if sh.has_chart:
+        return "chart"
     if sh.is_placeholder:
         n = _ph_name(sh)
         if "TITLE" in n and "SUB" not in n:
@@ -52,10 +59,6 @@ def shape_kind(sh):
         return "body"
     if sh.shape_type == 13:
         return "picture"
-    if getattr(sh, "has_table", False) and sh.has_table:
-        return "table"
-    if getattr(sh, "has_chart", False) and sh.has_chart:
-        return "chart"
     if sh.shape_type == 6:
         return "group"
     if sh.has_text_frame:
@@ -311,6 +314,97 @@ class Editor:
         self.touch(sid, skey(sh))
         rec = self._rec(op.get("op", "set_text"), sid, shape=sh.name, before=before, after="\n".join(t for _, t in paras), reason=op.get("reason", ""), anchors=op.get("anchors", []))
         self._after_text(rec, sh, paras, op)
+        return rec
+
+    def revise_phrase(self, sid, op):
+        """Change a unique literal in one paragraph. Equal characters keep their own run."""
+        address = op["shape"]
+        if not re.fullmatch(r"#\d+", address):
+            raise ValueError("revise_phrase needs an exact shape ID from start_snapshot.json, e.g. #4")
+        shapes = [sh for sh in self.slide(sid).shapes if str(sh.shape_id) == address[1:]]
+        if len(shapes) != 1:
+            raise ValueError("shape ID must identify one top-level shape on this slide")
+        sh = shapes[0]
+        cell = op.get("cell")
+        if cell:
+            coords = re.fullmatch(r"([1-9]\d*)\s*,\s*([1-9]\d*)", cell)
+            if not coords or not sh.has_table:
+                raise ValueError("cell needs a native table and one-based row,column")
+            row, col = (int(v) - 1 for v in coords.groups())
+            if row >= len(sh.table.rows) or col >= len(sh.table.columns):
+                raise ValueError("cell is outside the table")
+            target = sh.table.cell(row, col)
+            if target.is_spanned:
+                raise ValueError("select the upper-left cell of the merged area")
+            frame = target.text_frame
+        elif sh.has_text_frame:
+            frame = sh.text_frame
+        else:
+            raise ValueError("select a text box or specify a native table cell")
+        number = op.get("paragraph") or "1"
+        if not re.fullmatch(r"[1-9]\d*", number) or int(number) > len(frame.paragraphs):
+            raise ValueError("paragraph is a one-based index within the target frame")
+        para = frame.paragraphs[int(number) - 1]
+        match, new = op.get("match"), op.get("replacement")
+        if not match or new is None or any(c in new for c in "\n\r\v"):
+            raise ValueError("supply match and text for a single paragraph")
+        rec = self._rec("revise_phrase", sid, shape=sh.name, shape_id=sh.shape_id,
+                        cell=cell, paragraph=int(number), match=match, before=para.text, after=para.text,
+                        reason=op["reason"], anchors=op["anchors"])
+        start = para.text.find(match)
+        if start < 0 or para.text.find(match, start + 1) >= 0:
+            rec["issues"].append({"level": "error", "code": "PHRASE_MATCH", "msg": "expected exactly one literal match; inspect the current paragraph"})
+            return rec
+        # Build positions from DrawingML children. A field, break, or hyperlink
+        # forms a boundary: edits elsewhere in the same paragraph remain possible.
+        owners, nodes = [], []
+        for child in para._p:
+            if child.tag == q("a:br"):
+                owners.append(None)
+            elif child.tag in (q("a:fld"), q("a:r")):
+                text_node = child.find(q("a:t"))
+                value = (text_node.text or "") if text_node is not None else ""
+                editable = child.tag == q("a:r") and not any(
+                    e.tag in (q("a:hlinkClick"), q("a:hlinkMouseOver")) for e in child.iter())
+                owners.extend([len(nodes) if editable else None] * len(value))
+                nodes.append(text_node)
+        end = start + len(match)
+        selected = owners[start:end]
+        if len(owners) != len(para.text) or None in selected:
+            rec["issues"].append({"level": "error", "code": "PROTECTED_TEXT", "msg": "the match crosses a field, break, link or unsupported text element"})
+            return rec
+        # Apply differences from right to left in original coordinates. Offsets
+        # before each changed span are still valid, including repeated glyphs.
+        offsets = {}
+        for idx, owner in enumerate(owners):
+            if owner is not None:
+                offsets.setdefault(owner, idx)
+        changed = set()
+        for tag, i, j, k, l in reversed(difflib.SequenceMatcher(None, match, new, autojunk=False).get_opcodes()):
+            if tag == "equal":
+                continue
+            replacement = new[k:l]
+            if i == j:
+                index = selected[max(i - 1, 0)]
+                pos = start + i - offsets[index]
+                value = nodes[index].text
+                nodes[index].text = value[:pos] + replacement + value[pos:]
+                changed.add(index)
+                continue
+            for index in dict.fromkeys(selected[i:j]):
+                value = nodes[index].text
+                first = max(0, start + i - offsets[index])
+                last = min(len(value), start + j - offsets[index])
+                nodes[index].text = value[:first] + replacement + value[last:]
+                replacement = ""
+                changed.add(index)
+        expected = rec["before"][:start] + new + rec["before"][end:]
+        if para.text != expected:
+            raise ValueError("paragraph readback differs; restoring the operation")
+        rec["after"] = para.text
+        rec["changed_runs"] = len(changed)
+        self.touch(sid, skey(sh))
+        self._after_text(rec, sh, [(p.level, p.text) for p in frame.paragraphs], op)
         return rec
 
     def set_bullets(self, sid, shape_spec, bullets, op):
@@ -606,4 +700,10 @@ def text_diff(a_snap, b_snap):
 
 
 def slide_text_of(s):
-    return " / ".join(p["text"] for sh in s["shapes"] if sh["kind"] in ("title", "subtitle", "body", "text") for p in sh["paras"] if p["text"].strip())
+    items = []
+    for sh in s["shapes"]:
+        if sh["kind"] in ("title", "subtitle", "body", "text"):
+            items.extend(p["text"] for p in sh["paras"] if p["text"].strip())
+        elif sh["kind"] == "table":
+            items.extend(" | ".join(row) for row in sh["cells"])
+    return " / ".join(items)

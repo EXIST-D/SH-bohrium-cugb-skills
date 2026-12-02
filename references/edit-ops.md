@@ -9,6 +9,28 @@ the op is kept in the record as *rejected*, and the reply tells you why. Whateve
 Bullets are `- text` lines; `@anchors` inline are added to the sources. `\n` in `text:` makes a new paragraph.
 
 ## Operations
+
+### Correct a label or table entry
+
+For a local correction, read `start_snapshot.json` in the work directory and identify the slide, shape ID and paragraph. Text boxes and native table cells support the same operation. Omit `cell` for a text box.
+
+```text
+=== edit status
+op: revise_phrase
+slide: s1
+shape: #5
+cell: 2,2
+paragraph: 1
+match: Pending review
+text: Reviewed
+reason: apply the requested table correction
+===
+```
+
+The old phrase must occur exactly once in that paragraph. Use a longer phrase to distinguish repeated text. The operation can span styled text runs. Unchanged characters retain their own run and replacements inherit the style at the edited position. The edit history identifies the cell, paragraph and number of changed runs. Numeric edits use the same source and dropped-value checks as other text edits. A match containing a hyperlink, break or live field is rejected. Group children and chart labels need their own editing path.
+
+Run `python examples/check-phrase-edit.py` to generate and render a two-page fixture. This checks styled runs, neighbouring cells, package XML, a locked page and retrying an outdated edit. Set `PSLIDE_SOFFICE` to the LibreOffice executable if needed.
+
 | op | fields | notes |
 |-|-|-|
 | `rewrite_slide` | `title:`, bullets, `notes:` (each optional) | three edits in one; `terms:` is checked on the whole slide |
