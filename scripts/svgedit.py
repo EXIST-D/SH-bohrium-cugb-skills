@@ -157,6 +157,29 @@ def apply_op(tree, op, index=None):
     el = find(tree, op.get("target", ""))
     if el is None:
         return False, "refused: target '%s' not found (use `inventory` to list locators)" % op.get("target")
+    if kind == "replace_text":
+        if local(el) != "text" or any(local(c) != "tspan" for c in el.iterdescendants()):
+            return False, "select one SVG text element containing plain text or tspans"
+        old, new = op.get("old", ""), op.get("text", "")
+        runs = list(el.xpath(".//text()"))
+        label = "".join(runs)
+        start = label.find(old)
+        if not old or start < 0 or label.find(old, start + 1) >= 0:
+            return False, "old text must match exactly once in the selected label"
+        if facts_check(old, new, anchors, index):
+            return False, "replacement number needs a supporting source anchor"
+        end = start + len(old)
+        cursor = 0
+        for run in runs:
+            stop = cursor + len(run)
+            if cursor < end and start < stop:
+                prefix = run[:max(0, start - cursor)]
+                suffix = run[max(0, end - cursor):]
+                value = prefix + (new if cursor <= start < stop else "") + suffix
+                setattr(run.getparent(), "tail" if run.is_tail else "text", value)
+            cursor = stop
+        el.set("data-edited-by", op["id"])
+        return True, "replaced one matching substring; surrounding positioned and styled spans preserved"
     if kind == "set_text":
         kids = [c for c in el if local(c) == "text"] if local(el) == "g" else []
         if local(el) != "text" and not kids:

@@ -620,6 +620,20 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
                 if e["type"] in ("material_flow", "signal_flow", "energy_flow") and e["id"] in rendered:
                     writer.writerow(("edge-" + e["id"], labels[e["from"]], labels[e["to"]], e["type"], " ".join(e["anchors"])))
         values["content_map"]["stream_register"] = register
+        # Retain the original register schema and link source port names to the actual drawn endpoints separately.
+        interfaces = os.path.join(out, "connection_ports.csv")
+        with open(interfaces, "w", encoding="utf-8", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(("edge_id", "endpoint", "device_id", "source_port", "drawing_side", "svg_x", "svg_y", "anchors"))
+            for edge in spec["edges"]:
+                path = rendered.get(edge["id"])
+                if not path:
+                    continue
+                for end, side, pt in zip(("from", "to"), path["sides"], (path["pts"][0], path["pts"][-1])):
+                    writer.writerow(("edge-" + edge["id"], end, edge[end], edge.get(end + "_port") or "",
+                                     {"l": "left", "r": "right", "t": "top", "b": "bottom"}[side],
+                                     round(pt[0], 3), round(pt[1], 3), " ".join(edge["anchors"])))
+        values["content_map"]["connection_ports"] = interfaces
     result, unfilled = {}, []
     for f in fields:
         if f in values:
@@ -841,7 +855,11 @@ def cmd_spec(a):
         spec = fspec.new_spec()
         spec["figure"]["kind"] = st.get("kind") or skill_conf().get("default_kind")
         P("(the auto-draft is replaced by your blocks)")
-    msgs = fspec.merge(spec, blocks)
+    try:
+        msgs = fspec.merge(spec, blocks)
+    except ValueError as err:
+        P("Spec was not saved: %s" % err)
+        return 1
     reasons = []
     for b in blocks:
         f = dict(b["fields"])

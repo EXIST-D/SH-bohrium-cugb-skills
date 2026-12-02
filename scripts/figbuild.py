@@ -54,7 +54,11 @@ def build_scene(spec, index, default_kind="schematic"):
     if spec["panels"]:
         out["mode"] = "abstract"
         issues += fspec.verify_spec(spec, index) if spec["nodes"] else []
-        r = PN.abstract(spec, index, fig, cfgs)
+        verified, omitted = quarantine(spec, issues)
+        for category, ids in omitted.items():
+            for id_ in ids:
+                issues.append(issue("info", "QUARANTINED", category + " " + id_, "omitted from the embedded panel diagram"))
+        r = PN.abstract(verified, index, fig, cfgs)
         issues += r["issues"]
         out.update(scene=r["scene"], info=r["info"], datamap=r["datamaps"])
         return out
@@ -95,19 +99,27 @@ def build_scene(spec, index, default_kind="schematic"):
 
 def quarantine(spec, issues):
     """nodes and edges with an error-level verification problem are left out of the drawn figure (a figure shows only what was verified)"""
-    bad = {"node": set(), "edge": set()}
+    bad = {"node": set(), "edge": set(), "group": set()}
     for i in issues:
         w = i["where"].split()
         if i["level"] == "error" and len(w) >= 2 and w[0] in bad:
             bad[w[0]].add(w[1])
-    if not bad["node"] and not bad["edge"]:
+    if not any(bad.values()):
         return spec, {}
     d = json.loads(json.dumps(spec))
+    if bad["group"]:
+        while True:
+            children = {g["id"] for g in d["groups"] if g.get("parent") in bad["group"]}
+            if children <= bad["group"]:
+                break
+            bad["group"].update(children)
+        bad["node"].update(n["id"] for n in d["nodes"] if n.get("group") in bad["group"])
+        d["groups"] = [g for g in d["groups"] if g["id"] not in bad["group"]]
     d["nodes"] = [n for n in d["nodes"] if n["id"] not in bad["node"]]
     keep = {n["id"] for n in d["nodes"]}
     d["edges"] = [e for e in d["edges"] if e["id"] not in bad["edge"] and e["from"] in keep and e["to"] in keep]
     dropped_edges = sorted((bad["edge"] | {e["id"] for e in spec["edges"] if e["from"] not in keep or e["to"] not in keep}) & {e["id"] for e in spec["edges"]})
-    return d, {"node": sorted(bad["node"]), "edge": dropped_edges}
+    return d, {"node": sorted(bad["node"]), "edge": dropped_edges, "group": sorted(bad["group"])}
 
 
 # ------------------------------------------------------------------------------------------------ scene checks
@@ -294,7 +306,8 @@ def write_datamap(out_dir, datamap):
     for cid, dm in datamap.items():
         for m in dm:
             rows.append({"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
-                         "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig")})
+                         "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
+                         "sample_rows": m.get("sample_rows")})
     if not rows:
         return None
     with open(os.path.join(out_dir, "datamap.json"), "w", encoding="utf-8") as fh:

@@ -9,6 +9,9 @@ Biological mechanism / signalling pathway figure with a source ledger. Input: th
 `source_map.md|json` (every element -> the source text it came from), `edit_record.md|json` (versions + element diff), `issues.json`, `result.json` (all `output_contract` fields + `case_id`).
 **Arrow semantics decide whether the figure is right: activation `->`, inhibition `-|`, binding `o-o`, phosphorylation `->(P)`, translocation dashed, feedback dashed; type and direction come from the source sentence.** Nothing here calls a model or the network; every element is checked against the sources by rules, and an element that fails is left out of the figure and listed.
 
+
+同一实体在两个区室时，在 graph 块分别声明不同 ID，例如 node c | Pigment | molecule | cyt 和 node n | Pigment | molecule | nuc。用 c ~> n 及原文锚点表示转运，锚点须给出实体和从起始区室到目标区室的移动。区室名称采用原文用词。
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

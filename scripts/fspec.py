@@ -128,6 +128,7 @@ def block_to_item(b):
                 "fill": f.get("fill"), "stroke": f.get("stroke"), "anchors": anchors, "quote": quote, "order": f.get("order"), "text_color": f.get("text_color"), "species": f.get("species"), "ack": f.get("ack"), "reason": f.get("reason")}
     if kind == "edge":
         return {"id": b["id"], "from": f.get("from"), "to": f.get("to"), "type": (f.get("type") or "activates").lower(), "label": f.get("label", ""), "anchors": anchors, "quote": quote,
+                "from_port": f.get("from_port"), "to_port": f.get("to_port"),
                 "dashed": f.get("confidence", "").lower() in ("indirect", "inferred", "weak") or f.get("dashed", "").lower() in ("yes", "true"), "confidence": f.get("confidence"), "route": f.get("route"), "color": f.get("color"), "ack": f.get("ack"), "reason": f.get("reason")}
     if kind == "group":
         o = f.get("order")
@@ -247,6 +248,10 @@ def graph_items(lines, spec):
         kind = None
         if m:
             t, kind = m.group(1).strip(), m.group(2).lower()
+        if kind_fig == "pathway" and t not in nodes and t not in id_alias:
+            matches = [nid for nid, node in nodes.items() if any(squash(t) == squash(label) for label in terms_of(node))]
+            if len(matches) > 1:
+                raise ValueError("Ambiguous compartment label '%s'. Use an explicit node ID: %s" % (t, ", ".join(matches)))
         nid = id_alias.get(t) or (t if t in nodes else by_label.get(squash(t)))
         if nid is None:
             nid = _slug(t)
@@ -280,7 +285,10 @@ def graph_items(lines, spec):
             alias = next((re.split(r"[;,，；]", p.split(":", 1)[1]) for p in parts if p.lower().startswith("alias")), [])
             nid = m.group(1)
             lab0 = parts[0] if parts and parts[0] else nid
-            if nid not in nodes and squash(lab0) in by_label:  # same label as a node created implicitly: update that node, the new id becomes a name for it
+            previous = nodes.get(by_label.get(squash(lab0)), {})
+            separate_location = (kind_fig == "pathway" and len(parts) > 2 and previous.get("group")
+                                 and parts[2] and parts[2] != previous["group"])
+            if nid not in nodes and squash(lab0) in by_label and not separate_location:
                 real = by_label[squash(lab0)]
                 id_alias[nid] = real
                 nid = real
@@ -395,7 +403,7 @@ def verify_spec(spec, index):
             out.append(issue("warn", "NODE_KIND", w, "kind '%s' is not one of %s: drawn with the default style" % (n["kind"], ", ".join(NODE_KINDS))))
         if n.get("group") and n["group"] not in groups and n["group"] not in {p["id"] for p in spec.get("panels", [])}:
             out.append(issue("error", "NODE_BAD_GROUP", w, "group '%s' does not exist" % n["group"]))
-        key = squash(n["label"])
+        key = (squash(n["label"]), n.get("group") if kind == "pathway" else None)
         if key in seen_labels:
             out.append(issue("warn", "DUPLICATE_NODE", w, "same label as node %s" % seen_labels[key]))
         seen_labels[key] = n["id"]
@@ -448,11 +456,36 @@ def verify_spec(spec, index):
             continue
         if e.get("quote") and nlib.squash(e["quote"]) not in nlib.squash(txt):
             out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
-        out += check_relation(e, nodes[e["from"]], nodes[e["to"]], txt, kind)
+        if kind in ("apparatus", "flow", "route"):
+            for end in ("from", "to"):
+                port = e.get(end + "_port")
+                if not port:
+                    continue
+                names = terms_of(nodes[e[end]])
+                clauses = [part for line in txt.splitlines() for s in nlib.split_sentences(line) for part in domain.CLAUSES.split(s)]
+                if not any(port_of(part, name, port) for part in clauses for name in names):
+                    out.append(issue("error", "PORT_NOT_IN_SOURCE", w, "cite the device and its named interface '%s' together" % port))
+        u, v = nodes[e["from"]], nodes[e["to"]]
+        if (kind == "pathway" and e["type"] in ("transports", "translocates") and squash(u["label"]) == squash(v["label"])
+                and u.get("group") in groups and v.get("group") in groups and u["group"] != v["group"]):
+            origin, dest = (groups[node["group"]]["label"] for node in (u, v))
+            if not any(location_transfer(s, origin, dest) and any(find_term(s, t) >= 0 for t in terms_of(u))
+                       for line in txt.splitlines() for s in nlib.split_sentences(line)):
+                out.append(issue("error", "TRANSFER_LOCATIONS", w, "cite the entity moving from %s to %s in one sentence" % (origin, dest)))
+            continue
+        out += check_relation(e, u, v, txt, kind)
     for n in spec["nodes"]:
         if n["id"] not in ends and n["kind"] not in ("text",) and spec["edges"]:
             out.append(issue("warn", "ORPHAN_NODE", "node %s" % n["id"], "no edge touches this node"))
     for g in spec["groups"]:
+        lineage = []
+        cursor = g["id"]
+        while cursor in groups:
+            if cursor in lineage:
+                out.append(issue("error", "GROUP_CYCLE", "group " + g["id"], "containment loops: " + " -> ".join(lineage + [cursor])))
+                break
+            lineage.append(cursor)
+            cursor = groups[cursor].get("parent")
         if g.get("parent") and g["parent"] not in groups:
             out.append(issue("error", "GROUP_BAD_PARENT", "group %s" % g["id"], "parent '%s' does not exist" % g["parent"]))
         if g["kind"] not in GROUP_KINDS:
@@ -463,6 +496,27 @@ def verify_spec(spec, index):
                 out.append(issue("error", "BAD_ANCHOR", "group %s" % g["id"], "anchor '%s' does not exist" % a))
     out += domain_checks(spec, kind, nodes, groups, index)
     return out
+
+
+def port_of(part, device, port):
+    d, p = term_regex(device), term_regex(port)
+    if not d or not p:
+        return False
+    # Match explicit ownership ("Tank outlet A1", "A1 on the Tank", "泵站的出口 A1").
+    join = r"(?:\s|['’]s|的|[:：./-]|(?:inlet|outlet|input|output|port|interface)\b|入口|出口|接口)*"
+    return bool(re.search(d.pattern + join + p.pattern, fold(part)) or
+                re.search(p.pattern + r"\s+(?:on|of|at)\s+(?:the\s+)?" + d.pattern, fold(part)))
+
+
+def location_transfer(sentence, origin, destination):
+    text = fold(sentence)
+    a, b = term_regex(origin), term_regex(destination)
+    if not a or not b or re.search(r"\b(?:not|never)\b|并未|没有|未从", text):
+        return False
+    if not re.search(r"\b(?:mov(?:e[sd]?|ing)|translocat\w*|transport\w*|transfer\w*|diffus\w*|migrat\w*)\b|移动|转运|转移|迁移|扩散", text):
+        return False
+    return bool(re.search(r"(?:\bfrom\s+(?:the\s+)?|[从由]\s*)" + a.pattern +
+                          r"[^.;。；]{0,80}?(?:\b(?:to|into)\s+(?:the\s+)?|[至到向]\s*)" + b.pattern, text))
 
 
 def local_window(sent, pos, n):

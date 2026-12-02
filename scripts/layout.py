@@ -173,7 +173,7 @@ def _spread(row_ids, desired, boxes, gap):
 
 def _group_chain(gid, groups):
     chain = []
-    while gid:
+    while gid and gid in groups and gid not in chain:
         chain.append(gid)
         gid = groups.get(gid, {}).get("parent")
     return chain

@@ -2,10 +2,10 @@
 
 The editable source is `figure.source.json` (the spec) and `figure.svg`. Every submission of blocks is one version; the diff lists element ids that were added / removed / changed, everything else is unchanged (same geometry, same text, same source anchors).
 
-## v001  (2026-12-02T05:26:31Z, +1s)  auto-draft
+## v001  (2026-12-02T17:28:57Z, +1s)  auto-draft
 - auto-draft: 4 unambiguous two-entity sentences (mention order = direction; dashed = unverified)
 
-## v002  (2026-12-02T05:26:34Z, +4s)  spec
+## v002  (2026-12-02T17:29:00Z, +4s)  spec
 - figure: kind, species, title
 - graph: 8 edge(s), 7 new node(s) (Wnx7, Frzl2, Dvlx, Bcat1, Dkkn1, Tcf9, MYCX), 4 group(s)
 - element diff: 60 added, 16 removed, 29 changed, 2 unchanged (4% preserved)
