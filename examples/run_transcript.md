@@ -38,7 +38,7 @@ data table D:viability  (viability.csv)  8 rows
 AUTO-DRAFT: first data table, first 3 numeric column(s), default chart type -> saved and delivered now so that something exists; it is flagged DRAFT / partial until you replace it with `spec` blocks.
 
 NEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figure as blocks:  figctl spec <<'EOF' ... EOF   (see SKILL.md: block format).  Then `figctl make`.
-[elapsed 0s of 900]
+[elapsed 1s of 900]
 ```
 
 ## $ figctl.py spec  < blocks
@@ -49,15 +49,15 @@ NEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figu
   chart a saved
   chart b saved
 figure built [chart]: canvas 944x376 | 0 nodes, 0 edges, 0 groups, 2 charts, 0 panels | saved as v002
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
-[elapsed 0s of 900]
+  -> 0 error(s), 0 open warning(s).  files in /app/output
+[elapsed 3s of 900]
 ```
 
 ## $ figctl.py make
 
 ```
 figure built [chart]: canvas 944x376 | 0 nodes, 0 edges, 0 groups, 2 charts, 0 panels
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
   [pass] source_grounding: no problem found
@@ -74,8 +74,8 @@ result.json status: success
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
   [pass] png_facts: [2950, 1175] px at 300 dpi, ink 8.7%, min text 6.5 pt at print width
-  [pass] pdf_facts: 1 page, [708.0, 282.0] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 30/30 labels selectable
-[elapsed 1s of 900]
+  [pass] pdf_facts: 1 page, [708.0, 282.0] pt, fonts embedded: arial.ttf, arialbd.ttf, 30/30 labels selectable
+[elapsed 6s of 900]
 ```
 
 ## $ figctl.py spec --label invented element on purpose  < blocks
@@ -84,22 +84,22 @@ result.json status: success
 chart c9 saved
 figure built [chart]: canvas 944x376 | 0 nodes, 0 edges, 0 groups, 3 charts, 0 panels | saved as v003
   ERROR COLUMN_MISSING             chart c9 - column 'Viabilityz' is not in table 'viability' (columns: Compound, Cell line, Viability, SD, Sig)
-  -> 1 error(s), 0 open warning(s).  files in /tmp/example/out
-[elapsed 2s of 900]
+  -> 1 error(s), 0 open warning(s).  files in /app/output
+[elapsed 8s of 900]
 ```
 
 ## $ figctl.py rollback --to v002
 
 ```
 figure built [chart]: canvas 944x376 | 0 nodes, 0 edges, 0 groups, 2 charts, 0 panels | saved as v004
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 ```
 
 ## $ figctl.py make
 
 ```
 figure built [chart]: canvas 944x376 | 0 nodes, 0 edges, 0 groups, 2 charts, 0 panels
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
   [pass] source_grounding: no problem found
@@ -116,6 +116,6 @@ result.json status: success
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
   [pass] png_facts: [2950, 1175] px at 300 dpi, ink 8.7%, min text 6.5 pt at print width
-  [pass] pdf_facts: 1 page, [708.0, 282.0] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 30/30 labels selectable
-[elapsed 3s of 900]
+  [pass] pdf_facts: 1 page, [708.0, 282.0] pt, fonts embedded: arial.ttf, arialbd.ttf, 30/30 labels selectable
+[elapsed 12s of 900]
 ```

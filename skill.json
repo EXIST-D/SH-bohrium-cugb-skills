@@ -2,6 +2,6 @@
  "name": "sci-chart-ledger",
  "default_kind": "chart",
  "focus": "Source-data chart with cell-level data map and read-back check",
- "version": "1.0.0",
+ "version": "1.2.0",
  "family": "SH figure ledger"
 }

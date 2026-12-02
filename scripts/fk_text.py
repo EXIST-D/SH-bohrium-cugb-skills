@@ -115,6 +115,15 @@ def wrap(text, max_w, size, style="normal"):
     lines = []
     for para in str(text).split("\n"):
         toks = re.findall(r"[㐀-鿿豈-﫿]|[^\s㐀-鿿豈-﫿]+|\s+", para)
+        # keep a number and its unit together ("50 mL/min", "450 °C", "(n = 3)") so a line never ends between them
+        merged = []
+        for t in toks:
+            if len(merged) >= 2 and merged[-1].isspace() and re.search(r"\d$", merged[-2]) and re.match(r"^[A-Za-zµμ°%‰Ω][^\s]{0,9}$", t):
+                merged[-2] = merged[-2] + " " + t
+                merged.pop()
+                continue
+            merged.append(t)
+        toks = merged
         cur = ""
         for t in toks:
             if t.isspace():

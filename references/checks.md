@@ -31,6 +31,12 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `FLOW_NO_START_OR_END` - the flow has no start or no end
 - `GENE_SYMBOL_CASE` - gene symbol case does not fit the species
 - `GENE_TO_GENE` - gene-to-gene edge: consider protein nodes
+- `INFLUENCE_AMBIGUOUS` - different assertions about one pair share the citation; select the sentence supporting the intended condition
+- `INFLUENCE_NEGATED` - the source negates the predicate drawn as a positive finding
+- `INFLUENCE_NO_JOINT_CLAUSE` - the proposed endpoints occur in different assertions
+- `INFLUENCE_REVERSED` - the subject and target of an explicit signed predicate were swapped
+- `INFLUENCE_TENTATIVE` - the source qualifies the finding; use a qualified edge and label
+- `INFLUENCE_UNVERIFIED` - a directed influence of unspecified sign needs a source predicate linking both endpoints
 - `LOCATION_CHECK` - node compartment disagrees with the cited clause
 - `ORPHAN_NODE` - node without edges
 - `PART_OF_SAME_GROUP` - part_of arrow inside one group
@@ -42,9 +48,12 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `STEP_NUMBERING` - badges are not 1..N
 - `STEP_ORDER` - a step number goes backwards along a flow
 - `STEP_VS_SOURCE_ORDER` - step order differs from the order of the source text
+- `STREAM_REVERSED` - stream endpoints run against the cited transfer
+- `STREAM_UNVERIFIED` - no single clause supports both endpoints, transfer and selected medium
 - `UPSTREAM_BELOW` - an upstream node sits in a lower compartment than its target
 
 ## numbers_units_provenance
+- `CONDITION_UNIT_MISMATCH` - a condition number and its unit do not occur together in the cited material
 - `ERROR_KIND_NOT_IN_SOURCE` - error kind not found in the cited caption / header
 - `ERROR_KIND_UNSTATED` - error bars without `error_kind`
 - `NUMBER_NOT_IN_SOURCE` - a number is not in the cited text
