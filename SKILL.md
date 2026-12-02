@@ -1,6 +1,6 @@
 ---
 name: sci-schematic-ledger
-description: "Draw a scientific schematic, concept or relationship diagram (containment, hierarchy, upstream-downstream, flow) from a paper PDF, text or data tables, and deliver it as a layered editable SVG plus PNG and PDF exports. Every entity, relation and label is bound to the sentence or table cell it came from (invented names, numbers and units are refused and left out of the figure), arrow type and direction are checked against the source sentence, containers are never drawn side by side, text fit / overlap / contrast / print size / fonts are checked on the real export, and an element-level edit record shows what changed between versions. Edits to an SVG that came with the task are made in place and everything else is proven untouched. Use for figure-from-material tasks: schematic, mechanism overview, concept map, system diagram, relationship graph. English and Chinese."
+description: "Draw a scientific schematic, concept or relationship diagram (containment, hierarchy, upstream-downstream, flow) from a paper PDF, text or data tables, and deliver it as a layered editable SVG plus PNG and PDF exports. Every entity, relation and label is bound to the sentence or table cell it came from (invented names, numbers and units are refused and left out of the figure), arrow type and direction are checked against the source sentence, container boxes never overlap (parallel groups sit side by side), text fit / overlap / contrast / print size / fonts are checked on the real export, and an element-level edit record shows what changed between versions. Edits to an SVG that came with the task are made in place and everything else is proven untouched. Use for figure-from-material tasks: schematic, mechanism overview, concept map, system diagram, relationship graph. English and Chinese."
 ---
 
 # sci-schematic-ledger
@@ -8,6 +8,9 @@ description: "Draw a scientific schematic, concept or relationship diagram (cont
 Scientific schematic / relationship diagram with a source ledger. Input: the case's source material (paper PDF, text, data tables, an SVG to edit) and `artifacts/figure-workorder.json`. Output (`/app/output`): `figure.svg` (layered, editable text), `figure.png`, `figure.pdf`, `figure.source.json` (the spec that rebuilds it),
 `source_map.md|json` (every element -> the source text it came from), `edit_record.md|json` (versions + element diff), `issues.json`, `result.json` (all `output_contract` fields + `case_id`).
 **Containment (a group box) is not the same as flow (an arrow); put things INSIDE a `container` group when the source says A consists of / contains B, and use arrows only for relations the source states.** Nothing here calls a model or the network; every element is checked against the sources by rules, and an element that fails is left out of the figure and listed.
+
+
+局部换词可用 edit 块的 op: replace_text，提供 target、old、text、reason。跨 tspan 替换时保留周围格式。包含关系若出现闭环，检查 GROUP_CYCLE 的路径，修正 parent 后重建。
 
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |

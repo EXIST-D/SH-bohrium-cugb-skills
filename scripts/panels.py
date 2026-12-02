@@ -99,9 +99,12 @@ def verify_item(it, where, index):
     out = []
     txt, bad = "", []
     texts = []
+    cells = []
     for a in it["anchors"]:
         r = index.resolve(a)
         if r:
+            if r.get("kind") == "cell":
+                cells.append(r)
             texts.append(r["text"] + ((" " + r["unit"]) if r.get("unit") else "") + ((" " + r["header"]) if r.get("header") else ""))
         else:
             bad.append(a)
@@ -120,6 +123,12 @@ def verify_item(it, where, index):
             out.append(issue("error", "NUMBER_NOT_IN_SOURCE", where, "number %s in '%s' is not in the cited text" % (n, it["text"][:60])))
     if it.get("value") is not None:
         vn = nlib.norm_num(it["value"])
+        if cells and len(cells) == len(texts) and not any(
+            vn in set(nlib.numbers_ev(c["text"])) and
+            (not it.get("unit") or "".join(it["unit"].split()) == "".join((c.get("unit") or "").split()))
+            for c in cells
+        ):
+            out.append(issue("error", "CALLOUT_CELL_MISMATCH", where, "the callout value and unit must come from the same cited cell"))
         if re.match(r"^[-+−]?\d", str(it["value"])) and vn not in ev_nums:
             out.append(issue("error", "VALUE_NOT_IN_SOURCE", where, "value %s is not in the cited text" % it["value"]))
         elif it.get("unit") and not re.search(re.escape(it["unit"].strip()), txt, re.I) and not re.search(re.escape(re.sub(r"\s+", "", it["unit"])), re.sub(r"\s+", "", txt), re.I):

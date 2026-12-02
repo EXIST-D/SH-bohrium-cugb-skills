@@ -12,7 +12,7 @@
    "layer-title",
    "layer-legend"
   ],
-  "sha256": "46e3dd60e9dd1ba12afe2dfacc425541b68e46ea6dd538c9fcc479a470b2d813",
+  "sha256": "3f245603a4260cff79146698abdaa6d45854c2569cdbeb8a25011eb55e302847",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -28,8 +28,8 @@
   "print_width_mm": 180.0,
   "colour_space": "sRGB (RGB)",
   "fonts_embedded_in_pdf": [
-   "Arial Bold.ttf",
-   "Arial.ttf"
+   "arial.ttf",
+   "arialbd.ttf"
   ],
   "min_text_pt_at_print_width": 11.8,
   "rendered": true
@@ -47,7 +47,8 @@
     "sources": [
      "E002.2",
      "E003.1"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "g",
@@ -58,7 +59,8 @@
      "E002.2",
      "E003.1",
      "E003.2"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "db",
@@ -69,7 +71,8 @@
      "E002.3",
      "E003.2",
      "E003.3"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "an",
@@ -79,7 +82,8 @@
     "sources": [
      "E002.3",
      "E003.3"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "op",
@@ -88,7 +92,8 @@
     "group": null,
     "sources": [
      "E003.3"
-    ]
+    ],
+    "rendered": true
    }
   ],
   "relations": [
@@ -100,7 +105,8 @@
     "confidence": null,
     "sources": [
      "E003.1"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "e_g_db",
@@ -110,7 +116,8 @@
     "confidence": null,
     "sources": [
      "E003.2"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "e_db_an",
@@ -120,7 +127,8 @@
     "confidence": null,
     "sources": [
      "E003.3"
-    ]
+    ],
+    "rendered": true
    },
    {
     "id": "e_an_op",
@@ -130,7 +138,8 @@
     "confidence": null,
     "sources": [
      "E003.3"
-    ]
+    ],
+    "rendered": true
    }
   ],
   "charts": [],
@@ -207,12 +216,12 @@
   {
    "check": "png_facts",
    "status": "pass",
-   "detail": "[1750, 2649] px at 300 dpi, ink 7.6%, min text 11.8 pt at print width"
+   "detail": "[1750, 2649] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width"
   },
   {
    "check": "pdf_facts",
    "status": "pass",
-   "detail": "1 page, [420.0, 635.8] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 17/17 labels selectable"
+   "detail": "1 page, [420.0, 635.8] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable"
   }
  ],
  "exceptions": [],
@@ -222,8 +231,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-11-30T09:46:23Z",
-  "elapsed_s": 1,
+  "generated_at": "2026-12-02T17:28:16Z",
+  "elapsed_s": 5,
   "final": true,
   "constraints": {
    "formats": []
@@ -234,14 +243,14 @@
      1750,
      2649
     ],
-    "ink_fraction": 0.0757,
+    "ink_fraction": 0.0755,
     "ink_bbox": [
      37,
      48,
      1712,
      2599
     ],
-    "color_bins": 45,
+    "color_bins": 47,
     "min_text_pt_at_print": 11.8
    },
    "pdf": {
@@ -252,8 +261,8 @@
     ],
     "fonts": {
      "embedded_font_files": [
-      "Arial Bold.ttf",
-      "Arial.ttf"
+      "arial.ttf",
+      "arialbd.ttf"
      ],
      "fonts_in_pdf": [
       "Arial Bold",
@@ -278,10 +287,10 @@
     "data_src": 12
    },
    "fonts": {
-    "regular": "Arial.ttf",
-    "italic": "Arial Italic.ttf",
-    "bold": "Arial Bold.ttf",
-    "cjk": "STHeiti Light.ttc"
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
    },
    "deterministic_rebuild": true
   }

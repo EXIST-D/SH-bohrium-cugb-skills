@@ -6,11 +6,14 @@ Usage: python3 scripts/selftest.py        (takes about 10-40 s; touches only a t
 from __future__ import annotations
 
 import json
+import csv
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EX = os.path.join(HERE, "..", "examples")
@@ -18,7 +21,73 @@ FIGCTL = os.path.join(HERE, "figctl.py")
 
 
 def run(args, env, stdin=None):
-    return subprocess.run([sys.executable, FIGCTL] + args, input=stdin, capture_output=True, text=True, env=env, timeout=600)
+    return subprocess.run([sys.executable, FIGCTL] + args, input=stdin, capture_output=True, encoding="utf-8",
+                          env=dict(env, PYTHONIOENCODING="utf-8"), timeout=600)
+
+
+def review_cases(cases, tmp, check):
+    base = Path(tmp) / "review"
+    inp, out = base / "input", base / "out"
+    shutil.copytree(Path(EX) / "input", inp)
+    (inp / "source.txt").write_text("\n\n".join(cases["source"]), encoding="utf-8")
+    env = dict(os.environ, FIGCTL_INPUT=str(inp), FIGCTL_WORK=str(base / "work"), FIGCTL_OUT=str(out))
+    kind = cases["kind"]
+    def source_id(anchor):
+        return "E%03d.1" % anchor if isinstance(anchor, int) else anchor
+
+    blocks = ["=== figure\nwidth_mm: 120\nkind: " + kind]
+    names = {}
+    for _, left, _, right, anchor, _, _ in cases["checks"]:
+        for name in (left, right):
+            if name not in names:
+                nid = "n%d" % len(names)
+                names[name] = nid
+                blocks.append("=== node %s\nkind: %s\nlabel: %s\nsource: @%s" %
+                              (nid, "protein" if kind == "pathway" else "device", name, source_id(anchor)))
+    for eid, left, relation, right, anchor, confidence, _ in cases["checks"]:
+        blocks.append("=== edge %s\nfrom: %s\nto: %s\ntype: %s\nconfidence: %s\nsource: @%s" %
+                      (eid, names[left], names[right], relation, confidence, source_id(anchor)))
+    for nid, label, _ in cases.get("conditions", []):
+        blocks.append("=== node %s\nkind: device\nlabel: %s\nalias: Sensor\nsource: @E005.1" % (nid, label))
+    for cmd, stdin in ((["prepare"], None), (["spec"], "\n".join(blocks)), (["make"], None)):
+        result = run(cmd, env, stdin)
+        if result.returncode:
+            raise RuntimeError("%s: %s %s" % (cmd, result.stdout[-800:], result.stderr[-800:]))
+    cues = run(["rels"], env)
+    marker = "[tentative]" if kind == "pathway" else "[signal_flow]"
+    check(cues.returncode == 0 and marker in cues.stdout, "rels surfaces a reviewable source sentence for " + marker)
+    svg = ElementTree.parse(out / "figure.svg")
+    check(svg.getroot().get("width") == "120mm", "explicit 120 mm work specification reaches the SVG")
+    elements = {e.get("id"): e for e in svg.iter() if e.get("id")}
+    issues = json.loads((out / "issues.json").read_text(encoding="utf-8"))
+    found = {(i["where"], i["code"]) for i in issues if i["level"] == "error"}
+    res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    ledger = {row["id"]: row for row in res["content_map"]["relations"]}
+    check(res["status"] == "partial", "mixed verified and rejected claims produce partial status")
+    for eid, _, _, _, _, _, code in cases["checks"]:
+        check(("edge-" + eid in elements) == (not code) and ledger[eid].get("rendered") == (not code) and (not code or ("edge " + eid, code) in found),
+              "%s: %s" % (eid, code or "drawn"))
+    for nid, _, code in cases.get("conditions", []):
+        check(("node-" + nid in elements) == (not code) and (not code or ("node " + nid, code) in found),
+              "%s: %s" % (nid, code or "drawn"))
+    if kind == "pathway":
+        for key in ("edge-unsigned-head", "legend-unknown_influence-head"):
+            glyph = elements.get(key)
+            check(glyph is not None and len(glyph.get("points", "").split()) == 4 and glyph.get("fill") == "#ffffff", key)
+        check(elements["edge-qualified-line"].get("stroke-dasharray") and "legend-qualified-label" in elements,
+              "qualified evidence has a dashed line and a legend")
+    else:
+        with (out / "stream_register.csv").open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        expected = {("edge-" + eid, left, right, typ, "E%03d.1" % anchor)
+                    for eid, left, typ, right, anchor, _, code in cases["checks"] if not code}
+        check({tuple(row.values()) for row in rows} == expected, "register matches rendered streams, directions and anchors")
+        strokes = []
+        for eid, typ in (("water", "material_flow"), ("signal", "signal_flow"), ("light", "energy_flow")):
+            dash = elements["edge-%s-line" % eid].get("stroke-dasharray")
+            strokes.append(dash)
+            check(dash == elements["legend-%s-line" % typ].get("stroke-dasharray"), typ + " matches the legend")
+        check(len(set(strokes)) == 3, "three stream media are distinguishable in monochrome")
 
 
 def main():
@@ -50,6 +119,18 @@ def main():
             check(k in res, "result.json has %s" % k)
         bad = [c for c in res.get("compliance_checks", []) if c["status"] == "fail"]
         check(not bad, "no failed compliance check%s" % ("" if not bad else ": " + ", ".join(c["check"] for c in bad)))
+        if (Path(EX) / "review-cases.json").exists():
+            import pymupdf
+            from PIL import Image
+            export = res["export_artifact"]
+            mm = export["print_width_mm"]
+            svg = ElementTree.parse(os.path.join(out, "figure.svg"))
+            check(svg.getroot().get("width") == "%gmm" % mm, "SVG declares the intended physical width")
+            with Image.open(os.path.join(out, "figure.png")) as raster:
+                check(abs(raster.width - mm * raster.info["dpi"][0] / 25.4) < 1, "PNG pixels and stored DPI give the intended width")
+            with pymupdf.open(os.path.join(out, "figure.pdf")) as doc:
+                check(abs(doc[0].rect.width * 25.4 / 72 - mm) < 0.01, "PDF page width agrees within 0.01 mm")
+            check(any(c["check"] == "deterministic_rebuild" and c["status"] == "pass" for c in res["compliance_checks"]), "identical SVG bytes after rebuild")
         # failure path: an invented element must be refused and left out of the figure
         r = run(["spec", "--label", "selftest: invented element"], env, open(os.path.join(EX, "bad-spec.txt"), encoding="utf-8").read())
         res2 = json.load(open(os.path.join(out, "result.json"), encoding="utf-8"))
@@ -57,6 +138,9 @@ def main():
         check(any(exp["bad_code"] in e for e in res2.get("exceptions", [])), "exception %s reported" % exp["bad_code"])
         svg = open(os.path.join(out, "figure.svg"), encoding="utf-8").read()
         check(exp["invented"] not in svg, "invented label '%s' is NOT in the SVG" % exp["invented"])
+        cases = Path(EX) / "review-cases.json"
+        if cases.exists():
+            review_cases(json.loads(cases.read_text(encoding="utf-8")), tmp, check)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("selftest %s" % ("OK" if ok else "FAILED"))

@@ -223,10 +223,12 @@ def _svg_el(e, ind, fam):
     return ""
 
 
-def to_svg(scene):
+def to_svg(scene, width_mm=None):
     s = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    s += '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="%dpx" height="%dpx" viewBox="0 0 %d %d" font-family="%s" xml:lang="%s">\n' % (
-        scene.w, scene.h, scene.w, scene.h, esc(scene.family), scene.lang)
+    width, height = ("%dpx" % scene.w, "%dpx" % scene.h) if width_mm is None else (
+        "%.6gmm" % width_mm, "%.6gmm" % (width_mm * scene.h / scene.w))
+    s += '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="%s" height="%s" viewBox="0 0 %.4f %.4f" font-family="%s" xml:lang="%s">\n' % (
+        width, height, scene.w, scene.h, esc(scene.family), scene.lang)
     s += "  <title>%s</title>\n  <desc>%s</desc>\n" % (esc(scene.title), esc(scene.desc))
     s += '  <rect id="background" x="0" y="0" width="%d" height="%d" fill="%s"/>\n' % (scene.w, scene.h, scene.bg)
     for name, els in scene.layers:
@@ -249,9 +251,9 @@ def _flat(scene):
         yield from rec(els)
 
 
-def to_png(scene, dpi=300, ss=2):
+def to_png(scene, dpi=300, ss=2, width_mm=None):
     from PIL import Image, ImageDraw, ImageFont
-    scale = dpi / 96.0
+    scale = dpi / 96.0 if width_mm is None else dpi * width_mm / (25.4 * scene.w)
     W, H = int(round(scene.w * scale)), int(round(scene.h * scale))
     while ss > 1 and W * H * ss * ss > 40e6:  # keep the supersampled canvas below ~40 Mpx (memory)
         ss -= 1
@@ -313,7 +315,9 @@ def to_png(scene, dpi=300, ss=2):
         elif t == "poly":
             pts = [(x * k, y * k) for x, y in e["pts"]]
             if e["closed"]:
-                d.polygon(pts, fill=fill, outline=stroke if stroke and sw else None)
+                d.polygon(pts, fill=fill)
+                if stroke and sw:
+                    d.line(pts + [pts[0]], fill=stroke, width=sw, joint="curve")
             elif stroke:
                 if e.get("dash"):
                     dashed(e["pts"], stroke, e["sw"], e["dash"])
@@ -345,9 +349,9 @@ def to_png(scene, dpi=300, ss=2):
 
 
 # ------------------------------------------------------------------------------------------------ PDF (pymupdf vector, embedded fonts)
-def to_pdf(scene, path):
+def to_pdf(scene, path, width_mm=None):
     import pymupdf
-    px = 72.0 / 96.0
+    px = 72.0 / 96.0 if width_mm is None else 72.0 * width_mm / (25.4 * scene.w)
     doc = pymupdf.open()
     page = doc.new_page(width=scene.w * px, height=scene.h * px)
     bg = hex_rgb(scene.bg, (255, 255, 255))
@@ -446,7 +450,7 @@ def check_png(im, scene, width_mm=None, min_pt=6.0):
         eff = round(min(sizes) * pt_per_px, 1)
         if eff < min_pt:
             need_mm = min_pt / (min(sizes) * 1.0) * scene.w / 72.0 * 25.4
-            issues.append(("warn", "SMALL_TEXT_AT_PRINT_SIZE", "smallest text is %.1f pt at %.0f mm width (minimum %.0f pt): it reaches %.0f pt only at <= %.0f mm width - shrink the canvas / use fewer panels per row, raise the font sizes, or print wider" % (eff, width_mm, min_pt, min_pt, need_mm)))
+            issues.append(("warn", "SMALL_TEXT_AT_PRINT_SIZE", "smallest text is %.1f pt at %.0f mm width (minimum %.0f pt): the current figure needs a print width of at least %.1f mm. For a fixed print width, shorten labels or enlarge the type." % (eff, width_mm, min_pt, need_mm)))
     return {"size_px": [W, H], "ink_fraction": round(ink, 4), "ink_bbox": box, "color_bins": colors, "min_text_pt_at_print": eff, "issues": issues}
 
 

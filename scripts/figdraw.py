@@ -33,6 +33,22 @@ EDGE_STYLE = {
 EDGE_LABEL = {"activates": "activates / promotes", "inhibits": "inhibits / represses", "binds": "binds / interacts", "interacts": "binds / interacts", "phosphorylates": "phosphorylates (P)",
               "transports": "transports / translocates", "translocates": "transports / translocates", "produces": "produces / flows to", "flows": "produces / flows to", "precedes": "next step", "feedback": "feedback", "part_of": "part of", "association": "association"}
 BAND_FILL = ["#F4F8FC", "#FFF8EE", "#F3F9F3", "#FAF4FA", "#F6F6F0"]
+EDGE_STYLE.update({
+    "unknown_influence": ("#374151", None, "diamond", 2.0),
+    "material_flow": ("#005C56", None, "arrow", 2.8),
+    "signal_flow": ("#433880", "2 4", "arrow", 2.0),
+    "energy_flow": ("#924500", "10 4", "arrow", 2.4),
+})
+EDGE_LABEL.update({
+    "unknown_influence": "influence (sign unspecified)", "material_flow": "material flow",
+    "signal_flow": "signal / data", "energy_flow": "energy transfer",
+})
+
+
+def diamond(id, end, prev, color, size=12):
+    triangle, middle = _arrow_head(end, prev, size / 2, size * 0.8)
+    back = (2 * middle[0] - end[0], 2 * middle[1] - end[1])
+    return S.polygon(id, [end, triangle[1], back, triangle[2]], fill="#ffffff", stroke=color, sw=1.8), back
 
 
 def _arrow_head(pts_end, prev, size=12, width=9):
@@ -113,8 +129,12 @@ def draw(spec, opts=None):
         if not r:
             continue
         color, dash, head, sw = EDGE_STYLE.get(e["type"], EDGE_STYLE["activates"])
-        if e.get("dashed"):
+        if fig.get("kind") == "pathway" and e.get("confidence") in ("weak", "inferred"):
+            dash = "3 4"
+        elif e.get("dashed"):
             dash = dash or "7 5"
+        elif fig.get("kind") == "pathway" and e.get("route") == "feedback":
+            dash = "10 4"
         if e.get("color"):
             color = e["color"]
         pts = [tuple(p) for p in r["pts"]]
@@ -124,6 +144,10 @@ def draw(spec, opts=None):
             poly, base = _arrow_head(end, prev)
             pts = pts[:-1] + [base]
             kids.append(S.polygon("edge-%s-head" % e["id"], poly, fill=color))
+        elif head == "diamond":
+            mark, base = diamond("edge-%s-head" % e["id"], end, prev, color)
+            pts = pts[:-1] + [base]
+            kids.append(mark)
         elif head == "tee":
             a, b = _tee(end, prev)
             kids.append(S.line("edge-%s-bar" % e["id"], a[0], a[1], b[0], b[1], stroke=color, sw=sw + 1.4))
@@ -182,6 +206,13 @@ def draw(spec, opts=None):
             items.append(("node", k, KIND_LABEL[k], st))
         for t in types:
             items.append(("edge", t, EDGE_LABEL[t], EDGE_STYLE[t]))
+        if fig.get("kind") == "pathway":
+            if any(e.get("confidence") in ("weak", "inferred") for e in edges):
+                items.append(("edge", "qualified", "proposed / uncertain", ("#444444", "3 4", "none", 2)))
+            if any(e.get("confidence") == "indirect" for e in edges):
+                items.append(("edge", "indirect", "indirect relation", ("#444444", "7 5", "none", 2)))
+            if any(e.get("route") == "feedback" and not e.get("dashed") for e in edges):
+                items.append(("edge", "feedback-route", "feedback loop", ("#444444", "10 4", "none", 2)))
         for c in leg.get("extra", []):
             items.append(("custom", c.get("key", c.get("label")), c.get("label"), c))
         lf = size - 2
@@ -208,6 +239,9 @@ def draw(spec, opts=None):
                 if head in ("arrow", "arrow+P"):
                     poly, _ = _arrow_head((x + 36, y + 11), (x + 20, y + 11), 9, 7)
                     lines.append(S.polygon("legend-%s-head" % key, poly, fill=color))
+                elif head == "diamond":
+                    mark, _ = diamond("legend-%s-head" % key, (x + 36, y + 11), (x + 20, y + 11), color)
+                    lines.append(mark)
                 elif head == "tee":
                     a, b = _tee((x + 32, y + 11), (x + 20, y + 11), 7)
                     lines.append(S.line("legend-%s-bar" % key, a[0], a[1], b[0], b[1], stroke=color, sw=sw + 1.2))

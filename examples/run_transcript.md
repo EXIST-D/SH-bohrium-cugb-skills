@@ -34,15 +34,15 @@ NEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figu
 figure: kind, title
   graph: 4 edge(s), 0 new node(s), 3 group(s)
 figure built [draw]: canvas 560x847 | 5 nodes, 4 edges, 3 groups, 0 charts, 0 panels | saved as v001
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
-[elapsed 0s of 900]
+  -> 0 error(s), 0 open warning(s).  files in /app/output
+[elapsed 2s of 900]
 ```
 
 ## $ figctl.py make
 
 ```
 figure built [draw]: canvas 560x847 | 5 nodes, 4 edges, 3 groups, 0 charts, 0 panels
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
   [pass] source_grounding: no problem found
@@ -58,9 +58,9 @@ result.json status: success
   [pass] legend_present: 4 legend item(s), built from what is drawn
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
-  [pass] png_facts: [1750, 2649] px at 300 dpi, ink 7.6%, min text 11.8 pt at print width
-  [pass] pdf_facts: 1 page, [420.0, 635.8] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 17/17 labels selectable
-[elapsed 1s of 900]
+  [pass] png_facts: [1750, 2649] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width
+  [pass] pdf_facts: 1 page, [420.0, 635.8] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable
+[elapsed 6s of 900]
 ```
 
 ## $ figctl.py spec --label invented element on purpose  < blocks
@@ -71,22 +71,22 @@ node zz added
 figure built [draw]: canvas 560x847 | 6 nodes, 5 edges, 3 groups, 0 charts, 0 panels | 2 NOT drawn (failed verification) | saved as v002
   ERROR NODE_NOT_IN_SOURCE         node zz - 'Zzzq9 server' (or its aliases) does not occur in the cited text: fix the label, the alias list or the anchor
   ERROR EDGE_NOT_IN_SOURCE         edge zze - the cited text does not mention 'Zzzq9 server': the relation cannot come from it
-  -> 2 error(s), 0 open warning(s).  files in /tmp/example/out
-[elapsed 2s of 900]
+  -> 2 error(s), 0 open warning(s).  files in /app/output
+[elapsed 8s of 900]
 ```
 
 ## $ figctl.py rollback --to v001
 
 ```
 figure built [draw]: canvas 560x847 | 5 nodes, 4 edges, 3 groups, 0 charts, 0 panels | saved as v003
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 ```
 
 ## $ figctl.py make
 
 ```
 figure built [draw]: canvas 560x847 | 5 nodes, 4 edges, 3 groups, 0 charts, 0 panels
-  -> 0 error(s), 0 open warning(s).  files in /tmp/example/out
+  -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
   [pass] source_grounding: no problem found
@@ -102,7 +102,7 @@ result.json status: success
   [pass] legend_present: 4 legend item(s), built from what is drawn
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
-  [pass] png_facts: [1750, 2649] px at 300 dpi, ink 7.6%, min text 11.8 pt at print width
-  [pass] pdf_facts: 1 page, [420.0, 635.8] pt, fonts embedded: Arial Bold.ttf, Arial.ttf, 17/17 labels selectable
-[elapsed 3s of 900]
+  [pass] png_facts: [1750, 2649] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width
+  [pass] pdf_facts: 1 page, [420.0, 635.8] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable
+[elapsed 13s of 900]
 ```
