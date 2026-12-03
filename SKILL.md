@@ -62,6 +62,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 **An element with an error is NOT drawn** (it stays in `figure.source.json`): fix it and resend the block. The figure never shows what the sources do not support.
 
 ## Pathway: specifics
+* For condition-specific signs use a separate named edge block with `condition: <exact source phrase>` and `source: @E…`. The edge caption keeps the condition visible. The source must name both endpoints and the condition in the same assertion. Compare two conditions separately before interpreting opposing signs.
 * **Compartments** are `group` blocks with `kind: compartment` and an `order:` from outside to inside (1 extracellular, 2 membrane, 3 cytoplasm, 4 nucleus ...); the cascade is laid out along that order. An upstream node placed below its target gets `UPSTREAM_BELOW`.
 * **Edge types.** `activates` (promotes, induces, upregulates), `inhibits` (represses, blocks, antagonises), `binds` (interacts, recruits, dimerises), `phosphorylates`, `transports` (translocates, imports), `produces`, `feedback`. The source sentence must carry a cue word of that family; a sentence that says *activates* under an `inhibits` edge is `RELATION_TYPE_MISMATCH`.
 * **Direction and sign.** For an explicit predicate such as 'Rilo is inhibited by Pavo', draw Pavo to Rilo with a T-bar. A negated predicate, a reversed simple claim or endpoints split across independent clauses receives an error. Other phrasings use cue-based checks and need review.

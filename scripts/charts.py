@@ -154,17 +154,22 @@ def load(cfg, index, issues, cid):
         return None
     rows = t["rows"]
     pts, cats, series_names = [], [], []
+    gaps = {}
     for r, row in enumerate(rows, 1):
         xv = row[xi] if xi is not None else str(r)
         for yc in ycols:
             yi = col_index(t, yc)
             sname = row[si] if si is not None else (yc if len(ycols) > 1 else "")
             raw = row[yi]
+            if cfg.get("type") == "line" and xv not in cats:
+                cats.append(xv)
             p = {"row": r, "series": sname, "x_raw": xv, "x": num(xv) if NUMERIC_TOKEN.match(xv.strip()) else None, "y_raw": raw, "y": num(raw) if NUMERIC_TOKEN.match(raw.strip()) else None,
                  "e_raw": row[ei] if ei is not None else None, "sig": row[gi] if gi is not None else None, "anchors": ["D:%s#r%dc%s" % (name, r, t["header"][yi])],
                  "e_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][ei])) if ei is not None else None, "g_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][gi])) if gi is not None else None, "ycol": yc}
             p["e"] = num(p["e_raw"]) if p["e_raw"] not in (None, "") and NUMERIC_TOKEN.match(p["e_raw"].strip()) else None
-            if raw.strip() == "":
+            if cfg.get("type") == "line" and p["y"] is None:
+                gaps.setdefault(sname, set()).add(xv)
+            if raw.strip().casefold() in ("", "na", "n/a", "nan", "null", "—"):
                 issues.append(issue("warn", "EMPTY_VALUE", "chart %s %s" % (cid, p["anchors"][0]), "empty cell: nothing is drawn for %s / %s" % (sname or yc, xv)))
                 continue
             if p["y"] is None:
@@ -182,7 +187,7 @@ def load(cfg, index, issues, cid):
             pts.append(p)
     units = {"x": t["units"].get(t["header"][xi]) if xi is not None else None, "y": t["units"].get(t["header"][col_index(t, ycols[0])]),
              "e": t["units"].get(t["header"][ei]) if ei is not None else None}
-    return {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi}
+    return {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi, "gaps": gaps}
 
 
 def aggregate(cfg, d, issues, cid):
@@ -303,7 +308,7 @@ def build(cid, cfg, index, fig=None):
         hdr = " ".join(d["table"]["raw_header"])
         if ek in ERR_WORDS and not d.get("agg") and not re.search(ERR_WORDS[ek], txt + " " + hdr, re.I):
             issues.append(issue("error" if cfg.get("anchors") else "warn", "ERROR_KIND_NOT_IN_SOURCE", "chart " + cid, "'%s' is not found in the cited text or the column header: cite the caption / methods sentence that says what the error bars are%s" % (ek, "" if cfg.get("anchors") else " (listed in exceptions)")))
-    numeric_x = typ in ("scatter", "line") and all(p["x"] is not None for p in pts)
+    numeric_x = typ in ("scatter", "line") and all(NUMERIC_TOKEN.fullmatch(c.strip()) for c in cats)
     horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
     left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64
     legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
@@ -372,7 +377,7 @@ def build(cid, cfg, index, fig=None):
         ax_v = Axis(lo, hi, top + ph, top, log, tgt)
     # category / x axis
     if numeric_x:
-        xs = [p["x"] for p in pts]
+        xs = [num(c) for c in cats]
         xlo, xhi = min(xs), max(xs)
         xstep = nice_step(xhi - xlo) if xhi > xlo else 1
         xlo, xhi = math.floor(xlo / xstep + 1e-9) * xstep, math.ceil(xhi / xstep - 1e-9) * xstep
@@ -449,7 +454,7 @@ def build(cid, cfg, index, fig=None):
         by_series[p["series"]].append(p)
     for si, s in enumerate(series):
         shape = SHAPES[si % len(SHAPES)]
-        line_pts = []
+        line_by_category = {}
         for p in sorted(by_series[s], key=lambda q: (cats.index(q["x_raw"]) if not numeric_x else q["x"])):
             ci = cats.index(p["x_raw"])
             mid = "mark-%s-%d-%d" % (cid, si, ci) if not numeric_x else "mark-%s-%d-r%d" % (cid, si, p["row"])
@@ -471,7 +476,7 @@ def build(cid, cfg, index, fig=None):
                 cy = ax_v.f(p["y"])
                 px, py = cx, cy
                 el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=src, val=p["y_raw"], unit=unit_y)
-                line_pts.append((cx, cy))
+                line_by_category[p["x_raw"]] = ((cx, cy), src)
                 marks.append(el)
             if p.get("e") is not None and not log or (p.get("e") is not None and log and p["y"] - p["e"] > 0):
                 e1, e0 = ax_v.f(p["y"] + p["e"]), ax_v.f(p["y"] - p["e"])
@@ -494,8 +499,22 @@ def build(cid, cfg, index, fig=None):
                 vals_t.append(S.text("value-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
             datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
                             "error_anchor": p.get("e_anchor"), "sig": p.get("sig"), "n": p.get("n")})
-        if typ == "line" and len(line_pts) > 1:
-            sc.add("marks-lines", S.polyline("line-%s-%d" % (cid, si), line_pts, stroke=color[s], sw=2.2, role="series-line", src=None))
+        if typ == "line":
+            # Only an explicit missing observation breaks the line. Series with
+            # different sampling schedules need no interpolation at absent rows.
+            gaps = d["gaps"].get(s, set()) - line_by_category.keys()
+            order = sorted(cats, key=num) if numeric_x else cats
+            runs = [[]]
+            for category in order:
+                if category in gaps and runs[-1]:
+                    runs.append([])
+                if category in line_by_category:
+                    runs[-1].append(line_by_category[category])
+            for part, run in enumerate(runs):
+                if len(run) > 1:
+                    points, sources = zip(*run)
+                    id_ = "line-%s-%d" % (cid, si) + ("-seg%d" % (part+1) if gaps else "")
+                    sc.add("marks-lines", S.polyline(id_, list(points), stroke=color[s], sw=2.2, role="series-line", src=" ".join(sources)))
     sc.add("marks", S.group("marks-%s" % cid, marks, role="marks", label="data marks"))
     if errg:
         sc.add("errorbars", S.group("errorbars", errg, role="errorbars"))

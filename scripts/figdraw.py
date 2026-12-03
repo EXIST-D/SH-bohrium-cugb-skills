@@ -22,6 +22,7 @@ NODE_STYLE = {
     "result": ("#FFF3E0", "#EF6C00", 8, False), "text": (None, None, 0, False),
 }
 DEFAULT_NODE = ("#F2F2F2", "#666666", 8, False)
+NODE_STYLE["decision"] = ("#FFF3D9", "#83530D", 0, False)
 KIND_LABEL = {"gene": "Gene", "protein": "Protein", "complex": "Complex", "molecule": "Molecule / ligand", "process": "Process", "step": "Step", "device": "Device / unit", "material": "Material",
               "input": "Input", "output": "Output", "cell": "Cell", "organelle": "Organelle", "result": "Result"}
 EDGE_STYLE = {
@@ -30,6 +31,7 @@ EDGE_STYLE = {
     "produces": ("#1565C0", None, "arrow", 2.6), "flows": ("#1565C0", None, "arrow", 2.6), "precedes": ("#1565C0", None, "arrow", 2.2), "feedback": ("#8D6E63", "7 5", "arrow", 1.8),
     "part_of": ("#777777", "2 4", "none", 1.6), "association": ("#777777", "2 4", "none", 1.6),
 }
+KIND_LABEL["decision"] = "Decision"
 EDGE_LABEL = {"activates": "activates / promotes", "inhibits": "inhibits / represses", "binds": "binds / interacts", "interacts": "binds / interacts", "phosphorylates": "phosphorylates (P)",
               "transports": "transports / translocates", "translocates": "transports / translocates", "produces": "produces / flows to", "flows": "produces / flows to", "precedes": "next step", "feedback": "feedback", "part_of": "part of", "association": "association"}
 BAND_FILL = ["#F4F8FC", "#FFF8EE", "#F3F9F3", "#FAF4FA", "#F6F6F0"]
@@ -159,8 +161,9 @@ def draw(spec, opts=None):
         if head == "arrow+P":
             kids.append(S.circle("edge-%s-P" % e["id"], mx, my, 9, fill="#ffffff", stroke=color, sw=1.6))
             kids.append(S.text("edge-%s-P-t" % e["id"], mx, my + 4.5, "P", size=12, fill=color, weight="bold"))
-        if e.get("label"):
-            lw = T.width(T.plain(e["label"]), size - 2)
+        caption = " · ".join(dict.fromkeys(x for x in (e.get("label"), e.get("condition")) if x))
+        if caption:
+            lw = T.width(T.plain(caption), size - 2)
             vertical = r.get("mid_dir") == "v"
             if vertical:
                 lx, ly, anc = mx + 9, my + 4, "start"
@@ -169,7 +172,7 @@ def draw(spec, opts=None):
                 lx, ly, anc = mx, my - (14 if head != "arrow+P" else 20), "middle"
                 bgx = lx - lw / 2 - 3
             kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, ly - (size - 2) * 0.95, lw + 6, (size - 2) * 1.25, fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
-            kids.append(S.text("edge-%s-label" % e["id"], lx, ly, e["label"], size=size - 2, fill="#333", anchor=anc))
+            kids.append(S.text("edge-%s-label" % e["id"], lx, ly, caption, size=size - 2, fill="#333", anchor=anc))
         sc.add("edges", S.group("edge-" + e["id"], kids, src=" ".join(e.get("anchors") or []) or None, label="%s %s %s" % (e["from"], e["type"], e["to"]), role="edge"))
     # ---- nodes
     for n in nodes:
@@ -180,7 +183,11 @@ def draw(spec, opts=None):
         kids = []
         if fill or stroke:
             sw = 2.6 if n.get("kind") == "complex" else 2.0
-            kids.append(S.rect("node-%s-box" % n["id"], b["x"], b["y"], b["w"], b["h"], fill=fill or "none", stroke=stroke or "none", sw=sw, rx=min(rx, b["h"] / 2.0)))
+            if n.get("kind") == "decision":
+                x, y, w, h = (b[k] for k in ("x","y","w","h"))
+                kids.append(S.polygon("node-%s-box" % n["id"], [(x+w/2,y),(x+w,y+h/2),(x+w/2,y+h),(x,y+h/2)], fill=fill, stroke=stroke, sw=sw))
+            else:
+                kids.append(S.rect("node-%s-box" % n["id"], b["x"], b["y"], b["w"], b["h"], fill=fill or "none", stroke=stroke or "none", sw=sw, rx=min(rx, b["h"] / 2.0)))
             if n.get("kind") == "complex":
                 kids.append(S.rect("node-%s-inner" % n["id"], b["x"] + 4, b["y"] + 4, b["w"] - 8, b["h"] - 8, fill="none", stroke=stroke, sw=1.0, rx=max(min(rx, b["h"] / 2.0) - 3, 0)))
         tcol = n.get("text_color") or "#1a1a1a"
@@ -232,7 +239,10 @@ def draw(spec, opts=None):
         for (kind, key, label, st), x, y in placed:
             if kind == "node":
                 fill, stroke, rx, _ = st
-                leg_kids.append(S.rect("legend-%s-swatch" % key, x, y + 3, 30, 17, fill=fill or "none", stroke=stroke or "none", sw=1.6, rx=min(rx, 8)))
+                if key == "decision":
+                    leg_kids.append(S.polygon("legend-decision-swatch", [(x,y+11),(x+15,y+2),(x+30,y+11),(x+15,y+20)], fill=fill, stroke=stroke, sw=1.6))
+                else:
+                    leg_kids.append(S.rect("legend-%s-swatch" % key, x, y + 3, 30, 17, fill=fill or "none", stroke=stroke or "none", sw=1.6, rx=min(rx, 8)))
             elif kind == "edge":
                 color, dash, head, sw = st
                 lines = [S.line("legend-%s-line" % key, x, y + 11, x + 28, y + 11, stroke=color, sw=sw, dash=dash)]
