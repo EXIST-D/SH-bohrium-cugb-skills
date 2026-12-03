@@ -143,10 +143,19 @@ def apply_op(tree, op, index=None):
         return True, "added text %s" % el.get("id")
     if kind == "recolor":
         old, new = op.get("from", "").lower(), op.get("to", "")
-        if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", new):
+        if not old:
+            return False, "refused: specify the current colour in `from:`"
+        if not re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", new):
             return False, "refused: `to:` must be a hex colour"
+        scope = tree.getroot()
+        if "target" in op:
+            scope = find(tree, op["target"]) if op["target"] else None
+            if scope is None:
+                return False, "refused: selected colour target not found"
         n = 0
-        for _, e in elements(tree):
+        for e in scope.iter():
+            if local(e) not in DRAWN and local(e) != "tspan":
+                continue
             for a in ("fill", "stroke"):
                 if (e.get(a) or "").lower() == old:
                     e.set(a, new)

@@ -429,6 +429,8 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
     constraints = extract_constraints(case, wo, task)
     spec = load_spec(w, state.get("kind"))
     apply_constraints(spec, constraints)
+    if spec["figure"].get("kind") in ("schematic", "apparatus", "flow", "route"):
+        spec["figure"].setdefault("width_mm", width_mm_of(spec, constraints))
     res = FB.build_scene(spec, idx, spec["figure"].get("kind") or state.get("kind") or conf.get("default_kind"))
     issues = list(res["issues"])
     sc = res["scene"]
@@ -440,7 +442,7 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
             print_issues(issues)
         return res, issues
     issues += FB.scene_checks(sc)
-    print_width = width_mm_of(spec, constraints) if spec["figure"].get("kind") in ("pathway", "apparatus", "route", "flow") else None
+    print_width = width_mm_of(spec, constraints) if spec["figure"].get("kind") in ("schematic", "pathway", "apparatus", "route", "flow") else None
     exp = FB.export_all(sc, spec, out, width_mm=print_width)
     ex_issues, facts = FB.export_checks(sc, spec, exp, width_mm_of(spec, constraints))
     issues += ex_issues
@@ -1070,7 +1072,7 @@ def cmd_edit(a):
         else:
             refused.append({"id": op["id"], "message": msg})
             P("  REFUSED  %s: %s" % (op["id"], msg))
-    if done:
+    if done or refused:
         svgedit.save(tree, p)
         vn = len(glob.glob(os.path.join(w, "edit", "v*.svg"))) + 1
         shutil.copy(p, os.path.join(w, "edit", "v%03d.svg" % vn))
@@ -1143,7 +1145,7 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    status = "partial" if errs or not recs or (facts.get("export") or {}).get("fonts_substituted") else "success"
+    status = "partial" if errs or not recs or recs[-1]["refused"] or (facts.get("export") or {}).get("fonts_substituted") else "success"
     if not recs:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
     case = read_task_files(inp)[1]

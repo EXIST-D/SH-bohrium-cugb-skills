@@ -12,7 +12,7 @@
    "layer-title",
    "layer-legend"
   ],
-  "sha256": "3f245603a4260cff79146698abdaa6d45854c2569cdbeb8a25011eb55e302847",
+  "sha256": "c58480c5985201d5622eabb06efabb0096b33e6f09b0e30eebd2939b5580478e",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -22,8 +22,8 @@
   "extra": {},
   "dpi": 300,
   "png_size_px": [
-   1750,
-   2649
+   2126,
+   3218
   ],
   "print_width_mm": 180.0,
   "colour_space": "sRGB (RGB)",
@@ -216,12 +216,12 @@
   {
    "check": "png_facts",
    "status": "pass",
-   "detail": "[1750, 2649] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width"
+   "detail": "[2126, 3218] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width"
   },
   {
    "check": "pdf_facts",
    "status": "pass",
-   "detail": "1 page, [420.0, 635.8] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable"
+   "detail": "1 page, [510.2, 772.4] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable"
   }
  ],
  "exceptions": [],
@@ -231,8 +231,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-12-03T03:35:18Z",
-  "elapsed_s": 4,
+  "generated_at": "2026-12-03T09:56:31Z",
+  "elapsed_s": 5,
   "final": true,
   "constraints": {
    "formats": []
@@ -240,24 +240,24 @@
   "facts": {
    "png": {
     "size_px": [
-     1750,
-     2649
+     2126,
+     3218
     ],
-    "ink_fraction": 0.0755,
+    "ink_fraction": 0.0753,
     "ink_bbox": [
-     37,
-     48,
-     1712,
-     2599
+     45,
+     58,
+     2080,
+     3157
     ],
-    "color_bins": 47,
+    "color_bins": 42,
     "min_text_pt_at_print": 11.8
    },
    "pdf": {
     "pages": 1,
     "size_pt": [
-     420.0,
-     635.8
+     510.2,
+     772.4
     ],
     "fonts": {
      "embedded_font_files": [

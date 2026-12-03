@@ -85,12 +85,48 @@ def used_legend(nodes, edges, extra=None):
     return kinds, types
 
 
+def caption_position(route, width, font, occupied, paths, canvas):
+    """Choose a nearby free rectangle on either side of a routed segment."""
+    segments = sorted(zip(route["pts"], route["pts"][1:]), key=lambda s: -math.dist(*s))
+    height = font * 1.25
+    candidates = []
+    for a, b in segments:
+        for fraction in (0.5, 0.33, 0.67):
+            x, y = (p + fraction * (q-p) for p, q in zip(a, b))
+            if abs(b[0]-a[0]) < abs(b[1]-a[1]):
+                positions = [(x+9, y-height/2), (x-width-9, y-height/2)]
+            else:
+                positions = [(x-width/2, y-height-5), (x-width/2, y+5)]
+            # A parallel channel can sit inside the height of its endpoint boxes.
+            # Try the nearest clear strip beyond those boxes before accepting overlap.
+            if abs(b[0]-a[0]) >= abs(b[1]-a[1]):
+                positions.extend((x-width/2, edge_y) for step in (height, 2*height)
+                                 for edge_y in (y-height-5-step, y+5+step))
+            else:
+                positions.extend((edge_x, y-height/2) for step in (font, 2*font)
+                                 for edge_x in (x+9+step, x-width-9-step))
+            for left, top in positions:
+                left = max(2, min(left, canvas[0]-width-2))
+                top = max(2, min(top, canvas[1]-height-2))
+                box = (left, top, left+width, top+height)
+                area = sum(max(0, min(box[2], r)-max(left, l)) * max(0, min(box[3], d)-max(top, t))
+                           for l, t, r, d in occupied)
+                bounds = dict(x=left, y=top, w=width, h=height)
+                covered = sum(LY._seg_hits_box(p, q, bounds, pad=1) for p, q in paths)
+                candidates.append(((area, covered), box))
+                if not area and not covered:
+                    return box
+    return min(candidates, key=lambda candidate: candidate[0])[1]
+
+
 def draw(spec, opts=None):
     """-> (Scene, layout dict, info dict)"""
     fig = spec["figure"]
     o = {"font": fig.get("font", 15), "max_w": fig.get("max_node_w", 170), "mode": fig.get("mode") or {"pathway": "bands", "apparatus": "lr", "route": "lr", "flow": "lr"}.get(fig.get("kind"), "tb")}
     if fig.get("direction") == "LR" and o["mode"] == "tb":
         o["mode"] = "lr"
+    elif fig.get("direction") == "TB" and not fig.get("mode"):
+        o["mode"] = "tb"
     o.update(opts or {})
     nodes, edges, groups = spec["nodes"], spec["edges"], spec["groups"]
     title = fig.get("title", "")
@@ -104,6 +140,15 @@ def draw(spec, opts=None):
     o["band_label_w"] = 0
     o.setdefault("min_width", max(560, (T.width(title, o["font"] + 5) + 90) if title else 0))
     lay = LY.layout(nodes, edges, groups, o)
+    if (fig.get("kind") in ("apparatus", "flow", "route") and not fig.get("mode") and
+            not fig.get("direction") and not bands and fig.get("width_mm")):
+        # On a fixed-width page a long horizontal equipment train can shrink below the requested type size.
+        max_width = (o["font"] - 2) * fig["width_mm"] * 72 / (25.4 * float(fig.get("min_font_pt") or 6))
+        if lay["canvas"][0] > max_width:
+            alt_width = max(300, min(400, max_width), T.width(title, o["font"]+5)+40)
+            alt = LY.layout(nodes, edges, groups, dict(o, mode="tb", min_width=alt_width))
+            if alt["canvas"][0] < lay["canvas"][0] and len(alt["issues"]) <= len(lay["issues"]):
+                lay = alt
     W, H = lay["canvas"]
     sc = S.Scene(W, H, bg=fig.get("bg", "#ffffff"), title=title or "Figure", desc=fig.get("desc", ""), lang=fig.get("lang", "en"))
     gmap = {g["id"]: g for g in groups}
@@ -126,6 +171,11 @@ def draw(spec, opts=None):
                 S.rect("group-%s-box" % g["id"], b["x"], b["y"], b["w"], b["h"], fill=g.get("fill") or "none", stroke="#8FA3BF", sw=1.4, rx=10, dash="7 5"),
                 S.text("group-%s-label" % g["id"], b["x"] + 10, b["y"] + 17, g.get("label", g["id"]), size=size - 2, fill="#35506B", anchor="start", weight="bold")], src=g.get("anchors") or None, label=g.get("label"), role="group"))
     # ---- edges
+    occupied = [S.text_box(obj) for obj in sc.walk() if obj["t"] == "text"]
+    occupied += [(b["x"], b["y"], b["x"]+b["w"], b["y"]+b["h"]) for b in lay["nodes"].values()]
+    if title:
+        occupied.append((0, 4, W, 35))
+    paths = [segment for r in lay["edges"].values() for segment in zip(r["pts"], r["pts"][1:])]
     for e in edges:
         r = lay["edges"].get(e["id"])
         if not r:
@@ -161,16 +211,22 @@ def draw(spec, opts=None):
         if head == "arrow+P":
             kids.append(S.circle("edge-%s-P" % e["id"], mx, my, 9, fill="#ffffff", stroke=color, sw=1.6))
             kids.append(S.text("edge-%s-P-t" % e["id"], mx, my + 4.5, "P", size=12, fill=color, weight="bold"))
-        caption = " · ".join(dict.fromkeys(x for x in (e.get("label"), e.get("condition")) if x))
+        port_text = ""
+        if e.get("from_port") and e.get("to_port"):
+            port_text = "%s → %s" % (e["from_port"], e["to_port"])
+        elif e.get("from_port"):
+            port_text = "from " + e["from_port"]
+        elif e.get("to_port"):
+            port_text = "to " + e["to_port"]
+        caption = " / ".join(dict.fromkeys(x for x in (e.get("label"), e.get("condition"), port_text) if x))
         if caption:
             lw = T.width(T.plain(caption), size - 2)
-            vertical = r.get("mid_dir") == "v"
-            if vertical:
-                lx, ly, anc = mx + 9, my + 4, "start"
-                bgx = lx - 3
-            else:
-                lx, ly, anc = mx, my - (14 if head != "arrow+P" else 20), "middle"
-                bgx = lx - lw / 2 - 3
+            if head == "arrow+P":
+                occupied.append((mx-10, my-10, mx+10, my+10))
+            box = caption_position(r, lw+6, size-2, occupied, paths, (W,H))
+            occupied.append(box)
+            bgx, top = box[:2]
+            lx, ly, anc = bgx+3, top+(size-2)*0.95, "start"
             kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, ly - (size - 2) * 0.95, lw + 6, (size - 2) * 1.25, fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
             kids.append(S.text("edge-%s-label" % e["id"], lx, ly, caption, size=size - 2, fill="#333", anchor=anc))
         sc.add("edges", S.group("edge-" + e["id"], kids, src=" ".join(e.get("anchors") or []) or None, label="%s %s %s" % (e["from"], e["type"], e["to"]), role="edge"))

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="560px" height="847px" viewBox="0 0 560.0000 847.7500" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="180mm" height="272.491mm" viewBox="0 0 560.0000 847.7500" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
   <title>Fictional monitoring platform (test)</title>
   <desc></desc>
   <rect id="background" x="0" y="0" width="560" height="847" fill="#ffffff"/>
@@ -27,33 +27,33 @@
     <g id="edge-e_s_g" data-label="s flows g" data-src="E003.1" data-role="edge">
       <line id="edge-e_s_g-line" x1="282.00" y1="192.75" x2="282.00" y2="244.75" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <polygon id="edge-e_s_g-head" points="282.00,256.75 277.50,244.75 286.50,244.75" fill="#1565C0" stroke="none"/>
-      <rect id="edge-e_s_g-label-bg" x="288.00" y="216.40" width="56.00" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <rect id="edge-e_s_g-label-bg" x="291.00" y="216.62" width="56.00" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
       <g id="edge-e_s_g-label" data-label="readings">
-        <text id="edge-e_s_g-label-r0" x="291.00" y="228.75" font-size="13.00" fill="#333" xml:space="preserve">readings</text>
+        <text id="edge-e_s_g-label-r0" x="294.00" y="228.97" font-size="13.00" fill="#333" xml:space="preserve">readings</text>
       </g>
     </g>
     <g id="edge-e_g_db" data-label="g flows db" data-src="E003.2" data-role="edge">
       <line id="edge-e_g_db-line" x1="282.00" y1="293.50" x2="282.00" y2="413.50" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <polygon id="edge-e_g_db-head" points="282.00,425.50 277.50,413.50 286.50,413.50" fill="#1565C0" stroke="none"/>
-      <rect id="edge-e_g_db-label-bg" x="288.00" y="351.15" width="51.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <rect id="edge-e_g_db-label-bg" x="291.00" y="351.38" width="51.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
       <g id="edge-e_g_db-label" data-label="uploads">
-        <text id="edge-e_g_db-label-r0" x="291.00" y="363.50" font-size="13.00" fill="#333" xml:space="preserve">uploads</text>
+        <text id="edge-e_g_db-label-r0" x="294.00" y="363.73" font-size="13.00" fill="#333" xml:space="preserve">uploads</text>
       </g>
     </g>
     <g id="edge-e_db_an" data-label="db flows an" data-src="E003.3" data-role="edge">
       <line id="edge-e_db_an-line" x1="282.00" y1="462.25" x2="282.00" y2="514.25" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <polygon id="edge-e_db_an-head" points="282.00,526.25 277.50,514.25 286.50,514.25" fill="#1565C0" stroke="none"/>
-      <rect id="edge-e_db_an-label-bg" x="288.00" y="485.90" width="49.25" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <rect id="edge-e_db_an-label-bg" x="291.00" y="486.12" width="49.25" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
       <g id="edge-e_db_an-label" data-label="read by">
-        <text id="edge-e_db_an-label-r0" x="291.00" y="498.25" font-size="13.00" fill="#333" xml:space="preserve">read by</text>
+        <text id="edge-e_db_an-label-r0" x="294.00" y="498.48" font-size="13.00" fill="#333" xml:space="preserve">read by</text>
       </g>
     </g>
     <g id="edge-e_an_op" data-label="an flows op" data-src="E003.3" data-role="edge">
       <line id="edge-e_an_op-line" x1="282.00" y1="563.00" x2="282.00" y2="659.00" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <polygon id="edge-e_an_op-head" points="282.00,671.00 277.50,659.00 286.50,659.00" fill="#1565C0" stroke="none"/>
-      <rect id="edge-e_an_op-label-bg" x="288.00" y="608.65" width="37.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <rect id="edge-e_an_op-label-bg" x="291.00" y="608.88" width="37.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
       <g id="edge-e_an_op-label" data-label="alerts">
-        <text id="edge-e_an_op-label-r0" x="291.00" y="621.00" font-size="13.00" fill="#333" xml:space="preserve">alerts</text>
+        <text id="edge-e_an_op-label-r0" x="294.00" y="621.23" font-size="13.00" fill="#333" xml:space="preserve">alerts</text>
       </g>
     </g>
   </g>

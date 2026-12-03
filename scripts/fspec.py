@@ -441,7 +441,7 @@ def verify_spec(spec, index):
             continue
         if e["from"] == e["to"]:
             out.append(issue("warn", "SELF_LOOP", w, "an edge from a node to itself is not drawn"))
-        k = (e["from"], e["to"], e["type"], e.get("condition"))
+        k = (e["from"], e["to"], e["type"], e.get("condition"), e.get("from_port"), e.get("to_port"))
         if k in seen_edges:
             out.append(issue("warn", "DUPLICATE_EDGE", w, "same edge twice"))
         seen_edges.add(k)
@@ -456,24 +456,25 @@ def verify_spec(spec, index):
             continue
         if e.get("quote") and nlib.squash(e["quote"]) not in nlib.squash(txt):
             out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
-        if kind in ("apparatus", "flow", "route"):
-            for end in ("from", "to"):
-                port = e.get(end + "_port")
-                if not port:
-                    continue
-                names = terms_of(nodes[e[end]])
-                clauses = [part for line in txt.splitlines() for s in nlib.split_sentences(line) for part in domain.CLAUSES.split(s)]
-                if not any(port_of(part, name, port) for part in clauses for name in names):
-                    out.append(issue("error", "PORT_NOT_IN_SOURCE", w, "cite the device and its named interface '%s' together" % port))
         u, v = nodes[e["from"]], nodes[e["to"]]
         if e.get("condition"):
             clauses = [clause for line in txt.splitlines() for sent in nlib.split_sentences(line) for clause in domain.separate_assertions(sent)]
-            qualified = [c for c in clauses if find_term(c, e["condition"]) >= 0 and
+            qualified = [c for c in clauses if condition_matches(c, e["condition"]) and
                          all(any(find_term(c, term) >= 0 for term in terms_of(node)) for node in (u, v))]
             if not qualified:
                 out.append(issue("error", "CONDITION_NOT_LINKED", w, "The stated condition and both endpoints must occur in the same source assertion."))
                 continue
             txt = "\n".join(qualified)
+        if kind in ("apparatus", "flow", "route") and (e.get("from_port") or e.get("to_port")):
+            ports = [(terms_of(nodes[e[end]]), e[end + "_port"]) for end in ("from", "to") if e.get(end + "_port")]
+            clauses = [part for line in txt.splitlines() for sent in nlib.split_sentences(line)
+                       for part in domain.CLAUSES.split(sent)]
+            matches = [part for part in clauses if all(any(port_of(part, name, port) for name in names)
+                                                       for names, port in ports)]
+            if not matches:
+                out.append(issue("error", "PORT_NOT_IN_SOURCE", w, "Cite one transfer naming the selected interfaces for this operating condition."))
+                continue
+            txt = "\n".join(matches)
         if (kind == "pathway" and e["type"] in ("transports", "translocates") and squash(u["label"]) == squash(v["label"])
                 and u.get("group") in groups and v.get("group") in groups and u["group"] != v["group"]):
             origin, dest = (groups[node["group"]]["label"] for node in (u, v))
@@ -504,6 +505,16 @@ def verify_spec(spec, index):
                 out.append(issue("error", "BAD_ANCHOR", "group %s" % g["id"], "anchor '%s' does not exist" % a))
     out += domain_checks(spec, kind, nodes, groups, index)
     return out
+
+
+def condition_matches(clause, condition):
+    pattern = term_regex(condition)
+    text = fold(clause)
+    if not pattern:
+        return False
+    # "if not approved" may support the complete negative condition only.
+    return any(not re.search(r"(?:\b(?:not|never|without|unless)\s+|未经|未被|未|没有|并非)$", text[:m.start()])
+               for m in pattern.finditer(text))
 
 
 def port_of(part, device, port):
@@ -542,7 +553,27 @@ def check_relation(e, u, v, txt, kind=None):
     out = []
     w = "edge %s" % e["id"]
     sents = nlib.split_sentences(txt) or [txt]
-    if (kind == "pathway" and e["type"] in domain.VERBS) or e["type"] in domain.MEDIA:
+    if kind in ("apparatus", "route", "flow") and e["type"] == "precedes":
+        orders = set()
+        for sent in sents:
+            sentence = fold(sent)
+            for reverse, (left, right) in enumerate(((u, v), (v, u))):
+                for lterm in terms_of(left):
+                    lp = term_regex(lterm)
+                    for rterm in terms_of(right):
+                        rp = term_regex(rterm)
+                        if not lp or not rp:
+                            continue
+                        for a in lp.finditer(sentence):
+                            for b in rp.finditer(sentence, a.end()):
+                                between = sentence[a.end():b.start()].strip()
+                                if re.fullmatch(r"(?:precedes?|comes before|is followed by|先于|早于)(?:\s+the)?", between):
+                                    orders.add(not reverse)
+                                elif re.fullmatch(r"(?:follows?|comes after|is preceded by|晚于)(?:\s+the)?", between):
+                                    orders.add(bool(reverse))
+        if orders:
+            return [] if orders == {True} else [issue("error", "STEP_DIRECTION", w, "The cited step order conflicts with this arrow.")]
+    if (kind in ("schematic", "pathway") and e["type"] in domain.VERBS) or e["type"] in domain.MEDIA:
         # Keep separate anchors separate, even if the first has no terminal period.
         sentences = [fold(s) for anchor in txt.splitlines() for s in nlib.split_sentences(anchor)]
         patterns = [[rx for t in terms_of(n) if (rx := term_regex(t))] for n in (u, v)]
