@@ -69,7 +69,7 @@ def parse_item(raw):
     parts = [p.strip() for p in raw.split("|")]
     it = {"text": parts[0], "anchors": [], "value": None, "unit": None, "kind": None, "raw": raw}
     for p in parts[1:]:
-        m = re.match(r"^(source|src|value|unit|kind|label)\s*:\s*(.*)$", p, re.I)
+        m = re.match(r"^(source|src|value|unit|kind|label|context)\s*:\s*(.*)$", p, re.I)
         if not m:
             it["anchors"] += [a for a in re.findall(r"@([\w:.\-#]+)", p)]
             continue
@@ -88,6 +88,8 @@ def parse_item(raw):
             it["kind"] = v.strip().lower()
         elif k == "label":
             it["label"] = v.strip()
+        elif k == "context":
+            it["context"] = [field.strip() for field in v.split(";") if field.strip()]
     return it
 
 
@@ -123,12 +125,29 @@ def verify_item(it, where, index):
             out.append(issue("error", "NUMBER_NOT_IN_SOURCE", where, "number %s in '%s' is not in the cited text" % (n, it["text"][:60])))
     if it.get("value") is not None:
         vn = nlib.norm_num(it["value"])
-        if cells and len(cells) == len(texts) and not any(
-            vn in set(nlib.numbers_ev(c["text"])) and
+        matched_cells = [c for c in cells if
+            nlib.norm_num(c["text"].strip()) == vn and
             (not it.get("unit") or "".join(it["unit"].split()) == "".join((c.get("unit") or "").split()))
-            for c in cells
-        ):
+        ]
+        if cells and not matched_cells:
             out.append(issue("error", "CALLOUT_CELL_MISMATCH", where, "the callout value and unit must come from the same cited cell"))
+        if it.get("context"):
+            records = {(cell["table"], cell["row"]) for cell in matched_cells}
+            if len(records) != 1:
+                out.append(issue("error", "CALLOUT_ROW_AMBIGUOUS", where, "context needs one source row with the displayed measurement"))
+            else:
+                name, ri = records.pop()
+                table = index.table(name)
+                row = dict(zip(table["header"], table["rows"][ri-1]))
+                labels = []
+                for field in it["context"]:
+                    column, exact, expected = field.partition("=")
+                    value = row.get(column.strip())
+                    if not value or (exact and expected.strip() != value):
+                        out.append(issue("error", "CALLOUT_CONTEXT_MISMATCH", where, "check field '%s' in %s row %d" % (field, name, ri)))
+                    else:
+                        labels.append(column.strip() + " = " + value)
+                it["caption"] = " · ".join([it.get("label") or matched_cells[0]["header"], *labels])
         if re.match(r"^[-+−]?\d", str(it["value"])) and vn not in ev_nums:
             out.append(issue("error", "VALUE_NOT_IN_SOURCE", where, "value %s is not in the cited text" % it["value"]))
         elif it.get("unit") and not re.search(re.escape(it["unit"].strip()), txt, re.I) and not re.search(re.escape(re.sub(r"\s+", "", it["unit"])), re.sub(r"\s+", "", txt), re.I):
@@ -188,7 +207,7 @@ def abstract(spec, index, fig, cfgs):
                 issues.append(issue("info", "QUARANTINED", where, "this claim failed verification and is NOT drawn: fix it and resend the panel"))
                 continue
             if it.get("value") is not None:
-                lab_lines = T.wrap(it.get("label") or it["text"], inner - 24, fs)
+                lab_lines = T.wrap(it.get("caption") or it.get("label") or it["text"], inner - 24, fs)
                 h = 44 + len(lab_lines) * fs * 1.3 + 14
                 body.append(("value", it, h, lab_lines))
             else:
@@ -215,9 +234,10 @@ def abstract(spec, index, fig, cfgs):
             body.append(("diagram", (ssc, pn, pe), ssc.h + 8, None))
             all_nodes += pn
             all_edges += pe
-        head_h = 40
+        title_lines = T.wrap(p.get("title") or p["id"], pw - 58, fs + 3, "bold")
+        head_h = max(40, len(title_lines) * (fs+3) * 1.25 + 16)
         hgt = head_h + 12 + sum(b[2] + 10 for b in body) + 6
-        cells.append({"p": p, "role": role, "body": body, "h": hgt, "anchors": p_anchors})
+        cells.append({"p": p, "role": role, "body": body, "h": hgt, "anchors": p_anchors, "head_h": head_h, "title_lines": title_lines})
         if p_anchors:
             txt, bad = "", []
             for a in p_anchors:
@@ -240,15 +260,13 @@ def abstract(spec, index, fig, cfgs):
             x = pad + c * (pw + gap)
             hh = rowh[r]
             kids = [S.rect("panel-%s-box" % p["id"], x, y, pw, hh, fill=ROLE_FILL[role], stroke=ROLE_EDGE[role], sw=2.0, rx=12),
-                    S.rect("panel-%s-head" % p["id"], x, y, pw, 40, fill=ROLE_EDGE[role], stroke="none", rx=12),
-                    S.rect("panel-%s-headfill" % p["id"], x, y + 24, pw, 16, fill=ROLE_EDGE[role], stroke="none"),
+                    S.rect("panel-%s-head" % p["id"], x, y, pw, cell["head_h"], fill=ROLE_EDGE[role], stroke="none", rx=12),
+                    S.rect("panel-%s-headfill" % p["id"], x, y + cell["head_h"]-16, pw, 16, fill=ROLE_EDGE[role], stroke="none"),
                     S.circle("panel-%s-badge" % p["id"], x + 22, y + 20, 13, fill="#ffffff", stroke="none"),
                     S.text("panel-%s-badge-t" % p["id"], x + 22, y + 25, str(j + 1), size=fs + 2, fill=ROLE_EDGE[role], weight="bold"),
-                    S.text("panel-%s-title" % p["id"], x + 44, y + 26, p.get("title", p["id"]), size=fs + 3, fill="#ffffff", anchor="start", weight="bold")]
-            if T.width(p.get("title", ""), fs + 3) > pw - 60:
-                issues.append(issue("warn", "PANEL_TITLE_LONG", "panel " + p["id"], "the heading is wider than the panel: shorten it"))
+                    S.text("panel-%s-title" % p["id"], x + 44, y + 25, p.get("title", p["id"]), size=fs + 3, fill="#ffffff", anchor="start", weight="bold", lines=cell["title_lines"])]
             sc.add("panels", S.group("panel-" + p["id"], kids, src=" ".join(cell["anchors"]) or None, label=p.get("title", p["id"]), role="panel"))
-            yy = y + 40 + 12
+            yy = y + cell["head_h"] + 12
             for kind, payload, h, lines in cell["body"]:
                 if kind == "text":
                     it = payload
@@ -260,7 +278,7 @@ def abstract(spec, index, fig, cfgs):
                     vtxt = it["value"] + (" " + it["unit"] if it.get("unit") else "")
                     bx = [S.rect("card-%s-%d-box" % (p["id"], it["_i"]), x + 12, yy, pw - 24, h, fill="#ffffff", stroke=ROLE_EDGE[role], sw=1.0, rx=6),
                           S.text("card-%s-%d-value" % (p["id"], it["_i"]), x + pw / 2.0, yy + 36, vtxt, size=30, fill=ROLE_EDGE[role], weight="bold"),
-                          S.text("card-%s-%d-label" % (p["id"], it["_i"]), x + pw / 2.0, yy + 58, it.get("label") or it["text"], size=fs, fill="#222", lines=lines)]
+                          S.text("card-%s-%d-label" % (p["id"], it["_i"]), x + pw / 2.0, yy + 58, it.get("caption") or it.get("label") or it["text"], size=fs, fill="#222", lines=lines)]
                     if T.width(vtxt, 30) > pw - 40:
                         issues.append(issue("warn", "VALUE_WIDE", "panel " + p["id"], "'%s' is wider than the card" % vtxt))
                     g = S.group("card-%s-%d" % (p["id"], it["_i"]), bx, src=" ".join(it["anchors"]) or None, label=vtxt, role="key-value")

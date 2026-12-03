@@ -37,7 +37,9 @@ def node_size(n, size, max_w, pad_x=12, pad_y=9, min_w=96, lh=1.25):
     if n.get("badge"):
         w += size * 0.6
     h = len(lines) * size * lh + 2 * pad_y
-    return {"w": max(w, min_w), "h": h, "lines": lines_markup, "size": size, "pad_x": pad_x}
+    if n.get("kind") == "decision":
+        w, h = 2 * w, 2 * h
+    return {"w": max(w, min_w), "h": h, "lines": lines_markup, "size": size, "pad_x": pad_x, "diamond": n.get("kind") == "decision"}
 
 
 def _layering(ids, edges):
@@ -441,6 +443,11 @@ def _seg_hits_box(p, q, b, pad=3):
 
 def _anchor(b, side, k=0, n=1):
     f = (k + 1.0) / (n + 1.0)
+    if b.get("diamond"):
+        inset = abs(f - 0.5)
+        if side in ("t", "b"):
+            return b["x"] + b["w"] * f, b["y"] + b["h"] * (inset if side == "t" else 1 - inset)
+        return b["x"] + b["w"] * (inset if side == "l" else 1 - inset), b["y"] + b["h"] * f
     if side == "b":
         return (b["x"] + b["w"] * f, b["y"] + b["h"])
     if side == "t":

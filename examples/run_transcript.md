@@ -60,7 +60,7 @@ result.json status: success
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
   [pass] png_facts: [1750, 2649] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width
   [pass] pdf_facts: 1 page, [420.0, 635.8] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable
-[elapsed 6s of 900]
+[elapsed 5s of 900]
 ```
 
 ## $ figctl.py spec --label invented element on purpose  < blocks
@@ -72,7 +72,7 @@ figure built [draw]: canvas 560x847 | 6 nodes, 5 edges, 3 groups, 0 charts, 0 pa
   ERROR NODE_NOT_IN_SOURCE         node zz - 'Zzzq9 server' (or its aliases) does not occur in the cited text: fix the label, the alias list or the anchor
   ERROR EDGE_NOT_IN_SOURCE         edge zze - the cited text does not mention 'Zzzq9 server': the relation cannot come from it
   -> 2 error(s), 0 open warning(s).  files in /app/output
-[elapsed 8s of 900]
+[elapsed 7s of 900]
 ```
 
 ## $ figctl.py rollback --to v001

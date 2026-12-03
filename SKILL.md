@@ -62,6 +62,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 **An element with an error is NOT drawn** (it stays in `figure.source.json`): fix it and resend the block. The figure never shows what the sources do not support.
 
 ## Schematic: specifics
+* For source-preserving changes, name the original SVG in the workorder or run `prepare --source-svg figures/original.svg`. Other supplied SVGs may be reference art. An editable output request alone starts a build. Re-run make after source text changes to refresh its citations.
 * **A figure named by the work order** (e.g. `figure03`): `figctl.py cites 3` lists every sentence that discusses Figure 3 (panels such as `Figure 3b` included) and its caption; draw the entities and relations those sentences state, in one `=== graph` block, citing those sentences.
 * **Containment vs parallel vs flow.** `consists of / contains / is part of` -> a `container` group (nested groups via `parent:`); `A sends X to B` -> an edge `flows` with a `label:`; `A is next to / associated with B` -> `association` (dotted).
 * **Hierarchy depth.** Keep at most 3 container levels; deeper nesting makes boxes narrow and the text small (the print-size check will say so).
