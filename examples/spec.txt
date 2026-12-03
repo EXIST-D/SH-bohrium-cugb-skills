@@ -52,4 +52,4 @@ title: Result
 role: result
 order: 3
 chart: c1
-- 47 | value: 47 % | label: viability under Drug Q2 in A549 cells | source: @D:viability#r3cViability
+- 47 | value: 47 % | label: Viability | context: Compound=Drug Q2; Cell line=A549 | source: @D:viability#r3cViability

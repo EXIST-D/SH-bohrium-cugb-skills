@@ -57,15 +57,15 @@ NEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figu
   edge e2 added
   panel p2 saved
   panel p3 saved
-figure built [abstract]: canvas 900x538 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels | saved as v002
+figure built [abstract]: canvas 900x555 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels | saved as v002
   -> 0 error(s), 0 open warning(s).  files in /app/output
-[elapsed 3s of 900]
+[elapsed 4s of 900]
 ```
 
 ## $ figctl.py make
 
 ```
-figure built [abstract]: canvas 900x538 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels
+figure built [abstract]: canvas 900x555 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels
   -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
@@ -82,34 +82,34 @@ result.json status: success
   [pass] legend_present: 3 legend item(s), built from what is drawn
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
-  [pass] png_facts: [2812, 1684] px at 300 dpi, ink 54.4%, min text 6.2 pt at print width
-  [pass] pdf_facts: 1 page, [675.0, 404.2] pt, fonts embedded: arial.ttf, arialbd.ttf, 29/29 labels selectable
-[elapsed 7s of 900]
+  [pass] png_facts: [2812, 1737] px at 300 dpi, ink 54.6%, min text 6.2 pt at print width
+  [pass] pdf_facts: 1 page, [675.0, 416.9] pt, fonts embedded: arial.ttf, arialbd.ttf, 28/29 labels selectable
+[elapsed 8s of 900]
 ```
 
 ## $ figctl.py spec --label invented element on purpose  < blocks
 
 ```
 panel p4 saved
-figure built [abstract]: canvas 900x636 | 3 nodes, 2 edges, 0 groups, 1 charts, 4 panels | 1 NOT drawn (failed verification) | saved as v003
+figure built [abstract]: canvas 900x653 | 3 nodes, 2 edges, 0 groups, 1 charts, 4 panels | 1 NOT drawn (failed verification) | saved as v003
   ERROR NUMBER_NOT_IN_SOURCE       panel p4 item 'Zzzq9 raised the output by 88 ' - number 88 in 'Zzzq9 raised the output by 88 mg' is not in the cited text
   ERROR ENTITY_NOT_IN_SOURCE       panel p4 item 'Zzzq9 raised the output by 88 ' - name(s) Zzzq9 in 'Zzzq9 raised the output by 88 mg' do not occur in the cited text
   warn  CLAIM_WEAK_SUPPORT         panel p4 item 'Zzzq9 raised the output by 88 ' - only 0% of the content words of 'Zzzq9 raised the output by 88 mg' occur in the cited text: check that the source says this
   -> 2 error(s), 1 open warning(s).  files in /app/output
-[elapsed 9s of 900]
+[elapsed 12s of 900]
 ```
 
 ## $ figctl.py rollback --to v002
 
 ```
-figure built [abstract]: canvas 900x538 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels | saved as v004
+figure built [abstract]: canvas 900x555 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels | saved as v004
   -> 0 error(s), 0 open warning(s).  files in /app/output
 ```
 
 ## $ figctl.py make
 
 ```
-figure built [abstract]: canvas 900x538 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels
+figure built [abstract]: canvas 900x555 | 3 nodes, 2 edges, 0 groups, 1 charts, 3 panels
   -> 0 error(s), 0 open warning(s).  files in /app/output
 
 result.json status: success
@@ -126,7 +126,7 @@ result.json status: success
   [pass] legend_present: 3 legend item(s), built from what is drawn
   [pass] deterministic_rebuild: rebuilding from the saved spec gives the identical SVG
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
-  [pass] png_facts: [2812, 1684] px at 300 dpi, ink 54.4%, min text 6.2 pt at print width
-  [pass] pdf_facts: 1 page, [675.0, 404.2] pt, fonts embedded: arial.ttf, arialbd.ttf, 29/29 labels selectable
-[elapsed 15s of 900]
+  [pass] png_facts: [2812, 1737] px at 300 dpi, ink 54.6%, min text 6.2 pt at print width
+  [pass] pdf_facts: 1 page, [675.0, 416.9] pt, fonts embedded: arial.ttf, arialbd.ttf, 28/29 labels selectable
+[elapsed 19s of 900]
 ```

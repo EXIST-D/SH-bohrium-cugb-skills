@@ -18,7 +18,7 @@
    "layer-legend",
    "layer-flow"
   ],
-  "sha256": "6c0aa7a4800df7eb3a93ad746744f33adb47453c5c47a537f618240056e923dc",
+  "sha256": "f5b10d7443c92fd6955c45cb5ae048a1a06f0cbc5597fbc65df0b099854c6677",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -29,7 +29,7 @@
   "dpi": 300,
   "png_size_px": [
    2812,
-   1684
+   1737
   ],
   "print_width_mm": 180.0,
   "colour_space": "sRGB (RGB)",
@@ -175,12 +175,12 @@
   {
    "check": "png_facts",
    "status": "pass",
-   "detail": "[2812, 1684] px at 300 dpi, ink 54.4%, min text 6.2 pt at print width"
+   "detail": "[2812, 1737] px at 300 dpi, ink 54.6%, min text 6.2 pt at print width"
   },
   {
    "check": "pdf_facts",
    "status": "pass",
-   "detail": "1 page, [675.0, 404.2] pt, fonts embedded: arial.ttf, arialbd.ttf, 29/29 labels selectable"
+   "detail": "1 page, [675.0, 416.9] pt, fonts embedded: arial.ttf, arialbd.ttf, 28/29 labels selectable"
   }
  ],
  "exceptions": [],
@@ -190,8 +190,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-12-02T17:30:12Z",
-  "elapsed_s": 6,
+  "generated_at": "2026-12-03T03:37:18Z",
+  "elapsed_s": 7,
   "final": true,
   "constraints": {
    "formats": []
@@ -200,23 +200,23 @@
    "png": {
     "size_px": [
      2812,
-     1684
+     1737
     ],
-    "ink_fraction": 0.544,
+    "ink_fraction": 0.5464,
     "ink_bbox": [
      37,
      60,
      2775,
-     1634
+     1687
     ],
-    "color_bins": 65,
+    "color_bins": 63,
     "min_text_pt_at_print": 6.2
    },
    "pdf": {
     "pages": 1,
     "size_pt": [
      675.0,
-     404.2
+     416.9
     ],
     "fonts": {
      "embedded_font_files": [
@@ -229,11 +229,11 @@
      ]
     },
     "labels": 29,
-    "labels_not_found_as_text": 0,
+    "labels_not_found_as_text": 1,
     "vector_drawings": 78
    },
    "svg": {
-    "text_elements": 32,
+    "text_elements": 33,
     "layers": [
      "layer-title",
      "layer-panels",
@@ -247,7 +247,7 @@
      "layer-legend",
      "layer-flow"
     ],
-    "ids": 176,
+    "ids": 177,
     "duplicate_ids": [],
     "data_src": 25
    },
