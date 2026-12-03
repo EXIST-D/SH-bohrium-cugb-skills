@@ -228,7 +228,7 @@
     </g>
   </g>
   <g id="layer-marks-lines" inkscape:groupmode="layer" inkscape:label="marks-lines">
-    <polyline id="pb-line-b-0" points="562.00,245.93 647.00,237.44 732.00,209.53 817.00,153.72 902.00,82.13" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" data-role="series-line"/>
-    <polyline id="pb-line-b-1" points="562.00,245.93 647.00,241.08 732.00,226.52 817.00,198.61 902.00,167.07" fill="none" stroke="#E69F00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" data-role="series-line"/>
+    <polyline id="pb-line-b-0" points="562.00,245.93 647.00,237.44 732.00,209.53 817.00,153.72 902.00,82.13" fill="none" stroke="#0072B2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" data-src="D:growth#r1cOD600 D:growth#r2cOD600 D:growth#r3cOD600 D:growth#r4cOD600 D:growth#r5cOD600" data-role="series-line"/>
+    <polyline id="pb-line-b-1" points="562.00,245.93 647.00,241.08 732.00,226.52 817.00,198.61 902.00,167.07" fill="none" stroke="#E69F00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" data-src="D:growth#r6cOD600 D:growth#r7cOD600 D:growth#r8cOD600 D:growth#r9cOD600 D:growth#r10cOD600" data-role="series-line"/>
   </g>
 </svg>

@@ -62,6 +62,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 **An element with an error is NOT drawn** (it stays in `figure.source.json`): fix it and resend the block. The figure never shows what the sources do not support.
 
 ## Chart: specifics
+* Retain missing values in the original table. A line has a gap at an explicitly blank, NA, N/A or NaN observation; remaining line segments link back to their actual cells. Inspect neighbouring points in the SVG and datamap. Independently sampled series can use different x positions.
 * **Table anchors.** `D:viability` = the table, `#r3` = row 3, `#cViability` = column, `#r3cViability` = one cell. Columns are matched by header text; `(unit)` in a header is read as the unit (`Viability (%)`).
 * **Chart blocks.** `type: bar | line | scatter | heat`; wide table: `y: ColA, ColB` (each column is a series); long table: `y: Value` + `series: Group`; `error: SD` (+ `error_kind: sd`) draws +-SD from that column; `sig: Sig` prints the table's own significance marks.
 * **Replicates.** Several rows for the same category and series are refused (`DUPLICATE_CATEGORY`) unless you say `agg: mean` (and `error: sd` or `sem` to compute it); the rows are listed in `datamap.csv`, marks are flagged `computed`.

@@ -21,7 +21,7 @@ import fsrc  # noqa: E402
 import nlib  # noqa: E402
 
 BLOCK = re.compile(r"^===\s*(figure|graph|group|node|edge|legend|chart|panel|drop|edit|encode)\b\s*([\w\-.:]*)\s*$", re.I)
-NODE_KINDS = ("gene", "protein", "complex", "molecule", "process", "step", "device", "material", "input", "output", "cell", "organelle", "result", "text")
+NODE_KINDS = ("gene", "protein", "complex", "molecule", "process", "step", "decision", "device", "material", "input", "output", "cell", "organelle", "result", "text")
 EDGE_TYPES = ("activates", "inhibits", "binds", "interacts", "phosphorylates", "transports", "translocates", "produces", "flows", "precedes", "feedback", "part_of", "association", "unknown_influence", *domain.MEDIA)
 GROUP_KINDS = ("compartment", "band", "lane", "container", "stage", "panel")
 GREEK = {"α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta", "κ": "kappa", "λ": "lambda", "μ": "mu", "π": "pi", "σ": "sigma", "τ": "tau", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega"}
@@ -128,7 +128,7 @@ def block_to_item(b):
                 "fill": f.get("fill"), "stroke": f.get("stroke"), "anchors": anchors, "quote": quote, "order": f.get("order"), "text_color": f.get("text_color"), "species": f.get("species"), "ack": f.get("ack"), "reason": f.get("reason")}
     if kind == "edge":
         return {"id": b["id"], "from": f.get("from"), "to": f.get("to"), "type": (f.get("type") or "activates").lower(), "label": f.get("label", ""), "anchors": anchors, "quote": quote,
-                "from_port": f.get("from_port"), "to_port": f.get("to_port"),
+                "from_port": f.get("from_port"), "to_port": f.get("to_port"), "condition": f.get("condition"),
                 "dashed": f.get("confidence", "").lower() in ("indirect", "inferred", "weak") or f.get("dashed", "").lower() in ("yes", "true"), "confidence": f.get("confidence"), "route": f.get("route"), "color": f.get("color"), "ack": f.get("ack"), "reason": f.get("reason")}
     if kind == "group":
         o = f.get("order")
@@ -441,7 +441,7 @@ def verify_spec(spec, index):
             continue
         if e["from"] == e["to"]:
             out.append(issue("warn", "SELF_LOOP", w, "an edge from a node to itself is not drawn"))
-        k = (e["from"], e["to"], e["type"])
+        k = (e["from"], e["to"], e["type"], e.get("condition"))
         if k in seen_edges:
             out.append(issue("warn", "DUPLICATE_EDGE", w, "same edge twice"))
         seen_edges.add(k)
@@ -466,6 +466,14 @@ def verify_spec(spec, index):
                 if not any(port_of(part, name, port) for part in clauses for name in names):
                     out.append(issue("error", "PORT_NOT_IN_SOURCE", w, "cite the device and its named interface '%s' together" % port))
         u, v = nodes[e["from"]], nodes[e["to"]]
+        if e.get("condition"):
+            clauses = [clause for line in txt.splitlines() for sent in nlib.split_sentences(line) for clause in domain.separate_assertions(sent)]
+            qualified = [c for c in clauses if find_term(c, e["condition"]) >= 0 and
+                         all(any(find_term(c, term) >= 0 for term in terms_of(node)) for node in (u, v))]
+            if not qualified:
+                out.append(issue("error", "CONDITION_NOT_LINKED", w, "The stated condition and both endpoints must occur in the same source assertion."))
+                continue
+            txt = "\n".join(qualified)
         if (kind == "pathway" and e["type"] in ("transports", "translocates") and squash(u["label"]) == squash(v["label"])
                 and u.get("group") in groups and v.get("group") in groups and u["group"] != v["group"]):
             origin, dest = (groups[node["group"]]["label"] for node in (u, v))

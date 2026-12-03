@@ -143,7 +143,7 @@ class Index:
                 if c:
                     if c not in t["header"]:
                         return None
-                    return {"text": row[t["header"].index(c)], "page": None, "kind": "cell", "anchor": a, "unit": t["units"].get(c), "header": c}
+                    return {"text": row[t["header"].index(c)], "page": None, "kind": "cell", "anchor": a, "unit": t["units"].get(c), "header": c, "table": name, "row": ri}
                 return {"text": " | ".join("%s=%s" % (h, v) for h, v in zip(t["header"], row)), "page": None, "kind": "row", "anchor": a}
             if c:
                 if c not in t["header"]:

@@ -134,6 +134,14 @@ def read_task_files(inp):
 
 
 def detect_kind(case, wo, task, conf):
+    if isinstance(wo, dict):
+        for key in ("figure_kind", "figure_type", "diagram_type", "kind", "type"):
+            value = str(wo.get(key, "")).lower().replace("_", " ").strip()
+            if value in ("abstract", "pathway", "apparatus", "route", "flow", "chart", "schematic"):
+                return value, "workorder." + key
+            matches = [kind for kind, rx in KIND_HINTS if re.search(rx, value, re.I)]
+            if len(matches) == 1:
+                return matches[0], "workorder." + key
     blob = " ".join([json.dumps(wo or {}, ensure_ascii=False), json.dumps(case or {}, ensure_ascii=False)])
     for k, rx in KIND_HINTS:
         m = re.search(rx, blob, re.I)
@@ -188,8 +196,9 @@ def build_index(a, refresh_pdf=False):
     info = fsrc.discover(inp)
     cache = os.path.join(w, "evidence.json")
     notes = list(info["notes"])
-    ev = jload(cache) if not refresh_pdf else None
-    state = load_state(w)
+    inputs = {os.path.relpath(p, inp): FB.sha(p) for p in info["pdfs"] + info["texts"]}
+    stamp = os.path.join(w, "indexed_sources.json")
+    ev = jload(cache) if not refresh_pdf and jload(stamp) == inputs else None
     errs = []
     if ev is None:
         def pp(pdf, work):
@@ -200,10 +209,10 @@ def build_index(a, refresh_pdf=False):
         idx, n2 = fsrc.build_index(info, w, pp)
         notes += n2 + errs
         jsave(cache, idx.ev)
+        jsave(stamp, inputs)
         jsave(os.path.join(w, "index_notes.json"), notes)
         return idx, info, notes
-    idx0, n2 = fsrc.build_index(dict(info, pdfs=[]), w, None)  # tables and text sources are always re-read (data may have changed)
-    keep = [u for u in ev["units"]]
+    idx0, n2 = fsrc.build_index(dict(info, pdfs=[]), w, None)
     tabs = dict(idx0.tables)
     tabs.update(fsrc.pdf_tables(ev))
     idx = fsrc.Index(ev, tabs, idx0.texts)
@@ -698,6 +707,32 @@ def describe_sources(idx, info, notes):
         P("note: " + str(n))
 
 
+def requested_svg(paths, wo, task, inp):
+    """Prefer the work order's named original over other SVGs such as logos."""
+    request = json.dumps(wo or {}, ensure_ascii=False).replace("\\\\", "/").casefold()
+    for text in (request, (task or "").casefold()):
+        for name in (lambda p: os.path.relpath(p, inp).replace(os.sep, "/"), os.path.basename):
+            hits = [p for p in paths if re.search(r"(?<![\w.-])" + re.escape(name(p).casefold()) + r"(?![\w.-])", text)]
+            if len(hits) == 1:
+                return hits[0]
+    return paths[0] if len(paths) == 1 else None
+
+
+def wants_svg_edit(wo, task):
+    explicit = r"\b(?:edit|editing|modify|modify existing|revise|update|recolor|relabel|replace)\b|修改|改色|替换|重标|编辑(?!性)"
+    def match(text):
+        # A request for an editable deliverable does not ask to edit a supplied original.
+        return re.search(explicit, text.replace("可编辑", ""), re.I) is not None
+    if isinstance(wo, dict):
+        for key in ("mode", "request_mode", "operation", "task_mode"):
+            mode = str(wo.get(key, "")).replace("_", " ").lower()
+            if match(mode):
+                return True
+            if mode in ("build", "create", "generate", "draw", "new", "生成", "新建"):
+                return False
+    return match((task or "") + " " + json.dumps(wo or {}, ensure_ascii=False))
+
+
 def cmd_prepare(a):
     inp, w, out = dirs(a)
     conf = skill_conf()
@@ -722,14 +757,31 @@ def cmd_prepare(a):
     idx, info, notes = build_index(a, refresh_pdf=True)
     P("(sources indexed in %.0fs)" % (time.time() - t0))
     describe_sources(idx, info, notes)
-    mode = "edit" if info["svgs"] and re.search(r"\bedit|modify|revise|update|修改|编辑", (task or "") + json.dumps(wo or {}, ensure_ascii=False), re.I) else "build"
+    mode = "edit" if info["svgs"] and wants_svg_edit(wo, task) else "build"
+    src = requested_svg(info["svgs"], wo, task, inp)
+    if mode == "edit" and not src:
+        P("Multiple input SVGs. Set source_svg in the workorder or use prepare --source-svg with an input-relative path.")
+        if not getattr(a, "source_svg", None):
+            return 2
+    if getattr(a, "source_svg", None):
+        requested = os.path.abspath(os.path.join(inp, a.source_svg))
+        if requested not in [os.path.abspath(p) for p in info["svgs"]]:
+            P("The selected --source-svg was not found among the input SVGs.")
+            return 2
+        src = requested
     st["mode"] = mode
     save_state(w, st)
-    if info["svgs"]:
+    if src:
         os.makedirs(os.path.join(w, "edit"), exist_ok=True)
-        src = info["svgs"][0]
-        shutil.copy(src, os.path.join(w, "edit", "source.svg"))
-        if not os.path.exists(os.path.join(w, "edit", "current.svg")):
+        original = os.path.join(w, "edit", "source.svg")
+        changed = not os.path.isfile(original) or FB.sha(original) != FB.sha(src)
+        if changed and os.path.isfile(original):
+            import tempfile
+            archive = tempfile.mkdtemp(prefix="previous-svg-", dir=w)
+            os.rename(os.path.dirname(original), os.path.join(archive, "edit"))
+            os.makedirs(os.path.dirname(original))
+        shutil.copy(src, original)
+        if changed or not os.path.exists(os.path.join(w, "edit", "current.svg")):
             shutil.copy(src, os.path.join(w, "edit", "current.svg"))
         P("\nAn SVG came with the task: it is the SOURCE. Edit it in place with `figctl inventory` + `figctl edit` (never redraw it); `figctl mode build` switches to drawing a new figure.")
         if mode == "edit":
@@ -1046,8 +1098,9 @@ def make_edit(a, quiet=False):
     shutil.copy(p, final_svg)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    dpi = int((st.get("constraints") or {}).get("dpi") or 300)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, 300)
+        facts["export"] = svgedit.export(final_svg, pdf, png, dpi)
     except Exception as e:  # noqa: BLE001
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
     t_src, t_cur = svgedit.load(src), svgedit.load(p)
@@ -1101,7 +1154,7 @@ def make_edit(a, quiet=False):
     fields = FB.contract_fields(case)
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
               "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": FB.sha(p), "edit_record": os.path.join(out, "edit_record.md")},
-              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": 300, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
+              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
               "compliance_checks": checks, "exceptions": exceptions}
     result = {}
@@ -1143,7 +1196,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("probe")
     sub.add_parser("format")
-    sub.add_parser("prepare")
+    sub.add_parser("prepare").add_argument("--source-svg", help="input-relative name of the SVG to edit")
     p = sub.add_parser("read")
     p.add_argument("anchors", nargs="*")
     p = sub.add_parser("cites")

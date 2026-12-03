@@ -2,11 +2,11 @@
 
 The editable source is `figure.source.json` (the spec) and `figure.svg`. Every submission of blocks is one version; the diff lists element ids that were added / removed / changed, everything else is unchanged (same geometry, same text, same source anchors).
 
-## v001  (2026-12-02T17:28:34Z, +1s)  auto-draft
+## v001  (2026-12-03T03:35:35Z, +1s)  auto-draft
 - auto-draft: first data table, first 3 numeric column(s), default chart type
 - data files: expr.csv@f699c59c1728b1fd, growth.csv@26dc86b714d460bd, viability.csv@2eaad50fed2cebf5
 
-## v002  (2026-12-02T17:28:36Z, +3s)  spec
+## v002  (2026-12-03T03:35:37Z, +3s)  spec
 - figure: chart_size, columns, kind, width_mm
 - chart a saved
 - chart b saved

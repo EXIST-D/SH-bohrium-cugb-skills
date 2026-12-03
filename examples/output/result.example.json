@@ -15,7 +15,7 @@
    "layer-panel-letters",
    "layer-marks-lines"
   ],
-  "sha256": "e329cd7e8886472d97063ec97bb0cdd0881796be88ac8f5d0cd0b32773d10ecc",
+  "sha256": "4143ae0f6b24826254cae617e3c774c29281dd0e95d4ad12c6596121d8fa0dd1",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -135,7 +135,7 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-12-02T17:28:39Z",
+  "generated_at": "2026-12-03T03:35:40Z",
   "elapsed_s": 5,
   "final": true,
   "constraints": {
@@ -191,7 +191,7 @@
     ],
     "ids": 170,
     "duplicate_ids": [],
-    "data_src": 31
+    "data_src": 33
    },
    "fonts": {
     "regular": "arial.ttf",
