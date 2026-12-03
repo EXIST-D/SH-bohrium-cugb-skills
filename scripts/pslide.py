@@ -412,6 +412,8 @@ def parse_edit_block(b):
           "bullets": bullets, "notes": f.get("notes", ""), "reason": f.get("reason", ""), "anchors": anchors, "terms": [x.strip() for x in re.split(r"[;,，；]", f.get("terms", "")) if x.strip()], "drop": f.get("drop", ""),
           "to": f.get("to", ""), "after": f.get("after", ""), "at": f.get("at", ""), "layout": f.get("layout", ""), "figure": (f.get("figure") or "").split(" ")[0].lstrip("@"), "table": (f.get("table") or "").split(" ")[0].lstrip("@"),
           "file": f.get("file", ""), "alt": f.get("alt", "")}
+    if op["op"] == "place_shape":
+        op["box"] = f.get("box", "")
     if op["op"] == "revise_phrase":
         op.update(match=f.get("match"), replacement=op["text"] if "text" in f else None,
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
@@ -425,6 +427,8 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
     recs = []
     if kind in ("set_title", "title"):
         recs.append(ed.set_text(sid, "title", op["text"] or op["title"], op))
+    elif kind == "place_shape":
+        recs.append(ed.place_shape(sid, op))
     elif kind == "revise_phrase":
         recs.append(ed.revise_phrase(sid, op))
     elif kind in ("set_text", "rewrite", "compress", "expand", "translate", "audience", "replace_text"):
@@ -620,8 +624,14 @@ def make_edit(a, quiet=False):
         raise SystemExit("no starting deck loaded")
     pptx = os.path.join(out, "presentation.pptx")
     shutil.copy(cur, pptx)
-    new_or_touched = {i + 1 for i, sid in enumerate(ids) if sid in (touched or {}) or str(sid).startswith("n")}
-    rep = do_render(w, out, quiet=quiet, allowed=new_or_touched)  # untouched slides of the starting deck must stay identical: never repaired
+    allowed = {}
+    for i, sid in enumerate(ids, 1):
+        changed = touched.get(sid, set())
+        if None in changed or sid.startswith("n"):
+            allowed[i] = None
+        elif changed:
+            allowed[i] = {key.rsplit("|", 1)[-1] for key in changed if "|" in key}
+    rep = do_render(w, out, quiet=quiet, allowed=allowed)
     before = render_before(w, out)
     cons = jload(os.path.join(w, "constraints.json"), {})
     inputs = jload(os.path.join(w, "inputs.json"), {})
@@ -1028,7 +1038,9 @@ def do_render(w, out, quiet=False, repair=True, allowed=None):
         try:
             import fixfit
             for rnd in (1, 2):
-                ov = [i for i in rep["issues"] if i["code"] in ("OVERFLOW", "OFF_PAGE") and i.get("shape") and (allowed is None or i.get("slide") in allowed)]
+                ov = [i for i in rep["issues"] if i["code"] in ("OVERFLOW", "OFF_PAGE") and i.get("shape") and
+                      (allowed is None or (i.get("slide") in allowed and (allowed[i["slide"]] is None or
+                       str(i.get("shape_id")) in allowed[i["slide"]])))]
                 if not ov:
                     break
                 # Publish a repair only after the changed deck has a matching, readable PDF.

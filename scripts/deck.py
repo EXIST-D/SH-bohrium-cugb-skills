@@ -82,12 +82,13 @@ def slide_text(sl):
 
 
 def inspect_slide(sl, n, sid):
+    from template import effective_box
     shapes = []
     for sh in sl.shapes:
         kind = shape_kind(sh)
         geom = None
         try:
-            geom = [int(sh.left), int(sh.top), int(sh.width), int(sh.height)]
+            geom = [int(v) for v in effective_box(sl, sh)]
         except Exception:
             pass
         d = {"id": sh.shape_id, "key": skey(sh), "name": sh.name, "kind": kind, "paras": shape_paras(sh), "geom": geom, "fp": fp(sh._element)}
@@ -302,6 +303,43 @@ class Editor:
             if ppr is not None and lvl:
                 ppr.set("lvl", str(lvl))
             txBody.append(src)
+
+    def place_shape(self, sid, op):
+        """Place one native shape into a box expressed as percentages of slide size."""
+        from template import effective_box
+        import build
+        if not re.fullmatch(r"#\d+", op["shape"]):
+            raise ValueError("place_shape needs an exact top-level shape ID (e.g. #3)")
+        slide = self.slide(sid)
+        matches = [s for s in slide.shapes if str(s.shape_id) == op["shape"][1:]]
+        if len(matches) != 1:
+            raise ValueError("shape ID must identify one object on this slide")
+        sh = matches[0]
+        if not sh.has_text_frame and sh.shape_type != 13:
+            raise ValueError("place_shape supports an editable text box or existing picture")
+        coords = re.split(r"[\s,]+", op.get("box", "").strip())
+        if len(coords) != 4 or not all(re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%?", c) for c in coords):
+            raise ValueError("box needs four percentages: left, top, width, height")
+        from decimal import Decimal
+        x, y, width, height = [Decimal(c.rstrip("%")) for c in coords]
+        if width <= 0 or height <= 0 or x + width > 100 or y + height > 100:
+            raise ValueError("box must have positive size and remain on the slide")
+        sw, shgt = self.prs.slide_width, self.prs.slide_height
+        l, t, w, h = [int(round(value * base / 100)) for value, base in zip((x,y,width,height), (sw,shgt,sw,shgt))]
+        old = effective_box(slide, sh)
+        if None in old or w < 1 or h < 1:
+            raise ValueError("shape or requested box has unavailable geometry")
+        if sh.shape_type == 13:
+            # Keep the visible aspect of media, including any existing image crop.
+            if not old[2] or not old[3]:
+                raise ValueError("cannot fit an object whose source has zero extent")
+            ratio = min(w / old[2], h / old[3])
+            nw, nh = max(1, round(old[2]*ratio)), max(1, round(old[3]*ratio))
+            l, t, w, h = l + (w - nw)//2, t + (h - nh)//2, nw, nh
+        build._set_geom(sh, l, t, w, h)
+        self.touch(sid, skey(sh))
+        return self._rec("place_shape", sid, shape=sh.name, shape_id=sh.shape_id, before=str(tuple(old)),
+                         after=str((l,t,w,h)), box_percent=coords, reason=op["reason"], anchors=op["anchors"])
 
     def set_text(self, sid, shape_spec, text, op):
         sl = self.slide(sid)
@@ -534,6 +572,8 @@ class Editor:
             media = [bodies[0].left, bodies[0].top, bodies[0].width, bodies[0].height]
             bodies[0]._element.getparent().remove(bodies[0]._element)
             bodies = []
+        elif fig and bodies:
+            media = build.split_content_for_media(bodies[0])
         if bodies and bullets:
             base = next((i["font_pt"] for L in tm["layouts"] if L["name"] == layout.name for i in L["placeholders"] if i["type"] in ("BODY", "OBJECT")), 24.0)
             size, ok = build.fit_size(bullets, bodies[0].width, bodies[0].height, base, max(14.0, base * 0.6))
@@ -557,9 +597,16 @@ class Editor:
                 rows = t.get("rows")
                 if rows:
                     keep = rows[:9]
-                    build._native_table(sl, keep, media[0], media[1], media[2], min(media[3], int(len(keep) * 28 * 12700)), 12, "Table " + fig)
+                    height = max(1, media[3] - int(0.55 * 914400))
+                    build._native_table(sl, keep, media[0], media[1], media[2], min(height, int(len(keep) * 28 * 12700)), 12, "Table " + fig)
+                    if len(rows) > len(keep):
+                        rec_issues.append({"level": "warn", "code": "TABLE_EXCERPT", "msg": "%s displays %d of %d source rows" % (fig, len(keep), len(rows))})
+                else:
+                    rec_issues.append({"level": "error", "code": "TABLE_NOT_EXTRACTED", "msg": "%s has no extracted rows" % fig})
             else:
                 rec_issues.append({"level": "error", "code": "BAD_FIGURE", "msg": "no such anchor %s" % fig})
+        elif fig:
+            rec_issues.append({"level": "error", "code": "MEDIA_NOT_PLACED", "msg": "Could not place requested %s in layout '%s' using the supplied paper" % (fig, layout.name)})
         # source line + caption + the template's footer / slide number, like every other slide of the deck
         try:
             import plan as planlib

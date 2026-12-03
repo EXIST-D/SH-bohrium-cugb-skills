@@ -66,7 +66,7 @@ def repair(pptx_path, pdf_path, issues, round_no=1, min_body=10.0, min_title=16.
     for it in issues:
         if it.get("code") not in ("OVERFLOW", "OFF_PAGE") or not it.get("slide") or not it.get("shape"):
             continue
-        key = (it["slide"], it["shape"])
+        key = (it["slide"], it.get("shape_id", it["shape"]))
         if key in done:
             continue
         done.add(key)
@@ -74,12 +74,14 @@ def repair(pptx_path, pdf_path, issues, round_no=1, min_body=10.0, min_title=16.
         if sn > len(prs.slides) or sn > len(doc):
             continue
         slide = prs.slides[sn - 1]
-        sh = _find_shape(slide, it["shape"])
+        sh = (next((s for s in slide.shapes if s.shape_id == it["shape_id"] and s.has_text_frame), None)
+              if "shape_id" in it else _find_shape(slide, it["shape"]))
         if sh is None or sh.top is None:
             continue
         page = doc[sn - 1]
         scale = page.rect.width / (prs.slide_width / 12700.0)
-        L, T, W, H = [v / 12700.0 * scale for v in (sh.left, sh.top, sh.width, sh.height)]
+        from template import effective_box
+        L, T, W, H = [v / 12700.0 * scale for v in effective_box(slide, sh)]
         text = sh.text_frame.text
         s0 = _rendered_size(page, (L, T, L + W, T + H), text)
         if not s0:

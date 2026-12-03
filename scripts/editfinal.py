@@ -152,6 +152,8 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     if render_rep and render_rep.get("ok", True) and render_rep.get("pages"):
         add("pdf_page_count_equals_slides", "pass" if not [i for i in render_rep["issues"] if i["code"] == "PAGE_COUNT"] else "fail")
         add("no_text_overflow", "pass" if not [i for i in render_rep["issues"] if i["code"] in ("OVERFLOW", "OFF_PAGE")] else "fail", "%d text boxes could not be matched in the PDF (unverified)" % render_rep.get("unverified_boxes", 0))
+        collisions = sorted({i["slide"] for i in render_rep["issues"] if i["code"] == "TEXT_COLLISION"})
+        add("rendered_text_collisions", "review" if collisions else "pass", "Review intersecting text on page(s) %s" % collisions if collisions else "")
         add("glyphs_visible_in_render", "pass" if not [i for i in render_rep["issues"] if i["code"] == "GLYPH_BLANK"] else "fail")
         add("pictures_rendered", "pass" if not [i for i in render_rep["issues"] if i["code"] == "PICTURE_MISSING"] else "fail")
         add("fonts_as_requested", "pass" if not [i for i in render_rep["issues"] if i["code"] == "FONT_SUBSTITUTED"] else "substituted", "rendered with: %s" % ", ".join(render_rep.get("fonts_rendered", [])[:6]))

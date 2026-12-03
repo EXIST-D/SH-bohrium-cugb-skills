@@ -10,6 +10,16 @@ Bullets are `- text` lines; `@anchors` inline are added to the sources. `\n` in 
 
 ## Operations
 
+### Reflow a source slide
+
+After inspecting the rendered PDF, locate each authorized text box or picture by slide ID and shape ID in `work/start_snapshot.json`. Use `place_shape` to place that native object into a rectangle. For example, `box: 49,24,45,43` starts 49% across and 24% down the page and allocates a region 45% wide and 43% high. The picture keeps its image data, visible aspect ratio and crop. Text stays in its existing PowerPoint shape, with its original paragraphs and runs. Use a separate edit block for each requested object. Inspect the new rendering for collisions after placing the boxes.
+
+The original Beehive example has an existing layout defect on source slide s5. When the workorder authorizes reorganizing that slide, apply `examples/example-results-layout.txt` after the content edits. Inspect the source deck before using its example IDs elsewhere. A locked source slide with an existing defect must remain in the preservation report until the workorder authorizes an edit.
+
+For layouts with a repeated placeholder index, the renderer check consults the unique matching layout placeholder type when the slide carries no explicit transform. This leaves the deck unchanged during inspection. [Placeholder inheritance](https://python-pptx.readthedocs.io/en/latest/user/placeholders-understanding.html) · [DrawingML placeholder shape](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.presentation.placeholdershape)
+
+The render report lists `TEXT_COLLISION` when distinct native objects have strongly intersecting text lines in the PDF. Open the numbered page, compare it with the source, and use the reported shape IDs for an authorized correction. A `review` entry remains visible even when all mandatory checks pass. For a new slide with bullets and a table, the editor splits a single content placeholder to reserve room for both. Verify that the rendered page shows the requested table rows.
+
 ### Correct a label or table entry
 
 For a local correction, read `start_snapshot.json` in the work directory and identify the slide, shape ID and paragraph. Text boxes and native table cells support the same operation. Omit `cell` for a text box.

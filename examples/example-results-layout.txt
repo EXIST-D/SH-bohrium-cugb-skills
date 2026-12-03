@@ -1,0 +1,25 @@
+=== edit arrange-body
+op: place_shape
+slide: s5
+shape: #3
+box: 5.4,27,41,41
+reason: Place the three comparison values below the title and to the left of the chart.
+=== edit arrange-chart
+op: place_shape
+slide: s5
+shape: #4
+box: 49,24,45,43
+reason: Fit the original chart in the right column with its image aspect and crop preserved.
+=== edit arrange-caption
+op: place_shape
+slide: s5
+shape: #5
+box: 49,69,45,13
+reason: Keep the figure identification with its chart.
+=== edit arrange-source
+op: place_shape
+slide: s5
+shape: #6
+box: 5.4,73,41,8
+reason: Put the source under the measured values and above the template footer.
+===

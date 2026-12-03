@@ -58,6 +58,7 @@ Other commands: `inspect`, `versions`, `rollback --to v001`, `mode edit|generate
 |-|-|-|
 | `rewrite_slide` | slide, title, bullets, notes, reason, source, terms, drop | new title + bullets + notes in one go (the usual "audience / translate / compress" edit) |
 | `revise_phrase` | slide, exact shape ID, match, text, reason, optional paragraph and table cell | Correct a phrase across native text runs. Unchanged characters retain their run formatting. Rows, columns and paragraphs are numbered from 1. |
+| `place_shape` | slide, exact shape ID, box, reason | Reflow an existing text box or picture on an authorized slide. The box uses left, top, width and height as percentages of the slide. Pictures fit within the box with their current aspect and crop. |
 | `set_title` / `set_text` / `set_bullets` / `set_notes` | slide, shape (`title`, `body`, a shape name or `#id`), text or bullets | one piece of text; formatting copied from the existing paragraph |
 | `delete_slide` / `move_slide` (`to:` or `after:`) / `duplicate_slide` | slide | structure |
 | `insert_slide` | at (position or `sN` to insert after), layout (`content` / `two` / `title_only`), title, bullets, figure `fig:3` or table `tab:1`, notes, source | new slide from the deck's layouts; the figure is cropped from the paper's PDF |

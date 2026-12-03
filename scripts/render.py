@@ -4,6 +4,7 @@ Checks (nothing is estimated here, everything is read back from the rendered PDF
   PAGE_COUNT      pdf pages == slides
   GLYPH_BLANK     the PDF text layer has the words but no ink where they should be (missing CJK / symbol fonts)
   OVERFLOW        the rendered words of a text box end below / right of the box (text outgrew its placeholder)
+  TEXT_COLLISION  rendered lines uniquely matched to different native objects overlap; review the identified pair
   BLANK_SLIDE     almost no ink although the slide has content
   PICTURE_MISSING pictures in the pptx but no image in the rendered page
   FONT_SUBSTITUTED requested theme font not among the fonts embedded in the PDF (listed, not an error: it explains layout drift)
@@ -92,9 +93,47 @@ def _norm_font(n):
     return re.sub(r"[^a-z0-9]", "", n.lower())
 
 
+def text_collisions(page, slide):
+    """Return pairs of native shapes whose uniquely identifiable PDF text lines intersect."""
+    def letters(value):
+        return re.sub(r"[\W_]+", "", value).casefold()
+
+    sources = {}
+    for shape in slide.shapes:
+        if shape.has_text_frame:
+            values = [p.text for p in shape.text_frame.paragraphs]
+        elif shape.has_table:
+            values = [cell.text for cell in shape.table.iter_cells()]
+        else:
+            continue
+        sources[shape.shape_id] = [letters(s) for s in values if s.strip()]
+    positioned = []
+    for block in page.get_text("dict", flags=_mu().TEXTFLAGS_DICT & ~_mu().TEXT_PRESERVE_IMAGES)["blocks"]:
+        for line in block.get("lines", []):
+            if tuple(line.get("dir", (1, 0))) != (1, 0):
+                continue
+            content = letters("".join(span["text"] for span in line["spans"]))
+            if len(content) < 4:
+                continue
+            owners = [sid for sid, values in sources.items() if any(content in value for value in values)]
+            if len(owners) == 1:
+                positioned.append((line["bbox"], owners[0]))
+    pairs = set()
+    for i, ((l, t, r, b), owner) in enumerate(positioned):
+        for (l2, t2, r2, b2), other in positioned[:i]:
+            if owner == other:
+                continue
+            width = min(r, r2) - max(l, l2)
+            height = min(b, b2) - max(t, t2)
+            if width > max(8, .18 * min(r - l, r2 - l2)) and height > .58 * min(b - t, b2 - t2):
+                pairs.add(tuple(sorted((owner, other))))
+    return sorted(pairs)
+
+
 def check(pptx, pdf, outdir, dpi=80):
     """-> report dict (see module doc); also writes outdir/preview/slide-NN.png"""
     from pptx import Presentation
+    from template import effective_box
     mu = _mu()
     rep = {"ok": True, "pages": 0, "slides": [], "issues": [], "fonts_rendered": [], "fonts_requested": [], "unverified_boxes": 0}
     if mu is None:
@@ -166,6 +205,9 @@ def check(pptx, pdf, outdir, dpi=80):
             nimg = npics
         if npics and nimg < npics:
             add("error", "PICTURE_MISSING", sid, "%d pictures in the slide, %d images in the rendered page" % (npics, nimg))
+        for first, second in text_collisions(page, sl):
+            add("warn", "TEXT_COLLISION", sid, "Rendered text of shapes #%d and #%d overlaps; inspect the slide preview" % (first, second),
+                shape_ids=[first, second])
         # overflow per text box
         order = sorted(words, key=lambda w: (round(w[1] / 6), w[0]))
         for sh in sl.shapes:
@@ -177,7 +219,11 @@ def check(pptx, pdf, outdir, dpi=80):
             toks = text.split()
             if len(toks) < 2 and len(text) < 6:
                 continue
-            L, T, W, H = [v / 12700.0 * scale for v in (sh.left, sh.top, sh.width, sh.height)]
+            geometry = effective_box(sl, sh)
+            if None in geometry:
+                rep["unverified_boxes"] += 1
+                continue
+            L, T, W, H = [v / 12700.0 * scale for v in geometry]
             pool = [w for w in order if w[0] >= L - 6 and w[2] <= L + W + 40 and w[3] >= T - 6 and w[1] <= T + H + 400]
             matched, ptr = [], 0
             cjk = bool(nlib.CJK_RE.search(text))
@@ -206,11 +252,11 @@ def check(pptx, pdf, outdir, dpi=80):
             bottom = max(w[3] for w in matched)
             right = max(w[2] for w in matched)
             if bottom > T + H + 2.0:
-                add("error", "OVERFLOW", sid, "text of '%s' runs %.0fpt below its box (%s...)" % (sh.name, bottom - (T + H), text[:40].replace("\n", " ")), shape=sh.name, over_pt=round(bottom - (T + H), 1))
+                add("error", "OVERFLOW", sid, "text of '%s' runs %.0fpt below its box (%s...)" % (sh.name, bottom - (T + H), text[:40].replace("\n", " ")), shape=sh.name, shape_id=sh.shape_id, over_pt=round(bottom - (T + H), 1))
             if right > L + W + 3.0:
                 add("warn", "OVERFLOW_X", sid, "text of '%s' sticks out %.0fpt to the right" % (sh.name, right - (L + W)), shape=sh.name)
             if bottom > page.rect.height - 1 or right > page.rect.width - 1:
-                add("error", "OFF_PAGE", sid, "text of '%s' leaves the page" % sh.name, shape=sh.name)
+                add("error", "OFF_PAGE", sid, "text of '%s' leaves the page" % sh.name, shape=sh.name, shape_id=sh.shape_id)
         rep["slides"].append({"n": sid, "png": png, "ink": None if ink_frac is None else round(ink_frac, 4), "words": len(words), "images": nimg})
     rep["fonts_rendered"] = sorted({re.sub(r"^[A-Z]{6}\+", "", f) for f in rendered_fonts})
     req = set()

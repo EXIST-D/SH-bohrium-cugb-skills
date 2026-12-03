@@ -438,6 +438,15 @@ def _picture_in_box(slide, png, left, top, width, height, name, alt):
     return pic
 
 
+def split_content_for_media(text_ph):
+    """Split the content placeholder on this slide into text and media columns."""
+    left, top, width, height = text_ph.left, text_ph.top, text_ph.width, text_ph.height
+    gap = min(int(0.15 * EMU), width // 12)
+    text_width = int((width - gap) * 0.46)
+    _set_geom(text_ph, left, top, text_width, height)
+    return [left + text_width + gap, top, width - text_width - gap, height]
+
+
 def _native_table(slide, rows, left, top, width, height, size_pt, name, ea_font=None):
     from pptx.util import Pt, Emu
     nr, nc = len(rows), max(len(r) for r in rows)
@@ -589,11 +598,7 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
                     text_ph._element.getparent().remove(text_ph._element)
                     text_ph = None
                 elif text_ph is not None:  # no media area in this layout: split the content area, say so
-                    L0, T0, W0, H0 = text_ph.left, text_ph.top, text_ph.width, text_ph.height
-                    gap = int(0.15 * EMU)
-                    tw = int((W0 - gap) * 0.46)
-                    _set_geom(text_ph, L0, T0, tw, H0)
-                    media_box = [L0 + tw + gap, T0, W0 - tw - gap, H0]
+                    media_box = split_content_for_media(text_ph)
                     rec["fallbacks"].append("layout has no second area: content placeholder resized on the slide")
                     report["fallbacks"].append("slide %s: placeholder geometry changed (no two-content layout)" % s["id"])
                 elif text_ph is None and free_box:

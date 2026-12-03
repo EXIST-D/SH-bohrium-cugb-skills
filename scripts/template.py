@@ -97,6 +97,20 @@ def _ph_info(ph, master):
     return {"idx": ph.placeholder_format.idx, "type": tname, "name": ph.name, "geom": geom, "font_pt": size or (32.0 if "TITLE" in tname else 18.0)}
 
 
+def effective_box(slide, shape):
+    """Read geometry without changing the file. Disambiguate a duplicated layout idx by type."""
+    box = (shape.left, shape.top, shape.width, shape.height)
+    if not shape.is_placeholder or shape._element.xpath("./p:spPr/a:xfrm | ./p:xfrm"):
+        return box
+    ph = shape.placeholder_format
+    candidates = [p for p in slide.slide_layout.placeholders if p.placeholder_format.idx == ph.idx]
+    matching = [p for p in candidates if p.placeholder_format.type == ph.type]
+    if len(candidates) > 1 and len(matching) == 1:
+        source = matching[0]
+        return (source.left, source.top, source.width, source.height)
+    return box
+
+
 def classify_layout(phs, name):
     types = [p["type"] for p in phs]
     body = [p for p in phs if p["type"] in ("BODY", "OBJECT", "TABLE", "CHART", "MEDIA_CLIP")]
