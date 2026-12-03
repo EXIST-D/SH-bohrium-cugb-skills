@@ -217,7 +217,6 @@ def pdf_tables(ev):
 def build_index(inp_info, work, parse_pdf_fn=None):
     """parse every source; -> (Index, notes)"""
     notes = []
-    units = []
     ev = None
     texts = {}
     if inp_info["pdfs"]:
@@ -242,13 +241,17 @@ def build_index(inp_info, work, parse_pdf_fn=None):
             ev["sections"][0]["units"].append(uid)
         texts[os.path.basename(t)] = len(paras)
     ev["cues"] = evid.compute_cues(ev) if ev["units"] else []
+    return Index(ev, load_tables(inp_info["tables"], ev), texts), notes
+
+
+def load_tables(paths, ev):
     tables = {}
-    for t in inp_info["tables"]:
+    for t in paths:
         tb = read_table(t)
         if tb:
             tables[stem(t)] = dict(tb, file=os.path.basename(t))
     tables.update(pdf_tables(ev))
-    return Index(ev, tables, texts), notes
+    return tables
 
 
 # ------------------------------------------------------------------------------------------------ relation cues (helps to build the spec; the model decides)

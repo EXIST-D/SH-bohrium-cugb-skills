@@ -1,14 +1,8 @@
-"""nlib - text analysis helpers for evidence-linked paper notes (standard library only).
-
-Normalisation, tokenisation, BM25 retrieval, sentence splitting, numbers, cue detection (limitations, contributions, results,
-data, settings, definitions), hedge / strength lexicons, acronyms. Nothing here calls a model.
-"""
+"""Text normalization, sentence boundaries, evidence numbers and bilingual source cues."""
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
-from collections import Counter
 
 CJK_RE = re.compile(r"[㐀-鿿豈-﫿]")
 LIGATURES = {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "­": ""}
@@ -37,77 +31,6 @@ def norm(s):
 def squash(s):
     """Letters/digits/CJK only, lower-case: robust verbatim comparison independent of spacing and punctuation."""
     return re.sub(r"[\W_]+", "", norm(s).lower())
-
-
-# ------------------------------------------------------------------------------------------------ tokens / BM25
-STOP = set("""a an the of in on at to for from by with without within into onto over under between among across about as is are was were be been being this that these those
-it its their our we you they he she i and or but nor so yet if then than which who whom whose what when where while although because since not no can could may might will would shall
-should must also such more most less least both either each other another same different new one two three first second third use used using based show shown shows paper work approach method
-methods result results however thus therefore hence et al fig figure table section""".split())
-
-
-def stem(w):
-    if len(w) > 4 and w.endswith("ies"):
-        return w[:-3] + "y"
-    for suf in ("ization", "isation", "ations", "ation", "ings", "ing", "ness", "ments", "ment", "edly", "ed", "ly", "es", "s"):
-        if w.endswith(suf) and len(w) - len(suf) >= 3:
-            if suf in ("es", "s") and (w.endswith("ss") or w.endswith("us") or w.endswith("is")):
-                return w
-            return w[: -len(suf)]
-    return w
-
-
-def tokens(text, keep_stop=False):
-    text = norm(text).lower()
-    out = []
-    for w in re.findall(r"[a-z0-9]+(?:[-'][a-z0-9]+)*|[㐀-鿿]", text):
-        if CJK_RE.match(w):
-            out.append(w)
-            continue
-        for part in re.split(r"[-']", w) if "-" in w else [w]:
-            if not part or (part in STOP and not keep_stop) or (len(part) < 2 and not part.isdigit()):
-                continue
-            out.append(stem(part))
-    return out
-
-
-def content_words(text):
-    return set(tokens(text))
-
-
-class BM25:
-    def __init__(self, docs, k1=1.2, b=0.75):
-        self.k1, self.b = k1, b
-        self.docs = [tokens(d) for d in docs]
-        self.n = len(self.docs)
-        self.avg = (sum(len(d) for d in self.docs) / self.n) if self.n else 1.0
-        df = Counter()
-        for d in self.docs:
-            df.update(set(d))
-        self.idf = {t: math.log(1 + (self.n - c + 0.5) / (c + 0.5)) for t, c in df.items()}
-        self.tf = [Counter(d) for d in self.docs]
-        self.bigrams = [Counter(zip(d, d[1:])) for d in self.docs]
-
-    def score(self, query, bigram_boost=0.3):
-        q = tokens(query)
-        qb = list(zip(q, q[1:]))
-        res = []
-        for i, tf in enumerate(self.tf):
-            ln = len(self.docs[i]) or 1
-            s = 0.0
-            for t in set(q):
-                f = tf.get(t, 0)
-                if f:
-                    s += self.idf.get(t, 0) * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * ln / self.avg))
-            if bigram_boost and qb:
-                s += bigram_boost * sum(self.idf.get(a, 0) for a, b2 in qb if self.bigrams[i].get((a, b2)))
-            res.append(s)
-        return res
-
-    def top(self, query, k=5):
-        sc = self.score(query)
-        order = sorted(range(len(sc)), key=lambda i: -sc[i])
-        return [(i, sc[i]) for i in order[:k] if sc[i] > 0]
 
 
 # ------------------------------------------------------------------------------------------------ sentences
@@ -170,8 +93,6 @@ def split_sentences(text):
 # ------------------------------------------------------------------------------------------------ numbers
 NUM_RE = re.compile(r"(?<![A-Za-z0-9_.])[-−–+±]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![A-Za-z0-9_.])[-−–+±]?\d+(?:\.\d+)?(?:[eE][-+−]?\d+)?")  # ASCII-only look-behind: a digit right after a Chinese character is still a number
 CITE_RE = re.compile(r"\[\s*\d+(?:\s*[-–,;]\s*\d+)*\s*\]")
-REF_RE = re.compile(r"\b(?:Figures?|Figs?\.?|Tables?|Tab\.?|Equations?|Eqs?\.?|Sections?|Sec\.?|§|Appendix|Algorithms?)\s*\(?[A-Z]?\d+(?:\.\d+)*[a-z]?\)?", re.I)
-YEAR_RE = re.compile(r"\b(19|20)\d{2}[a-z]?\b")
 
 
 def norm_num(s):
@@ -181,18 +102,6 @@ def norm_num(s):
     if re.fullmatch(r"-?\d+\.\d+", s):
         s = s.rstrip("0").rstrip(".")
     return s
-
-
-def numbers(text, drop_refs=True):
-    """Numbers that carry a claim: citation markers, 'Figure 3' style references and years in citations are removed first."""
-    t = norm(text)
-    t = re.sub(r"\b10\s*\^\s*[-+]?\s*(?=\d)|\b10[-+](?=\d)", "10 ", t)  # 10^-9, 10-9 (lost superscript) -> "10 9" on both sides
-    if drop_refs:
-        t = CITE_RE.sub(" ", t)
-        t = REF_RE.sub(" ", t)
-        t = re.sub(r"\([A-Z][A-Za-z'\-]+(?: et al\.?)?(?:,| and [A-Z][a-z]+,?)? ?\d{4}[a-z]?(?:[;,] ?[A-Z][^()]{0,60}\d{4}[a-z]?)*\)", " ", t)
-        t = re.sub(r"\b[A-Z][A-Za-z'\-]+ et al\.? ?\(?\d{4}[a-z]?\)?", " ", t)
-    return [norm_num(x) for x in NUM_RE.findall(t) if norm_num(x) not in ("", "-", "+")]
 
 
 def numbers_ev(text):
@@ -227,7 +136,6 @@ CUES = {
     "future": re.compile(r"\b(future work|in the future|future research|we plan to|left for future|will explore|further (?:work|research|studies|investigation))\b", re.I),
     "availability": re.compile(r"\b(code|data|models?|implementation|checkpoints?) (?:is|are|will be|has been|have been)? ?(?:publicly )?(?:available|released|open-?sourced?)|github\.com|https?://|doi\.org|zenodo|supplementary|reproducib", re.I),
 }
-LIMIT_SECTIONS = re.compile(r"limitation|discussion|conclusion|future|threat|caveat|analysis|ablation|error", re.I)
 
 
 def wcount(text):
@@ -270,17 +178,3 @@ def classify_sentence(sent, section=""):
                 continue
             kinds.append(k)
     return kinds
-
-
-HEDGE = re.compile(r"\b(may|might|could|can possibly|possibly|perhaps|probably|likely|unlikely|suggest(?:s|ed|ing)?|appear(?:s|ed|ing)? to|seem(?:s|ed|ing)?|tend(?:s|ed)? to|potentially|presumably|"
-                   r"preliminary|partially|partly|somewhat|roughly|approximately|about|around|largely|mostly|generally|typically|often|sometimes|in some cases|indicat(?:e|es|ed|ing)|hypothesi[sz]e)\b", re.I)
-STRONG = re.compile(r"\b(prove[sd]?|proof|demonstrat(?:e|es|ed|ing)|confirm(?:s|ed|ing)?|establish(?:es|ed)?|always|never|entirely|completely|definitely|clearly|"
-                    r"conclusively|dramatically|substantially|eliminate[sd]?|solve[sd]?|guarantee[sd]?)\b", re.I)
-OVERCLAIM = re.compile(r"\b(state-of-the-art|sota|first|novel|best|superior|outperform(?:s|ed)?|significantly|breakthrough|unprecedented|optimal|robust|proven|universally|every|always|never|guaranteed?)\b", re.I)
-NEGATION = re.compile(r"\b(not|no|never|neither|nor|none|without|cannot|can't|isn't|aren't|don't|doesn't|didn't|won't|fail(?:s|ed)? to|unable|lack(?:s|ed|ing)?|absence|insufficient|insignificant|unlikely)\b", re.I)
-ACRONYM_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,}[a-z]?\b")
-ACRONYM_OK = {"AND", "OR", "THE", "FOR", "ET", "AL", "II", "III", "IV", "OK", "US", "UK", "EU", "ID", "QA"}
-
-
-def acronyms(text):
-    return [a for a in ACRONYM_RE.findall(text) if a not in ACRONYM_OK and not re.fullmatch(r"\d+", a)]

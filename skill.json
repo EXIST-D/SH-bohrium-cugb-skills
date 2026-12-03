@@ -2,6 +2,6 @@
  "name": "sci-schematic-ledger",
  "default_kind": "schematic",
  "focus": "Scientific schematic / relationship diagram with a source ledger",
- "version": "1.4.0",
+ "version": "1.5.0",
  "family": "SH figure ledger"
 }

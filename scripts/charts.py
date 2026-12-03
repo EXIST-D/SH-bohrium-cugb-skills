@@ -365,8 +365,6 @@ def build(cid, cfg, index, fig=None):
         issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "%d value(s) lie outside the axis range %g..%g (e.g. row %d = %s): fix ymin / ymax" % (len(clipped), lo, hi, clipped[0]["row"], clipped[0]["y_raw"])))
     if typ == "bar" and lo > 0 and not log:
         issues.append(issue("error", "BAR_NOT_ZERO_BASED", "chart " + cid, "bars start at %g, not at zero: bar length would not be proportional to the value (use a line/point chart or ymin: 0)" % lo))
-    if not log and lo != 0 and hi / (abs(lo) + 1e-12) > 1e4 and False:
-        pass
     ratio = (max(abs(v) for v in vals) / max(min(abs(v) for v in vals if v) or [1e-12], 1e-12)) if any(vals) else 1
     if ratio > 1e3 and not log:
         issues.append(issue("warn", "SCALE_SPAN", "chart " + cid, "values span %.0f-fold: small bars vanish on a linear axis, consider `log: yes` or separate panels" % ratio))
@@ -542,8 +540,6 @@ def build(cid, cfg, index, fig=None):
             kids.append(S.text("legend-tx-%d" % si, lx + 30, y + 12, s, size=fs, fill="#111", anchor="start"))
             info["legend"].append({"label": s, "color": color[s]})
         sc.add("legend", S.group("legend", [k for k in kids if k], role="legend", label="legend"))
-    elif series and series[0] and False:
-        pass
     # ---------------- read-back verification
     issues += recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x, pts, series, info)
     info["n_marks"] = len(marks)

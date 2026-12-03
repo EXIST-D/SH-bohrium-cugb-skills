@@ -1,88 +1,35 @@
 ---
 name: sci-schematic-ledger
-description: "Draw a scientific schematic, concept or relationship diagram (containment, hierarchy, upstream-downstream, flow) from a paper PDF, text or data tables, and deliver it as a layered editable SVG plus PNG and PDF exports. Every entity, relation and label is bound to the sentence or table cell it came from (invented names, numbers and units are refused and left out of the figure), arrow type and direction are checked against the source sentence, container geometry, text fit, overlap, contrast, print size and fonts are checked on the export. Edit the specified SVG in place and compare its elements against the original. Use for figure-from-material tasks: schematic, mechanism overview, concept map, system diagram, relationship graph. English and Chinese."
+description: 根据科研材料生成含层级、包含或方向关系的可编辑示意图，或对指定 SVG 做局部编辑，交付带来源的 SVG、PNG 和 PDF。
 ---
 
-# sci-schematic-ledger
+# 科研示意图
 
-Scientific schematic / relationship diagram with a source ledger. Input: the case's source material (paper PDF, text, data tables, an SVG to edit) and `artifacts/figure-workorder.json`. Output (`/app/output`): `figure.svg` (layered, editable text), `figure.png`, `figure.pdf`, `figure.source.json` (the spec that rebuilds it),
-`source_map.md|json` (every element -> the source text it came from), `edit_record.md|json` (versions + element diff), `issues.json`, `result.json` (all `output_contract` fields + `case_id`).
-**Containment (a group box) is not the same as flow (an arrow); put things INSIDE a `container` group when the source says A consists of / contains B, and use arrows only for relations the source states.** Nothing here calls a model or the network; every element is checked against the sources by rules, and an element that fails is left out of the figure and listed.
+读取 `/input/case.json`、`task.md`、实际工单和原始材料。先确定要解释的关系、图号或子图、须保留的对象、交付文件名和尺寸。每条方向性结论都应能指向一句原文或一行数据。无方向的关联可用 `association`，包含关系用嵌套容器。
 
+## 新绘示意图
 
-局部换词可用 edit 块的 op: replace_text，提供 target、old、text、reason。跨 tspan 替换时保留周围格式。包含关系若出现闭环，检查 GROUP_CYCLE 的路径，修正 parent 后重建。 专项回归可用 python scripts/verify_print_ports.py . <空的验证目录> --check 复跑，SVG、PNG、PDF 和核对结果都保存在该目录。 指定模块改色时，给 recolor 提供 target、from、to 和 reason。仅在工单要求整图替换该颜色时省略 target。
+1. 运行 `python /skills/weekly-skill/scripts/figctl.py prepare`。用同一 CLI 的 `cites 3` 定位所需图号（这里以图 3 为例），用 `read E012.3` 等命令读原文。核对引文所述的对象、条件和方向。自动草稿仅供起步。
+2. 参照 [完整示例](examples/spec.txt) 在工作目录写 blocks 文件。用 `=== group` 的 `parent` 和节点的 `group` 表达内外层，用具名 `=== edge` 的 `from`、`to`、`type`、`source` 表达关系。优先给边引用具体句子。需要按原表表达类别时，逐实体核对条件、单位、重复视图及图例计数。
+3. 运行 `python /skills/weekly-skill/scripts/figctl.py spec < /app/work/blocks.txt`，再运行同一 CLI 的 `make`。查看 `issues.json` 和 `source_map.json` 的 `rendered` 标记。修正证据、关系或几何后重发相应 block。用 `versions`、`diff` 和 `rollback --to v002` 查看或恢复已有版本。
 
-## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
-| step | requests | what |
-|-|-|-|
-| 1 | 1 | `prepare`: prints the work order, finds and indexes the sources, lists candidate relations / tables, and **delivers a first figure at once** (flagged DRAFT until you replace it) |
-| 2 | 1-3 | `read` the sentences / cells that matter (`read E012 fig:2 D:table`) |
-| 3 | 1-3 | `spec` blocks (the whole figure in one or two calls); read the verification printout and fix errors |
-| 4 | 1 | `make` (final build, records, `result.json`) |
-**After ~600 s run `make` and stop.** `status` shows the time used.
+## 编辑给定原图
 
-## Quick start (`SK` = directory of this file)
-```bash
-SK=/skills/weekly-skill
-python3 $SK/scripts/figctl.py prepare            # work order, sources (sections / figures / tables / data tables), relation candidates, KIND, export constraints
-python3 $SK/scripts/figctl.py read E012 fig:2    # exact source text, by anchor (D:table#r3cValue for data cells)
-python3 $SK/scripts/figctl.py spec <<'EOF'       # the figure; verified against the sources and rebuilt + saved at once
-=== figure
-kind: schematic
-title: What the figure shows
-=== graph
-group g1 | First zone | container | 1
-in g1: Name A
-Name A -> Name B @E012.1
-Name B -| Name C : label on the arrow @E012.3
-EOF
-python3 $SK/scripts/figctl.py make               # final: exports + source map + edit record + result.json
+用 `prepare --source-svg <输入目录内的相对路径>` 选中原图，运行 `inventory` 读取对象 ID。在工作目录写 `=== edit 修改名`，给出 `target`、`op` 和 `reason`。局部改字用 `replace_text`、`old`、`text`。局部改色用 `recolor`、`target`、`from`、`to`。编辑数字时附材料锚点。将文件送入 `edit` 的标准输入，然后运行 `make`。从最终 SVG 和预览逐项核对指定修改、应保留对象、箭头及图例。数据表更新后，重新核对已有 SVG 的文字与颜色绑定。
+
+**表格驱动的原图修订。** 当工单要求按数据着色、更新阈值分类或同步放大图时，把 CSV 行、各处元素 ID 与图例绑定一次。先运行 `prepare --source-svg original.svg`、`inventory --geometry`，从实际文件核对条件、单位、色标与每个重复视图。在工作目录写如下 JSON，根据工单替换示例字段。
+
+```json
+{"protected":["title"],"data_legend":{
+  "citation":{"file":"rules.txt","quote":"Below 5 mV is low, otherwise high."},
+  "csv":"measure.csv","where":{"mode":"run"},"key":"id","value":"value","unit_column":"unit","unit":"mV",
+  "bands":[{"below":5,"code":"L","color":"#16706b","text":"low-label","swatch":"low-chip"},
+           {"code":"H","color":"#bb5418","text":"high-label","swatch":"high-chip"}],
+  "targets":{"X":[{"text":"main-label","swatch":"main-chip"},{"text":"inset-label","swatch":"inset-chip"}]}}}
 ```
-**A complete worked spec** (with its invented source in `examples/input/`) is `examples/spec.txt`: read it before writing yours; `examples/output/` shows the records it produced.
-Other commands: `cites 3` / `cites Wnx7` (every sentence that mentions Figure 3 / a name: start here when the work order names a figure), `format` (all block fields), `rels` (relation candidate sentences), `check`, `status`, `versions`, `diff`, `rollback --to v002`, `inventory` + `edit` (SVG that came with the task), `probe`, `mode kind=<kind>`; `python3 $SK/scripts/selftest.py` (about 20 s).
-`prepare` prints the **raw work order and case.json**: they fix the kind of figure, formats, size and any constraints. **The work order wins.** Paths: `FIGCTL_INPUT` `/input`, `FIGCTL_WORK` `/app/work/figctl`, `FIGCTL_OUT` `/app/output`.
 
-## Spec blocks (all fields: `figctl.py format` or `references/spec-format.md`)
-**`=== graph` is the fast way**: one line per relation, `A -> B @E012.3` (`->` activates, `-|` inhibits, `--` binds, `-P->` phosphorylates, `~>` transports, `=>` flows, `..>` indirect, `-[type]->` any type), `group <id> | <label> | <kind> | <order>`, `in <group>: A, B`, `node <id> | <label> | <kind> | <group> | @anchors | alias: x; y | badge: 3`. Nodes named in relation lines are created with that line's anchors.
-Also: `=== figure` (kind, title, width_mm, dpi) | `=== group <id>` | `=== node <id>` | `=== edge <id>` (the long form, one field per line) | `=== chart <id>` | `=== panel <id>` | `=== drop <id>`.
-A block with an existing id replaces it. **`source: @anchor` is required** on every node, edge and claim: the label must occur in the cited text, an edge needs both endpoints in the cited sentence with the stated relation word, numbers and units must be the source's.
-Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate choice that triggers a warning: `ack: reason`.
+运行 `python /skills/weekly-skill/scripts/figctl.py bind /app/work/plan.json`。文件字段相对于输入目录，`below` 为严格小于，末档覆盖剩余值，图例按实体去重。点或线按需指定 `"paint":"stroke"`，多段文字选具体 tspan 的 ID。`label` 支持 {value}、{unit}、{code}、{entity}，每个档位的 `legend` 可使用 {interval}、{unit}、{code}、{count}。改表后运行同一 CLI 的 `make`，从 `edit_proof.json` 逐行核对用到的原值、单位、目标和计数，确保主图及放大图都已更新。工单为 JSON 时，citation 可加 JSON Pointer 定位唯一引句。表中已有类别时可指定 `category_column`，每档改用 `equals` 对应原表类别。遇到重行、错单位或失效绑定，先检查筛选条件和原文。
 
-## What is verified (full list: `references/checks.md`)
-| check | meaning |
-|-|-|
-| source_grounding | every node / edge / group / card has an anchor that exists; label (or alias) occurs in the cited text; endpoints of an edge occur in the cited text; quotes are verbatim |
-| relation_type_and_direction | the edge type matches the relation word of the sentence (activates / inhibits / binds / ...), direction vs active / passive voice, location cues, step order, flow start / end |
-| numbers_units_provenance | numbers, units, error-bar kind in labels / callouts / charts are in the cited text or the table |
-| data_mapping_readback | charts: each mark read back through the axis equals its table cell; zero-based bars, clipped axes, duplicates, legend = series |
-| layout_and_text_fit | nothing overlaps, text fits its box and the canvas, containers do not interleave, edges avoid nodes |
-| contrast_and_print_size | text contrast >= 4.5:1, smallest text in pt at the print width |
-| png / pdf / svg export, fonts | pixels not blank / clipped; PDF vector, text selectable, fonts embedded; SVG valid, layered, unique ids, text editable; CJK font present when needed |
-| deterministic_rebuild, edit_record | the saved spec rebuilds the identical SVG; every version has an element-level diff |
-**An element with an error is NOT drawn** (it stays in `figure.source.json`): fix it and resend the block. The figure never shows what the sources do not support.
+## 交付
 
-## Schematic: specifics
-* For source-preserving changes, name the original SVG in the workorder or run `prepare --source-svg figures/original.svg`. Other supplied SVGs may be reference art. An editable output request alone starts a build. Re-run make after source text changes to refresh its citations.
-* **A figure named by the work order** (e.g. `figure03`): `figctl.py cites 3` lists every sentence that discusses Figure 3 (panels such as `Figure 3b` included) and its caption; draw the entities and relations those sentences state, in one `=== graph` block, citing those sentences.
-* **Containment vs parallel vs flow.** `consists of / contains / is part of` -> a `container` group (nested groups via `parent:`); `A sends X to B` -> an edge `flows` with a `label:`; `A is next to / associated with B` -> `association` (dotted).
-* **Hierarchy depth.** Keep at most 3 container levels; deeper nesting makes boxes narrow and the text small (the print-size check will say so).
-* **One meaning per glyph.** The legend is built from what is really drawn (node kinds and edge types used), never from a template.
-* **Labels** are the source's words (aliases cover synonyms); a label of your own must be marked `generic: yes` and is then listed in `exceptions`.
-* **Numbers / units** inside a label (`50 mL/min`, `n = 3`) must occur in the cited text.
-
-## Editing
-* **Own figure**: resend the blocks that change (`=== node a` ... or `=== drop a`); add `reason:` to the block. `figctl.py diff` shows the element ids added / removed / changed; unchanged elements keep geometry, text and source anchors.
-* **An SVG that came with the task** is the source: `figctl.py inventory` lists elements, `figctl.py edit` applies `=== edit` blocks (set_text, set_attr, recolor, move, delete, add_text) **in place**, refuses an edit that invents a number, and `make` proves the rest is byte-identical (`edit_record.md`: leaf elements untouched).
-
-## Outputs
-`figure.svg` `figure.png` `figure.pdf` (+ `figure.tiff` / `.eps` only when the work order asks) `figure.source.json` `source_map.json|md` `datamap.csv|json` (charts) `edit_record.json|md` `issues.json` `change_log.md` `result.json`.
-`status`: `success` only if nothing failed and the figure is not a draft; `partial` (reasons in `exceptions`); `failed` (no figure); `cannot_determine` (no readable source).
-
-## Exceptions to report, never hide
-a draft not yet replaced - elements left out because verification failed - generic labels - warnings not acknowledged - values computed (mean of listed rows) - cells not drawn (empty / non-numeric) - fonts missing or substituted - EPS / CMYK limits - print size too small - parser warnings. All land in `result.json` -> `exceptions`.
-
-## Dependencies
-Python 3.9+, `pymupdf`, `Pillow`, `lxml`, `numpy` (optional: `openpyxl` for XLSX, OCR for scanned PDFs, LibreOffice / rsvg-convert / inkscape only to export an SVG that came with the task). `figctl.py probe` reports what exists. A Latin font file (Arial, Liberation Sans or DejaVu) is needed; a CJK font for Chinese labels.
-
-## Examples and honesty notes
-`examples/` has an invented source, the spec, the failure-path spec, and the real outputs of that run (an example, not an organiser case, not a score). `README.md` lists what was tested and what was not.
+从 `/app/output` 打开 `figure.svg`、`figure.png`、`figure.pdf`。按目标印刷宽度检查包含边界、箭头指向、标签遮挡和字形。查看 `edit_record.json` 的实际差异。新绘图另有可重建的 `figure.source.json`。对照 `case_id` 与 `output_contract` 核对 `result.json`，按工单交付指定文件。对证据冲突、隔离对象、字体替换和未完成项记录具体影响。[规格语法](references/spec-format.md) · [安装与复测](README.md)

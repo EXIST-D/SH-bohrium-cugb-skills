@@ -338,20 +338,6 @@ def compute_cues(ev):
 ANCHOR = re.compile(r"(?:E(?P<u>\d{3,})(?:\.(?P<a>\d+)(?:-(?P<b>\d+))?)?)|(?P<fig>fig:S?\d+[A-Za-z]?)|(?P<tab>tab:[A-Za-z]?\d+|tab:tbl\d+)|(?P<pg>p:\d+)|(?P<sec>sec:[\w.\-]+)|(?P<eq>eq:\d+)")
 
 
-def parse_anchor_list(spec):
-    out, bad = [], []
-    for part in re.split(r"[,;\s]+", (spec or "").strip()):
-        if not part:
-            continue
-        part = part.lstrip("@")
-        m = ANCHOR.fullmatch(part)
-        if not m:
-            bad.append(part)
-            continue
-        out.append(part)
-    return out, bad
-
-
 class Index:
     def __init__(self, ev):
         self.ev = ev

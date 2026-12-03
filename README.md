@@ -1,46 +1,15 @@
 # sci-schematic-ledger
 
-Scientific schematic / relationship diagram with a source ledger - a Skill for agents (SKILL.md) plus the scripts it calls. Part of the "SH" figure-ledger family (same engine, five task-specific Skills). MIT licence.
+[任务操作说明](SKILL.md) · [规格字段](references/spec-format.md) · [导出参数](references/export-presets.md) · [检查代码](references/checks.md)
 
-## What it is
-A source-bound figure builder: you (the agent) read the case's sources, write the figure as short text blocks, and the tool verifies every element against the sources, lays the figure out, exports SVG / PNG / PDF from one scene, checks the exports and writes the records
-(source map, edit record, `result.json`). It never calls a model; it refuses what the sources do not support instead of drawing it.
+## 安装
 
-## Install / run
-Copy this folder to `/skills/weekly-skill` (or anywhere). `python3 scripts/figctl.py probe` then `python3 scripts/selftest.py`. Dependencies: Python 3.9+, pymupdf, Pillow, lxml, numpy (optional openpyxl; LibreOffice / rsvg-convert / inkscape only for exporting an SVG that came with the task).
-Fonts: Arial / Liberation Sans / DejaVu Sans for Latin; a CJK font (Noto Sans CJK, PingFang, Heiti, SimHei) for Chinese labels.
+使用 Python 3.9 或更高版本，安装 PyMuPDF、Pillow、lxml 和 NumPy。可选安装 openpyxl 读取 XLSX。需要 OCR 的扫描件须另配识别工具。已有 SVG 的导出可使用 Inkscape、rsvg-convert 或 LibreOffice。准备可用的拉丁字体和适合材料的中文字体。运行 `python scripts/figctl.py probe` 查看本机能力。
 
-## Files
-`SKILL.md` (how an agent uses it) - `scripts/` (`figctl.py` CLI; `fsrc` sources and anchors; `fspec` blocks and verification; `layout`, `figdraw` layered layout and drawing; `charts` data -> marks with read-back; `panels` multi-panel and abstract; `svgedit` in-place SVG edit; `figbuild` exports, checks, records;
-`scene` own SVG / PNG / PDF exporters; `fk_text` font metrics; `evid`, `nlib`, `parse_pdf` PDF -> evidence units with anchors; `selftest`) - `references/` (`spec-format.md`, `checks.md`, `export-presets.md`) - `examples/` - `skill.json`.
+## 本地复测
 
-## Method in one page
-1. **Anchors.** PDFs are parsed into paragraphs / sentences (`E012.3`), captions (`fig:3`), tables (`tab:2`); data tables get cell anchors (`D:table#r4cValue`). Anything drawn cites anchors.
-2. **Verification by rules** (no model): label in cited text, both endpoints in the cited sentence with a relation word of the right family, direction vs voice, numbers and units, error-bar meaning, entity-like names in claims, compartments, step order.
-3. **Quarantine.** An element with an error is left out of the drawn figure, kept in the source spec, and listed in `exceptions`.
-4. **One scene, three exports.** SVG (named layers, text as `<text>`, ids and `data-src` on every entity), PNG (own renderer, dpi in the file), PDF (vector, TTF fonts embedded). Checks read the exports back (pixels, selectable text, fonts).
-5. **Records.** `source_map` (element -> source text), `datamap` (mark -> cell, read-back value), `edit_record` (versions, element-level diff, reasons), `result.json` with every `output_contract` field.
-6. **Honest status.** `success` only when nothing failed; otherwise `partial` / `failed` / `cannot_determine` with the reasons.
+在 Skill 根目录运行 `python scripts/demo_bound_edit.py <新目录>`，可查看虚构光学案例的原图、绑定方案及最终 SVG、PNG、PDF。安装 Playwright 与 Chromium 可回读实际 CSS、端点和箭头，并按工单宽度打印矢量 PDF。程序也会查找系统 Chromium、Chrome 或 Edge。可用 `FIGCTL_BROWSER=none` 复测离线路径，查看结果中记录的导出器和限制。
 
-## Tested (all inputs are invented or public; none is an organiser case; no score is claimed)
-* A real open-access paper (eLife, CC BY): a relationship schematic of the findings behind its Figure 3 (event contrasts -> cerebellar and cerebral regions, 8 relations) written as one `graph` block in 3 calls; the verifier caught a label that its sentence did not contain ("lateral cerebellar hemispheres" vs "cerebellar hemispheres") and an alias fixed it; parallel target groups are laid out side by side.
-* Fictional "monitoring platform" text: nested containers (platform > edge layer / cloud layer), flows with labels, sibling containers separated, title and container labels not overlapping; status `success`, 0 errors.
-* Failure paths: invented component name (`NODE_NOT_IN_SOURCE`, left out of the SVG), edge whose sentence does not mention an endpoint, wrong anchor, relation type contradicting the sentence, duplicate labels.
-* Exports: SVG valid and layered, PNG pixel checks, PDF text selectable + fonts embedded, rebuild identical (deterministic), selftest 100%.
-* Edit of an SVG in place (set_text / recolor / delete; refused edits for an invented number and an unknown target; 91% of leaf elements untouched), LibreOffice export of the edited SVG.
-* Chinese labels with a CJK font (PNG and PDF).
+在 Skill 根目录运行 `python scripts/selftest.py`。它从合成材料生成可编辑图和预览，检查已知错误输入的处理。运行 `python scripts/verify_print_ports.py . <新目录> --check` 可保留专项案例的产物和 metrics.json。最小调用、输入及一次真实运行输出见 [examples](examples/README.md)。
 
-## Not tested / known limits
-* Only invented inputs and one public open-access PDF (parse + index + relation candidates, no mechanism figure was drawn from it) were used: the real cases may contain layouts the verifier is too strict or too lax about (use `ack:` / `alias:`).
-* Relation cues are word lists (English and Chinese); a relation stated in other words gets `RELATION_NOT_STATED` (a warning) and needs your reading. Direction checks understand simple active / passive sentences only.
-* The layout engine handles layered flows with bands and containers; very dense graphs (> ~25 nodes) may show edge detours and crossings (reported as `EDGE_CROSSINGS` / `EDGE_THROUGH_NODE`).
-* Editing a foreign SVG is element-level (text, attributes, colours, moves, deletes), not a redraw; the export of such an SVG depends on the renderer found (LibreOffice / rsvg / inkscape / pymupdf) and is flagged.
-* CMYK TIFF is a naive conversion (no ICC); EPS needs ghostscript. No Illustrator / Inkscape project files.
-* Data files: CSV / TSV (also `;`-separated with decimal commas like `1,5`), JSON lists of records (also inside `material.json`) and XLSX are read; XLSX without `openpyxl` goes through a minimal reader that was not tested on real workbooks; numbers such as `1.234,5` are refused (flagged, not drawn).
-* The skill does not do statistics (no tests, no p-values; a mean / SD of listed duplicate rows only when you ask) and does not judge scientific correctness beyond what the source text says.
-
-## Real run
-`examples/run_transcript.md` is the console output of the example run (invented material).
-
-## Licence
-MIT (LICENSE.txt). Public repository: see GITHUB_URL.txt.
+独立运行可设置 FIGCTL_INPUT、FIGCTL_WORK 和 FIGCTL_OUT，分别指定材料、工作文件和成品目录。分句与关系识别使用词法规则，跨句指代、复杂条件和设备别名需要回看材料。多 PDF 时默认索引最大的文件，其他来源须单独核实。外部 SVG 的文字和箭头效果依赖实际渲染器。许可证见 [LICENSE.txt](LICENSE.txt)。

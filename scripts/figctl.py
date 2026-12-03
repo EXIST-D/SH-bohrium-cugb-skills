@@ -38,7 +38,6 @@ import figbuild as FB  # noqa: E402
 import fk_text as T  # noqa: E402
 import fsrc  # noqa: E402
 import fspec  # noqa: E402
-import nlib  # noqa: E402
 import scene as S  # noqa: E402
 import svgedit  # noqa: E402
 
@@ -198,7 +197,8 @@ def build_index(a, refresh_pdf=False):
     notes = list(info["notes"])
     inputs = {os.path.relpath(p, inp): FB.sha(p) for p in info["pdfs"] + info["texts"]}
     stamp = os.path.join(w, "indexed_sources.json")
-    ev = jload(cache) if not refresh_pdf and jload(stamp) == inputs else None
+    saved = jload(stamp, {}) or {}
+    ev = jload(cache) if not refresh_pdf and saved.get("inputs") == inputs and "texts" in saved else None
     errs = []
     if ev is None:
         def pp(pdf, work):
@@ -209,24 +209,11 @@ def build_index(a, refresh_pdf=False):
         idx, n2 = fsrc.build_index(info, w, pp)
         notes += n2 + errs
         jsave(cache, idx.ev)
-        jsave(stamp, inputs)
+        jsave(stamp, {"inputs": inputs, "texts": idx.texts})
         jsave(os.path.join(w, "index_notes.json"), notes)
         return idx, info, notes
-    idx0, n2 = fsrc.build_index(dict(info, pdfs=[]), w, None)
-    tabs = dict(idx0.tables)
-    tabs.update(fsrc.pdf_tables(ev))
-    idx = fsrc.Index(ev, tabs, idx0.texts)
+    idx = fsrc.Index(ev, fsrc.load_tables(info["tables"], ev), saved["texts"])
     return idx, info, (jload(os.path.join(w, "index_notes.json"), []) or [])
-
-
-def sources_digest(info):
-    d = {}
-    for p in info["pdfs"] + info["tables"] + info["texts"] + info["svgs"]:
-        try:
-            d[os.path.relpath(p, os.path.commonpath([p, os.path.dirname(p)]))] = FB.sha(p)[:16]
-        except Exception:
-            pass
-    return d
 
 
 # ------------------------------------------------------------------------------------------------ spec persistence, versions
@@ -294,7 +281,7 @@ def autodraft(idx, kind, task_kind):
             spec["figure"]["draft"] = True
             return spec, "first data table, first %d numeric column(s), default chart type" % min(len(numeric), 4)
     rows = fsrc.relation_candidates(idx, limit=80)
-    nodes, edges, ids = {}, [], set()
+    nodes, edges = {}, []
     for r in rows:
         ents = r["entities"]
         if len(ents) != 2 or r["passive"]:
@@ -304,7 +291,7 @@ def autodraft(idx, kind, task_kind):
             continue
         for e in ents:
             if e not in nodes:
-                k = "gene" if re.fullmatch(r"[A-Z0-9\-]{3,}", e) and kind == "pathway" and False else ("protein" if kind == "pathway" else ("device" if kind == "apparatus" else "process"))
+                k = {"pathway": "protein", "apparatus": "device"}.get(kind, "process")
                 nodes[e] = {"id": slug(e), "label": e, "kind": k, "group": None, "alias": [], "value": None, "badge": None, "generic": False, "italic": None, "fill": None, "stroke": None, "anchors": [r["anchor"]], "quote": None, "order": None, "text_color": None, "species": None, "ack": None, "reason": None}
         edges.append({"id": "e%d" % (len(edges) + 1), "from": nodes[ents[0]]["id"], "to": nodes[ents[1]]["id"], "type": types[0] if types[0] != "precedes" or kind in ("route", "apparatus") else "activates", "label": "", "anchors": [r["anchor"]], "quote": None,
                       "dashed": True, "confidence": "inferred", "route": None, "color": None, "ack": None, "reason": None})
@@ -424,7 +411,6 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
     conf = skill_conf()
     state = load_state(w)
     idx, info, notes = build_index(a)
-    case, wo, task = None, None, ""
     _, case, wo, task = read_task_files(inp)
     constraints = extract_constraints(case, wo, task)
     spec = load_spec(w, state.get("kind"))
@@ -665,6 +651,9 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
             result[f] = None
             unfilled.append(f)
     result.setdefault("case_id", case_id)
+    if final:
+        log(w, "make: status %s" % status)
+        state = load_state(w)
     result["_meta"] = {"tool": skill_conf().get("name"), "unfilled_fields": unfilled, "edit_record": os.path.join(out, "edit_record.json"), "source_map": os.path.join(out, "source_map.json"), "issues": os.path.join(out, "issues.json"),
                        "generated_at": now(), "elapsed_s": state.get("elapsed_s"), "final": bool(final), "constraints": constraints, "facts": facts}
     jsave(os.path.join(out, "result.json"), result)
@@ -771,9 +760,12 @@ def cmd_prepare(a):
             P("The selected --source-svg was not found among the input SVGs.")
             return 2
         src = requested
+        mode = "edit"
     st["mode"] = mode
     save_state(w, st)
     if src:
+        st["source_svg"] = os.path.relpath(src, inp)
+        save_state(w, st)
         os.makedirs(os.path.join(w, "edit"), exist_ok=True)
         original = os.path.join(w, "edit", "source.svg")
         changed = not os.path.isfile(original) or FB.sha(original) != FB.sha(src)
@@ -788,6 +780,8 @@ def cmd_prepare(a):
         P("\nAn SVG came with the task: it is the SOURCE. Edit it in place with `figctl inventory` + `figctl edit` (never redraw it); `figctl mode build` switches to drawing a new figure.")
         if mode == "edit":
             P("MODE: edit")
+            if conf.get("default_kind") in ("schematic", "apparatus"):
+                P("For repeated data labels, legends or port repairs, write a JSON plan and run figctl bind plan.json. figctl make refreshes it from the current sources.")
     if mode == "build":
         show_domain_hints(idx, kind, 8)
         rows = fsrc.relation_candidates(idx, limit=30)
@@ -940,10 +934,7 @@ def cmd_make(a):
     st = load_state(w)
     if st.get("mode") == "edit":
         return make_edit(a)
-    res, issues = do_build(a, final=True, label=None)
-    res_json = jload(os.path.join(out, "result.json"))
-    log(w, "make: status %s" % (res_json or {}).get("status"))
-    do_build(a, final=True, label=None, quiet=True)
+    do_build(a, final=True)
     res_json = jload(os.path.join(out, "result.json"))
     P("\nresult.json status: %s" % (res_json or {}).get("status"))
     for c in (res_json or {}).get("compliance_checks", []):
@@ -1041,6 +1032,10 @@ def cmd_inventory(a):
     rows = svgedit.inventory(t)
     for r in rows[: int(a.limit)]:
         P("  %-34s <%s> %s%s" % (r["loc"], r["tag"], ("'%s' " % r["text"][:50]) if r["text"] else "", ("fill=%s " % r["fill"]) if r["fill"] else ""))
+    if getattr(a, "geometry", False):
+        for el in t.xpath("//*[@id]")[:int(a.limit)]:
+            attrs = {k:el.get(k) for k in ("id","d","cx","cy","x","y","transform","class","marker-start","marker-end","style") if el.get(k) is not None}
+            P("  " + svgedit.local(el) + " " + json.dumps(attrs, ensure_ascii=False))
     if len(rows) > int(a.limit):
         P("  ... %d more (--limit)" % (len(rows) - int(a.limit)))
     return 0
@@ -1085,10 +1080,47 @@ def cmd_edit(a):
     st = load_state(w)
     st["mode"] = "edit"
     save_state(w, st)
-    make_edit(a, quiet=True)
+    status_code = make_edit(a, quiet=True)
     P("  (deliverable updated in %s)" % out)
     P(elapsed_note(w))
-    return 0
+    return status_code
+
+
+def evaluate_plan(plan, tree, inp, w):
+    import svg_plan
+    original = os.path.join(w, "edit", "source.svg")
+    digest = FB.sha(original)
+    selected = load_state(w).get("source_svg")
+    if selected and FB.sha(os.path.join(inp, selected)) != digest:
+        raise ValueError("Selected SVG changed since prepare; inspect the revised source before binding")
+    if plan.get("protected"):
+        source_ids = svg_plan.unique_ids(svgedit.load(original))
+        current_ids = svg_plan.unique_ids(tree)
+        for key in plan["protected"]:
+            if svgedit.h(source_ids[key]) != svgedit.h(current_ids[key]):
+                raise ValueError("Protected object differs from original: " + key)
+    return svg_plan.apply(tree, plan, inp, digest)
+
+
+def cmd_bind(a):
+    inp, w, out = dirs(a)
+    from pathlib import Path
+    current = Path(w, "edit", "current.svg")
+    if load_state(w).get("mode") != "edit" or not current.is_file():
+        P("Select the original with prepare --source-svg first.")
+        return 2
+    try:
+        plan = json.loads(Path(a.plan).read_text(encoding="utf-8-sig"))
+        proof = evaluate_plan(plan, svgedit.load(str(current)), inp, w)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError) as error:
+        P("REFUSED plan: %s" % error)
+        return 2
+    plan["source_sha256"] = proof["source_sha256"]
+    dest = current.with_name("plan.json")
+    jsave(str(dest) + ".tmp", plan)
+    os.replace(str(dest) + ".tmp", dest)
+    log(w, "bound SVG plan to %s" % proof["source_sha256"][:12])
+    return make_edit(a)
 
 
 def make_edit(a, quiet=False):
@@ -1097,15 +1129,36 @@ def make_edit(a, quiet=False):
     p, src = os.path.join(w, "edit", "current.svg"), os.path.join(w, "edit", "source.svg")
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
-    shutil.copy(p, final_svg)
+    plan = jload(os.path.join(w, "edit", "plan.json"))
+    proof, plan_error = None, None
+    if plan:
+        try:
+            trial = svgedit.load(p)
+            proof = evaluate_plan(plan, trial, inp, w)
+            svgedit.save(trial, final_svg)
+        except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError) as error:
+            plan_error = str(error)
+            proof = None
+    if proof is None:
+        shutil.copy(p, final_svg)
+    if plan:
+        jsave(os.path.join(out, "figure.plan.json"), plan)
+        jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error})
+    else:
+        for filename in ("figure.plan.json", "edit_proof.json"):
+            artifact = os.path.join(out, filename)
+            if os.path.isfile(artifact):
+                os.unlink(artifact)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    if plan_error:
+        issues.append(FB.issue("error", "SVG_PLAN_REJECTED", "plan", plan_error))
     dpi = int((st.get("constraints") or {}).get("dpi") or 300)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi)
+        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof))
     except Exception as e:  # noqa: BLE001
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
-    t_src, t_cur = svgedit.load(src), svgedit.load(p)
+    t_src, t_cur = svgedit.load(src), svgedit.load(final_svg)
     d = svgedit.diff(t_src, t_cur)
     facts["stats_before"], facts["stats_after"], facts["diff_vs_source"] = svgedit.stats(t_src), svgedit.stats(t_cur), {k: (v[:40] if isinstance(v, list) else v) for k, v in d.items()}
     if os.path.exists(png):
@@ -1119,17 +1172,27 @@ def make_edit(a, quiet=False):
             issues.append(FB.issue("error", "BLANK_EXPORT", "png", "the exported PNG is almost blank"))
     if facts["stats_after"]["texts"] == 0:
         issues.append(FB.issue("error", "SVG_NO_TEXT", "svg", "the edited SVG has no <text>"))
-    if d["preserved_fraction"] < 0.5 and d["leaf_total_before"] > 4:
+    if not proof and d["preserved_fraction"] < 0.5 and d["leaf_total_before"] > 4:
         issues.append(FB.issue("warn", "MANY_ELEMENTS_CHANGED", "svg", "only %.0f%% of the original leaf elements are untouched" % (100 * d["preserved_fraction"])))
     recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
+    if proof:
+        applied = [{"id": o.get("target", o["op"]), "op": o["op"], "target": o.get("target"),
+                    "reason": o["source"]["quote"], "source": o["source"]["file"],
+                    "message": "recomputed from source; see edit_proof.json"} for o in proof["operations"]]
+        recs.append({"version": "bound plan", "t": now(), "applied": applied, "refused": []})
+        if (facts.get("export") or {}).get("renderer", "").startswith("pymupdf") and any(o["op"] == "reconnect" for o in proof["operations"]):
+            issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG marker arrows; inspect the PDF or rerender with Chromium, Inkscape or librsvg."))
     refused = [r for v in recs for r in v["refused"]]
     rows = []
     for v in recs:
         for o in v["applied"]:
             rows.append({"type": "edit", "id": o["id"], "version": v["version"], "op": o["op"], "target": o["target"], "reason": o["reason"], "anchors": re.findall(r"@([\w:.\-#]+)", o.get("source") or ""), "message": o["message"]})
-    jsave(os.path.join(out, "edit_record.json"), {"source": os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": FB.sha(p), "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
+    if proof:
+        rows.extend(proof["operations"])
+    final_hash = FB.sha(final_svg)
+    jsave(os.path.join(out, "edit_record.json"), {"source": st.get("source_svg") or os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": final_hash, "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
     with open(os.path.join(out, "edit_record.md"), "w", encoding="utf-8") as fh:
-        fh.write("# Edit record (source-preserving)\n\nSource: `%s` (sha256 %s). Edited: `figure.svg` (sha256 %s).\n\n" % (os.path.basename(src), FB.sha(src)[:16], FB.sha(p)[:16]))
+        fh.write("# Edit record (source-preserving)\n\nSource: `%s` (sha256 %s). Edited: `figure.svg` (sha256 %s).\n\n" % (st.get("source_svg") or os.path.basename(src), FB.sha(src)[:16], final_hash[:16]))
         fh.write("Element-level diff vs the source: %d changed, %d added, %d removed; %d of %d leaf elements byte-identical (%.0f%%).\n\n" % (len(d["changed"]), len(d["added"]), len(d["removed"]), d["leaf_unchanged"], d["leaf_total_before"], 100 * d["preserved_fraction"]))
         for v in recs:
             fh.write("## %s (%s)\n" % (v["version"], v["t"]))
@@ -1145,7 +1208,7 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    status = "partial" if errs or not recs or recs[-1]["refused"] or (facts.get("export") or {}).get("fonts_substituted") else "success"
+    status = "partial" if errs or not recs or recs[-1]["refused"] or (facts.get("export") or {}).get("fonts_substituted") or any(i["code"] == "MARKER_PREVIEW_UNVERIFIED" for i in issues) else "success"
     if not recs:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
     case = read_task_files(inp)[1]
@@ -1153,12 +1216,18 @@ def make_edit(a, quiet=False):
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
               {"check": "edits_reasoned", "status": "pass", "detail": "%d applied, %d refused (every edit has a reason; numbers must come from the old text or a cited source)" % (sum(len(v["applied"]) for v in recs), len(refused))},
               {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+    if proof:
+        checks.append({"check": "outside_plan_selection", "status": "pass",
+                       "detail": "%d unselected elements retained across plan replay" % proof["unchanged_outside_selection"]})
     fields = FB.contract_fields(case)
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
-              "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": FB.sha(p), "edit_record": os.path.join(out, "edit_record.md")},
+              "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": final_hash, "edit_record": os.path.join(out, "edit_record.md")},
               "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
               "compliance_checks": checks, "exceptions": exceptions}
+    if plan:
+        values["editable_source"]["plan"] = os.path.join(out, "figure.plan.json")
+        values["content_map"]["proof"] = os.path.join(out, "edit_proof.json")
     result = {}
     for f in fields:
         if f in values:
@@ -1177,7 +1246,7 @@ def make_edit(a, quiet=False):
             P("  [%s] %s: %s" % (c["status"], c["check"], c["detail"][:140]))
         for e in exceptions[:10]:
             P("  - " + e[:200])
-    return 0
+    return 2 if plan_error else 0
 
 
 def cmd_format(a):
@@ -1219,12 +1288,14 @@ def main(argv=None):
     p.add_argument("--to", required=True)
     p = sub.add_parser("inventory")
     p.add_argument("--limit", default=80)
+    p.add_argument("--geometry", action="store_true", help="list IDs including spans and markers, path geometry and CSS")
     sub.add_parser("edit")
+    sub.add_parser("bind").add_argument("plan", help="JSON data-legend or port-edit plan")
     p = sub.add_parser("mode")
     p.add_argument("settings", nargs="+")
     a = ap.parse_args(argv)
     fn = {"format": cmd_format, "probe": cmd_probe, "prepare": cmd_prepare, "read": cmd_read, "cites": cmd_cites, "rels": cmd_rels, "spec": cmd_spec, "check": cmd_check, "make": cmd_make, "status": cmd_status, "versions": cmd_versions, "diff": cmd_diff,
-          "rollback": cmd_rollback, "inventory": cmd_inventory, "edit": cmd_edit, "mode": cmd_mode}[a.cmd]
+          "rollback": cmd_rollback, "inventory": cmd_inventory, "edit": cmd_edit, "bind": cmd_bind, "mode": cmd_mode}[a.cmd]
     return fn(a) or 0
 
 

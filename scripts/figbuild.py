@@ -16,7 +16,6 @@ import os
 import re
 
 import charts as CH
-import evid
 import fk_text as T
 import figdraw as FD
 import fspec
@@ -40,10 +39,6 @@ def issue(level, code, where, msg):
 
 
 # ------------------------------------------------------------------------------------------------ scene
-def figure_kind(spec, default):
-    return (spec["figure"].get("kind") or default or "schematic").lower()
-
-
 def build_scene(spec, index, default_kind="schematic"):
     """-> dict(mode, scene, issues, layout, info, datamap, charts)"""
     fig = spec["figure"]

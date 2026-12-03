@@ -615,7 +615,7 @@ def check_relation(e, u, v, txt, kind=None):
         cues = [t for t, rx in fsrc.REL_RX.items() if rx.search(s)]
         if not cues:
             out.append(issue("warn", "RELATION_NOT_STATED", w, "the sentence names both endpoints but no relation verb (%s): check that '%s' is really what the source says" % (s[:80], stated)))
-        elif want not in cues and not (want == "produces" and "precedes" in cues) and not (want == "precedes" and "produces" in cues) and not (want == "activates" and "phosphorylates" in cues) and not (want == "transports" and "binds" in cues and False):
+        elif want not in cues and not (want == "produces" and "precedes" in cues) and not (want == "precedes" and "produces" in cues) and not (want == "activates" and "phosphorylates" in cues):
             out.append(issue("error", "RELATION_TYPE_MISMATCH", w, "the source sentence suggests %s, the edge says '%s': \"%s\"" % ("/".join(cues), stated, s[:110])))
         directional = want in ("activates", "inhibits", "phosphorylates")
         if directional:

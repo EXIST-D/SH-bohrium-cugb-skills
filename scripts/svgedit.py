@@ -218,6 +218,8 @@ def apply_op(tree, op, index=None):
         return True, "text of %s: '%s' -> '%s'" % (op["target"], old[:40], new[:40])
     if kind == "set_attr":
         name = op.get("name")
+        if "old" in op and el.get(name or "") != op["old"]:
+            return False, "stale attribute: expected old value does not match the selected element"
         if not name or name.startswith("on") or name in ("href", "xlink:href"):
             return False, "refused: attribute '%s' may not be set" % name
         el.set(name, op.get("value", ""))
@@ -288,18 +290,50 @@ def _to_pdf_external(svg_path, out_pdf):
     return None
 
 
-def export(svg_path, out_pdf, out_png, dpi=300):
+def export(svg_path, out_pdf, out_png, dpi=300, plan_width=None, browser=False):
     import pymupdf
-    ext = _to_pdf_external(svg_path, out_pdf)
+    ext, browser_note = None, ""
+    if browser:
+        try:
+            import svg_browser
+            svg_browser.print_pdf(load(svg_path), out_pdf, plan_width)
+            ext = ("Chromium", None)
+        except Exception as err:
+            browser_note = "Chromium unavailable (%s). " % type(err).__name__
+    if not ext:
+        ext = _to_pdf_external(svg_path, out_pdf)
+    if browser and not ext:
+        try:
+            import cairosvg
+            cairosvg.svg2pdf(url=svg_path, write_to=out_pdf)
+            ext = ("CairoSVG", None)
+        except (ImportError, OSError, ValueError):
+            pass
     if ext:
-        renderer, caveat = ext[0], "check the PNG against the SVG in a browser: %s re-lays out text and may shift multi-run labels" % ext[0]
+        renderer = ext[0]
+        caveat = ("Browser-printed vector PDF. PNG derived from the same page." if renderer == "Chromium"
+                  else "Check text and markers after conversion with " + renderer)
     else:
         doc = pymupdf.open(svg_path)
         open(out_pdf, "wb").write(doc.convert_to_pdf())
         renderer = "pymupdf (SVG reader)"
         caveat = "no rsvg-convert / inkscape / LibreOffice found: pymupdf's SVG reader drew the export; it replaces fonts by Times, may drop dash patterns and misplace multi-run text - compare the PNG with the SVG in a browser before submitting"
-    d2 = pymupdf.open(out_pdf)
-    pix = d2[0].get_pixmap(dpi=dpi)
-    pix.save(out_png)
-    fonts = sorted({f[3] for f in d2[0].get_fonts()})
-    return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height], "caveat": caveat, "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}
+    if plan_width:
+        target = float(plan_width)*72/25.4
+        with pymupdf.open(out_pdf) as source:
+            size = source[0].rect
+            if abs(size.width-target) > 0.01:
+                with pymupdf.open() as scaled:
+                    page = scaled.new_page(width=target,height=size.height*target/size.width)
+                    page.show_pdf_page(page.rect,source,0)
+                    scaled.save(out_pdf+".tmp")
+        if os.path.exists(out_pdf+".tmp"):
+            os.replace(out_pdf+".tmp",out_pdf)
+    with pymupdf.open(out_pdf) as doc:
+        page = doc[0]
+        pix = page.get_pixmap(dpi=dpi)
+        pix.save(out_png)
+        fonts = sorted({f[3] for f in page.get_fonts()})
+        return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height],
+                "width_mm": round(page.rect.width*25.4/72, 3), "caveat": browser_note+caveat,
+                "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}

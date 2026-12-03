@@ -51,7 +51,7 @@ A node created by a relation line gets that line's anchors (its label must occur
 `node` blocks with `group: <panel id>` and the `edge` blocks between them are drawn as a small flow inside the panel.
 
 ## === edit <id>   (only `figctl.py edit`, for an SVG that came with the task)
-`op` set_text | set_attr | recolor | move | delete | add_text; `target` (element id or locator such as `text[3]`; `figctl.py inventory` lists them); `text`; `name` + `value`; `from` + `to` (hex colours); `dx` + `dy`; `reason` (required); `source: @anchor`.
+`op` set_text | replace_text (old + text) | set_attr | recolor | move | delete | add_text; `target` (element id or locator such as `text[3]`; `figctl.py inventory` lists them); `text`; `name` + `value`; `from` + `to` (hex colours); `dx` + `dy`; `reason` (required); `source: @anchor`.
 Numbers in new text must be in the old text or in a cited anchor; a refused edit changes nothing.
 
 ## Acknowledging a warning

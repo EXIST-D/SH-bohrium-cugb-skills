@@ -134,8 +134,6 @@ def draw(spec, opts=None):
     for n in nodes:
         if n.get("kind") == "gene" and n.get("italic") is None:
             n["italic"] = True
-    if fig.get("numbered_steps"):
-        pass
     bands = [g for g in groups if g.get("kind") in ("compartment", "band", "lane")]
     o["band_label_w"] = 0
     o.setdefault("min_width", max(560, (T.width(title, o["font"] + 5) + 90) if title else 0))
