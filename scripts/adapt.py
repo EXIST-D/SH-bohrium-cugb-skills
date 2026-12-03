@@ -8,8 +8,10 @@ Needs python-pptx + lxml (+ pymupdf for the chart fallback). Nothing here calls 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import io
+import math
 import os
 import re
 import sys
@@ -23,6 +25,7 @@ import template as tpl  # noqa: E402
 
 EMU = 914400
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 
 def merged_cells(table):
@@ -47,7 +50,7 @@ def read_source(path):
     sw, sh = int(prs.slide_width), int(prs.slide_height)
     slides = []
     for i, sl in enumerate(prs.slides, 1):
-        d = {"id": "s%d" % i, "n": i, "layout": sl.slide_layout.name, "title": "", "subtitle": "", "paras": [], "pictures": [], "tables": [], "charts": [], "free": [], "notes": "", "src": sl}
+        d = {"id": "s%d" % i, "n": i, "layout": sl.slide_layout.name, "title": "", "subtitle": "", "paras": [], "pictures": [], "tables": [], "charts": [], "groups": [], "free": [], "notes": "", "src": sl}
         for shp in sl.shapes:
             k = deck.shape_kind(shp)
             geom = [int(shp.left or 0), int(shp.top or 0), int(shp.width or 0), int(shp.height or 0)]
@@ -78,7 +81,9 @@ def read_source(path):
                 continue
             elif k in ("text",) and shp.has_text_frame and shp.text_frame.text.strip():
                 d["free"].append({"name": shp.name, "text": shp.text_frame.text.strip(), "geom": geom, "kind": "text"})
-            elif k in ("group", "other"):
+            elif k == "group":
+                d["groups"].append({"name": shp.name, "shape": shp, "geom": geom})
+            elif k == "other":
                 d["free"].append({"name": shp.name, "text": "", "geom": geom, "kind": k})
         d["notes"] = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
         slides.append(d)
@@ -86,7 +91,7 @@ def read_source(path):
 
 
 def classify(s, first):
-    media = len(s["pictures"]) + len(s["charts"]) + len(s["tables"])
+    media = len(s["pictures"]) + len(s["charts"]) + len(s["tables"]) + len(s["groups"])
     text = len(s["paras"])
     if first and (not media) and text <= 3:
         return "title"
@@ -156,6 +161,79 @@ def _grid(box, n):
     rows = (n + 1) // 2
     w, h = (W - gap) // cols, (H - gap * (rows - 1)) // rows
     return [[L + (i % cols) * (w + gap), T + (i // cols) * (h + gap), w, h] for i in range(n)]
+
+
+def _group_ids(element, start):
+    """Allocate IDs in source stacking order, including the outer and nested groups."""
+    mapping = {}
+    for offset, pr in enumerate(element.xpath(".//p:cNvPr")):
+        old = pr.get("id")
+        if old is None or old in mapping:
+            raise ValueError("group contains duplicate or missing shape IDs")
+        mapping[old] = str(start + offset)
+        pr.set("id", mapping[old])
+    for node in element.xpath(".//a:stCxn | .//a:endCxn"):
+        old = node.get("id")
+        if old not in mapping:
+            raise ValueError("connector endpoint %s is outside the group" % old)
+        node.set("id", mapping[old])
+    return mapping
+
+
+def _group_links(element):
+    for node in element.iter():
+        for attr, value in node.attrib.items():
+            if attr.startswith("{%s}" % REL_NS):
+                yield node, attr, value
+
+
+def group_fingerprint(shape):
+    """A read-back check invariant to page IDs, package rIds and target-box placement."""
+    from lxml import etree
+    element = copy.deepcopy(shape._element)
+    _group_ids(element, 1)
+    for node in element.xpath("./p:grpSpPr/a:xfrm/a:off | ./p:grpSpPr/a:xfrm/a:ext"):
+        node.getparent().remove(node)
+    for node, attr, rid in _group_links(element):
+        rel = shape.part.rels[rid]
+        token = rel.target_ref if rel.is_external else hashlib.sha256(rel.target_part.blob).hexdigest()
+        node.set(attr, token)
+    return hashlib.sha256(etree.tostring(element, method="c14n", exclusive=True)).hexdigest()
+
+
+def place_group(src_shape, dst_slide, box):
+    """Copy one native diagram, rebind images and hyperlinks and retain its child coordinate system."""
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    if not src_shape.width or not src_shape.height:
+        raise ValueError("group has zero width or height")
+    element = copy.deepcopy(src_shape._element)
+    mapping = _group_ids(element, dst_slide.shapes._next_shape_id)
+    if element.xpath(".//p:oleObj | .//p:graphicFrame | .//p:ph"):
+        raise ValueError("group contains an embedded frame or a layout-dependent placeholder")
+    links = list(_group_links(element))
+    for _, _, rid in links:
+        rel = src_shape.part.rels[rid]
+        if not ((rel.reltype == RT.IMAGE and not rel.is_external) or
+                (rel.reltype == RT.HYPERLINK and rel.is_external)):
+            raise ValueError("unsupported diagram dependency %s" % rel.reltype.rsplit("/", 1)[-1])
+    for node, attr, rid in links:
+        rel = src_shape.part.rels[rid]
+        if rel.is_external:
+            new_rid = dst_slide.part.relate_to(rel.target_ref, RT.HYPERLINK, is_external=True)
+        else:
+            _, new_rid = dst_slide.part.get_or_add_image_part(io.BytesIO(rel.target_part.blob))
+        node.set(attr, new_rid)
+    left, top, width, height = box
+    angle = math.radians(src_shape.rotation or 0)
+    cos, sin = abs(math.cos(angle)), abs(math.sin(angle))
+    scale = min(width / (src_shape.width * cos + src_shape.height * sin),
+                height / (src_shape.width * sin + src_shape.height * cos))
+    w, h = max(1, round(src_shape.width * scale)), max(1, round(src_shape.height * scale))
+    transform = element.grpSpPr.xfrm
+    transform.off.x, transform.off.y = left + (width - w) // 2, top + (height - h) // 2
+    transform.ext.cx, transform.ext.cy = w, h
+    dst_slide.shapes._spTree.insert_element_before(element, "p:extLst")
+    return mapping
 
 
 def clone_chart(src_shape, dst_slide, box):
@@ -258,7 +336,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         if kind == "title" and s["subtitle"]:
             paras = [{"level": 0, "text": s["subtitle"], "runs": None}] + paras
         text_target = sub_ph if kind in ("title", "section") else (bodies[0] if bodies else None)
-        media_items = [("picture", x) for x in s["pictures"]] + [("chart", x) for x in s["charts"]] + [("table", x) for x in s["tables"]]
+        media_items = [("picture", x) for x in s["pictures"]] + [("chart", x) for x in s["charts"]] + [("table", x) for x in s["tables"]] + [("group", x) for x in s["groups"]]
         if kind in ("title", "section") and sub_ph is None and bodies:
             text_target = bodies[0]
         # media area
@@ -356,6 +434,29 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                     if item["alt"]:
                         pic._element.nvPicPr.cNvPr.set("descr", item["alt"][:250])
                     rec["media"].append({"kind": "picture", "name": item["name"], "scaled_to": [round(w / EMU, 2), round(h / EMU, 2)], "from": [round(g[2] / EMU, 2), round(g[3] / EMU, 2)]})
+                elif mk == "group":
+                    try:
+                        ids = place_group(item["shape"], sl, cell)
+                        rec["media"].append({"kind": "group", "name": item["name"], "editable": True, "shape_ids": ids})
+                    except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
+                        reason = "diagram '%s' could not be transferred as a group (%s)" % (item["name"], exc)
+                        rec["fallbacks"].append(reason)
+                        report["fallbacks"].append("%s: %s" % (s["id"], reason))
+                        rendered = False
+                        if before_pdf:
+                            x, y, w, h = item["geom"]
+                            theta = math.radians(item["shape"].rotation or 0)
+                            cos, sin = abs(math.cos(theta)), abs(math.sin(theta))
+                            crop_w, crop_h = w * cos + h * sin, h * cos + w * sin
+                            cx, cy = x + w / 2, y + h / 2
+                            bbox = [v * 72.0 / EMU for v in (cx - crop_w / 2, cy - crop_h / 2,
+                                                             cx + crop_w / 2, cy + crop_h / 2)]
+                            path = os.path.join(crops_dir or ".", "diagram-%s-%s.png" % (s["id"], item["shape"].shape_id))
+                            crop = build.crop_png(before_pdf, s["n"], bbox, path, dpi=200, pad=0)
+                            if crop:
+                                build._picture_in_box(sl, crop["png"], L, T, W, H, item["name"], "Source diagram preview")
+                                rendered = True
+                        rec["media"].append({"kind": "group", "name": item["name"], "editable": False, "picture": rendered})
                 elif mk == "table":
                     rows = item["rows"]
                     size = 14.0

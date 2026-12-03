@@ -710,6 +710,13 @@ def build_adapted(w, out, d, overrides, env):
     cons = jload(os.path.join(w, "constraints.json"), {}) or {}
     v0 = os.path.join(ed, "versions", "v000.pptx")
     rep = adapt.adapt_deck(src, d["template"], v0, overrides=overrides, env=env, footer_text=cons.get("footer"), before_pdf=before_pdf, crops_dir=os.path.join(w, "crops"))
+    if not r["ok"]:
+        reason = "source slide export unavailable: " + r["error"]
+        rep["source_render_error"] = r["error"]
+        for slide in rep["slides"]:
+            if any(m.get("kind") == "group" and m.get("picture") is False for m in slide["media"]):
+                slide["fallbacks"].append(reason)
+                rep["fallbacks"].append(slide["id"] + ": " + reason)
     shutil.copy(v0, os.path.join(ed, "current.pptx"))
     snap = deck.inspect(v0)
     jsave(os.path.join(w, "start_snapshot.json"), snap)

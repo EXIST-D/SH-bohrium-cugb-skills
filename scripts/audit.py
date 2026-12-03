@@ -122,7 +122,7 @@ def consistency_audit(prs, tm):
             l, t, w, h = int(sh.left), int(sh.top), int(sh.width), int(sh.height)
             if l < -20000 or t < -20000 or l + w > W + 20000 or t + h > H + 20000:
                 issues.append({"level": "error", "code": "OUT_OF_BOUNDS", "slide": i, "msg": "'%s' extends beyond the slide" % sh.name})
-            if deck.shape_kind(sh) in ("picture", "chart", "table"):
+            if deck.shape_kind(sh) in ("picture", "chart", "table", "group"):
                 boxes.append((sh.name, l, t, w, h))
         for a in range(len(boxes)):
             for b in range(a + 1, len(boxes)):
@@ -225,7 +225,23 @@ def content_preservation(src, prs_new, waived=None):
         npic = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "picture")
         nch = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "chart")
         ntb = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "table")
-        from adapt import merged_cells
+        from adapt import group_fingerprint, merged_cells
+        groups = Counter()
+        for shape in nsl.shapes:
+            if deck.shape_kind(shape) == "group":
+                try:
+                    groups[group_fingerprint(shape)] += 1
+                except (ValueError, KeyError):
+                    missing.append("unresolved references in output diagram: " + shape.name)
+        for item in s.get("groups", []):
+            try:
+                signature = group_fingerprint(item["shape"])
+            except (ValueError, KeyError):
+                signature = None
+            if not groups[signature]:
+                missing.append("diagram structure, endpoints or media: " + item["name"])
+            else:
+                groups[signature] -= 1
         charts = Counter(chart_fingerprint(sh) for sh in nsl.shapes if sh.has_chart)
         for item in s["charts"]:
             fingerprint = chart_fingerprint(item["shape"])
@@ -270,6 +286,8 @@ def export_parity(pptx_path, pdf_path):
         words = set(_norm_tokens(doc[i].get_text("text")))
         text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and deck.shape_kind(sh) != "footer")
         for sh in sl.shapes:
+            if deck.shape_kind(sh) == "group":
+                text += " " + " ".join(sh._element.xpath(".//a:t/text()"))
             if getattr(sh, "has_table", False) and sh.has_table:
                 text += " " + " ".join(c.text for r in sh.table.rows for c in r.cells)
         toks = _norm_tokens(text)
