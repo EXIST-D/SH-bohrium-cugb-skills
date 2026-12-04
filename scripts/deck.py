@@ -341,6 +341,24 @@ class Editor:
         return self._rec("place_shape", sid, shape=sh.name, shape_id=sh.shape_id, before=str(tuple(old)),
                          after=str((l,t,w,h)), box_percent=coords, reason=op["reason"], anchors=op["anchors"])
 
+    def restore_layout(self, sid, op):
+        import build
+        from layout_restore import boxes, resize_grid
+        from template import effective_box
+        slide = self.slide(sid)
+        placements = boxes(slide, self.prs.slide_width, self.prs.slide_height, op.get("shapes"))
+        records = []
+        for shape, box in placements:
+            before = effective_box(slide, shape)
+            if shape.has_table:
+                resize_grid(shape.table.columns, "width", box[2])
+                resize_grid(shape.table.rows, "height", box[3])
+            build._set_geom(shape, *box)
+            self.touch(sid, skey(shape))
+            records.append(self._rec("restore_layout", sid, shape=shape.name, shape_id=shape.shape_id,
+                                     before=str(tuple(before)), after=str(tuple(box)), reason=op["reason"], anchors=op["anchors"]))
+        return records
+
     def set_text(self, sid, shape_spec, text, op):
         sl = self.slide(sid)
         sh = self.shape(sl, shape_spec)

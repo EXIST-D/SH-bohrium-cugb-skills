@@ -414,6 +414,8 @@ def parse_edit_block(b):
           "file": f.get("file", ""), "alt": f.get("alt", "")}
     if op["op"] == "place_shape":
         op["box"] = f.get("box", "")
+    if op["op"] == "restore_layout":
+        op["shapes"] = f.get("shapes", "")
     if op["op"] == "revise_phrase":
         op.update(match=f.get("match"), replacement=op["text"] if "text" in f else None,
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
@@ -429,6 +431,8 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
         recs.append(ed.set_text(sid, "title", op["text"] or op["title"], op))
     elif kind == "place_shape":
         recs.append(ed.place_shape(sid, op))
+    elif kind == "restore_layout":
+        recs.extend(ed.restore_layout(sid, op))
     elif kind == "revise_phrase":
         recs.append(ed.revise_phrase(sid, op))
     elif kind in ("set_text", "rewrite", "compress", "expand", "translate", "audience", "replace_text"):
@@ -632,6 +636,10 @@ def make_edit(a, quiet=False):
         elif changed:
             allowed[i] = {key.rsplit("|", 1)[-1] for key in changed if "|" in key}
     rep = do_render(w, out, quiet=quiet, allowed=allowed)
+    collisions = sorted({item["slide"] for item in rep["issues"] if item["code"] == "TEXT_COLLISION"})
+    if collisions:
+        P("Review intersecting text: " + ", ".join("%s (page %d)" % (ids[n-1], n) for n in collisions) +
+          ". For an authorized slide-wide repair, send op: restore_layout on its stable slide ID. For a single object, use place_shape.")
     before = render_before(w, out)
     cons = jload(os.path.join(w, "constraints.json"), {})
     inputs = jload(os.path.join(w, "inputs.json"), {})

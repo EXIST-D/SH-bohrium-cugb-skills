@@ -46,7 +46,7 @@ Outputs in `/app/output`: `presentation.pptx|pdf`, `preview/`, `before/`, `chang
 ## Limits
 * Fact checks cover numbers, value+unit pairs and required terms; they do not understand meaning. A reworded claim with the same numbers passes: read the diff.
 * Overflow estimate at edit time is rough; the render check is the real test (LibreOffice; PowerPoint may lay text out slightly differently).
-* Charts are neither duplicated nor edited, and the text of cells in existing tables cannot be edited with these ops (insert a slide with a table from the paper, or leave the table alone).
+* Native tables support targeted cell corrections with `revise_phrase` and layout restoration with `restore_layout`. Native charts stay outside these operations.
 * SmartArt, grouped shapes and animations are left untouched and reported as untouched; they cannot be rewritten by these ops.
 * Per-shape preservation uses name + id; decks with several shapes of the same name and id on a slide are compared as one.
 * Not tested: decks over 100 slides, right-to-left text, password-protected files, real organiser cases.

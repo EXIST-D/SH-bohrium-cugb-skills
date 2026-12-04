@@ -13,6 +13,8 @@ Nothing calls a model or the network. Not for: deciding the science, polishing p
 
 ## Working with batches
 
+After an edit, check the printed slide IDs flagged for intersecting text. If the workorder permits reflowing the contents of an affected slide, send one `restore_layout` block for its stable ID. The operation uses the actual layout’s body rectangle to separate the body, one optional native table or picture, caption and source. The following export shows the result. If only one object is authorized, address its ID with `place_shape` instead. A content-only workorder can leave an inherited layout problem to be recorded in the exceptions. See the runnable example under **Restore a template body** in `references/edit-ops.md`.
+
 Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
 
 ## Budget: 64 model requests, 900 seconds - plan for about 15 requests (edit) / 25 (generate)
@@ -59,6 +61,7 @@ Other commands: `inspect`, `versions`, `rollback --to v001`, `mode edit|generate
 | `rewrite_slide` | slide, title, bullets, notes, reason, source, terms, drop | new title + bullets + notes in one go (the usual "audience / translate / compress" edit) |
 | `revise_phrase` | slide, exact shape ID, match, text, reason, optional paragraph and table cell | Correct a phrase across native text runs. Unchanged characters retain their run formatting. Rows, columns and paragraphs are numbered from 1. |
 | `place_shape` | slide, exact shape ID, box, reason | Reflow an existing text box or picture on an authorized slide. The box uses left, top, width and height as percentages of the slide. Pictures fit within the box with their current aspect and crop. |
+| `restore_layout` | slide, reason, optional shapes | Restore the content objects in a single template body slot. An optional complete list of shape IDs checks that the expected set still matches. |
 | `set_title` / `set_text` / `set_bullets` / `set_notes` | slide, shape (`title`, `body`, a shape name or `#id`), text or bullets | one piece of text; formatting copied from the existing paragraph |
 | `delete_slide` / `move_slide` (`to:` or `after:`) / `duplicate_slide` | slide | structure |
 | `insert_slide` | at (position or `sN` to insert after), layout (`content` / `two` / `title_only`), title, bullets, figure `fig:3` or table `tab:1`, notes, source | new slide from the deck's layouts; the figure is cropped from the paper's PDF |

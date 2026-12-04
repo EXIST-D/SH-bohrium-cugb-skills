@@ -12,6 +12,26 @@ Bullets are `- text` lines; `@anchors` inline are added to the sources. `\n` in 
 
 ### Reflow a source slide
 
+#### Restore a template body
+
+For a page-wide layout repair, use the stable ID printed by `prepare` or the collision report. In this fictional example the workorder allows reorganizing the contents of slide `s2`. Run from the skill directory after `prepare`. Replace the slide ID and reason with the actual workorder values.
+
+```bash
+python3 scripts/pslide.py edit <<'EOF'
+=== edit layout
+op: restore_layout
+slide: s2
+reason: Separate the approved body and source below the title.
+===
+EOF
+```
+
+The editor reads the single content area from the active slide layout. It can place the body and source across one column, or place an existing figure or native table and its caption alongside the body. Picture aspect and crop are preserved. Native table cells remain editable, with their relative column widths and row heights retained. The slide title, footer and notes keep their existing objects. The edit log lists each moved object and its old and new geometry. Read the new preview and the render report, including any remaining overflow or fit adjustments.
+
+If a workorder names exact objects, include `shapes: #3 #4` with the complete expected set. A mismatch rejects the operation. Use individual object edits where only part of a slide is authorized, or for groups, charts, rotated or ambiguous objects, multiple body slots and dense tables. The examples use author-created slides.
+
+#### Place an individual object
+
 After inspecting the rendered PDF, locate each authorized text box or picture by slide ID and shape ID in `work/start_snapshot.json`. Use `place_shape` to place that native object into a rectangle. For example, `box: 49,24,45,43` starts 49% across and 24% down the page and allocates a region 45% wide and 43% high. The picture keeps its image data, visible aspect ratio and crop. Text stays in its existing PowerPoint shape, with its original paragraphs and runs. Use a separate edit block for each requested object. Inspect the new rendering for collisions after placing the boxes.
 
 The original Beehive example has an existing layout defect on source slide s5. When the workorder authorizes reorganizing that slide, apply `examples/example-results-layout.txt` after the content edits. Inspect the source deck before using its example IDs elsewhere. A locked source slide with an existing defect must remain in the preservation report until the workorder authorizes an edit.
