@@ -515,16 +515,31 @@ def verify_spec(spec, index):
             for child in items.values():
                 citation = child.get("membership_source")
                 parent = groups.get(child.get(field))
-                if not citation or not parent:
+                if not parent:
                     continue
-                anchors, quote = split_source(citation)
+                anchors, quote = split_source(citation) if citation else (child.get("anchors",[]) + parent.get("anchors",[]), None)
                 passage, bad = anchor_text(index, anchors)
                 candidates = [s for line in passage.splitlines() for s in nlib.split_sentences(line)
                               if not quote or squash(quote) in squash(s)]
-                if bad or not any(membership_stated(s, parent, child) for s in candidates):
+                conflict = any(membership_denied(s,parent,child) for s in candidates)
+                if conflict or (citation and (bad or not any(membership_stated(s, parent, child) for s in candidates))):
                     out.append(issue("error", "MEMBERSHIP_UNVERIFIED", "membership %s %s" % (category,child["id"]),
                                      "Cite an assertion placing this member in its immediate parent. Shown independently until verified."))
     return out
+
+
+def membership_denied(sentence, parent, child):
+    for clause in domain.separate_assertions(fold(sentence)):
+        for outer in terms_of(parent):
+            for inner in terms_of(child):
+                p, c = term_regex(outer), term_regex(inner)
+                if not p or not c:
+                    continue
+                denied = r"\s*(?:(?:does|did)\s+not\s+(?:contain|include|house)|excludes?|不包含|不包括|不含)\s*(?:the\s+)?"
+                outside = r"\s*(?:(?:is|lies|remains)\s+outside|is\s+not\s+(?:inside|part\s+of)|不属于|不在)\s*(?:the\s+)?"
+                if re.search(p.pattern+denied+c.pattern,clause) or re.search(c.pattern+outside+p.pattern,clause):
+                    return True
+    return False
 
 
 def membership_stated(sentence, parent, child):
@@ -540,12 +555,21 @@ def membership_stated(sentence, parent, child):
                     for member in c.finditer(clause):
                         if container.end() <= member.start():
                             link = clause[container.end():member.start()]
-                            verb = re.match(r"\s*(?:contains?\b|includes?\b|comprises?\b|consists? of\b|houses?\b|包含|包括|内含|内有)", link)
-                            if verb and not re.search(r"\b(?:contains?|includes?|houses?|feeds?|sends?|is|are|has|have)\b|属于|包含|包括|内含|连接", link[verb.end():]):
+                            verb = re.match(r"\s*(?:contains?\b|includes?\b|comprises?\b|consists?\s+of\b|houses?\b|(?:is|are)\s+(?:composed|made\s+up)\s+of\b|包含|包括|内含|内有)", link)
+                            if not verb and re.search(r"组成|构成", clause[member.end():]):
+                                verb = re.match(r"\s*(?:是)?由", link)
+                            if not verb:
+                                continue
+                            # In a list the cited member must be an object of
+                            # the containment verb, not an object of "next to".
+                            prefix = link[verb.end():].strip()
+                            if prefix and not re.search(r"(?:^|\band\b|[,、和与及])\s*(?:(?:a|an|the|one|two|spare|optical|electrical|main|primary|secondary|auxiliary)\b\s*)*$",prefix):
+                                continue
+                            if not re.search(r"\b(?:which|that|who|whose|contains?|includes?|houses?|feeds?|sends?|activates?|inhibits?|powers?|drives?|is|are|has|have|near|next\s+to|beside|outside|behind|without|to|in|by|from)\b|属于|包含|包括|内含|连接|邻近|旁边", prefix):
                                 return True
                         elif member.end() <= container.start():
                             link = clause[member.end():container.start()]
-                            if re.fullmatch(r"\s*(?:(?:is |are )?(?:part of|inside|within|contained in|housed in)|belongs? to|属于|位于)(?:\s+the)?\s*", link):
+                            if re.fullmatch(r"\s*(?:(?:is |are )?(?:(?:a |an )?(?:part|component|member) of|inside|within|contained in|housed in|located inside)|belongs? to|属于|位于)(?:\s+the)?\s*", link):
                                 return True
     return False
 

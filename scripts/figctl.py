@@ -618,7 +618,7 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
                 drawn = bool(box and parent in layout.get("groups",{}) and "membership %s %s" % (category,item["id"]) not in detached)
                 hierarchy.append(dict(svg_id=category+"-"+item["id"], parent_id="group-"+parent,
                                       membership_source=item.get("membership_source"), rendered=drawn,
-                                      nested_svg=drawn and layout.get("mode")=="hierarchy"))
+                                      nested_svg=bool(drawn and layout.get("nested_svg"))))
         values["content_map"]["memberships"] = hierarchy
     if spec["figure"].get("kind") in ("apparatus", "route", "flow"):
         register = os.path.join(out, "stream_register.csv")
@@ -631,6 +631,22 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
                 if e["type"] in ("material_flow", "signal_flow", "energy_flow") and e["id"] in rendered:
                     writer.writerow(("edge-" + e["id"], labels[e["from"]], labels[e["to"]], e["type"], " ".join(e["anchors"])))
         values["content_map"]["stream_register"] = register
+        states = os.path.join(out, "stream_states.csv")
+        with open(states, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(("edge_id","from_device","from_port","to_device","to_port","medium","condition","state","issue_codes","source_anchors"))
+            for edge in spec["edges"]:
+                if edge["type"] not in ("material_flow","signal_flow","energy_flow"):
+                    continue
+                codes = {i["code"] for i in issues if i["where"]=="edge "+edge["id"] and i["level"]=="error"}
+                stream_state = "active" if edge["id"] in rendered else "unverified"
+                if codes == {"STREAM_INACTIVE"}:
+                    stream_state = "inactive"
+                elif codes == {"STREAM_UNCERTAIN"}:
+                    stream_state = "unknown"
+                writer.writerow((edge["id"],edge["from"],edge.get("from_port"),edge["to"],edge.get("to_port"),
+                                 edge["type"],edge.get("condition"),stream_state," ".join(sorted(codes))," ".join(edge["anchors"])))
+        values["content_map"]["stream_states"] = states
         # Retain the original register schema and link source port names to the actual drawn endpoints separately.
         interfaces = os.path.join(out, "connection_ports.csv")
         with open(interfaces, "w", encoding="utf-8", newline="") as fh:
@@ -665,6 +681,7 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
             result[f] = None
             unfilled.append(f)
     result.setdefault("case_id", case_id)
+    status = FB.contract_status(case, result, status, exceptions)
     if final:
         log(w, "make: status %s" % status)
         state = load_state(w)
@@ -1170,11 +1187,15 @@ def make_edit(a, quiet=False):
     dpi = int((st.get("constraints") or {}).get("dpi") or 300)
     t_src, t_cur = svgedit.load(src), svgedit.load(final_svg)
     marker_artwork = svgedit.uses_markers(t_cur)
+    css_paint = svgedit.uses_css_paint(t_cur)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof) or marker_artwork)
+        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof) or marker_artwork or css_paint)
     except Exception as e:  # noqa: BLE001
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
     marker_preview_unverified = marker_artwork and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
+    css_preview_unverified = css_paint and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
+    if css_preview_unverified:
+        issues.append(FB.issue("warn", "CSS_PREVIEW_UNVERIFIED", "export", "CSS paint may differ in fallback PDF/PNG. Compare the editable SVG in Chromium."))
     if marker_preview_unverified:
         issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG markers in both PDF and PNG. Inspect arrowheads or rerender with Chromium, Inkscape or librsvg."))
     d = svgedit.diff(t_src, t_cur)
@@ -1224,7 +1245,7 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    export_warning = marker_preview_unverified or (facts.get("export") or {}).get("fonts_substituted")
+    export_warning = marker_preview_unverified or css_preview_unverified or (facts.get("export") or {}).get("fonts_substituted")
     status = "partial" if errs or not recs or recs[-1]["refused"] or export_warning else "success"
     if not recs:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
@@ -1254,6 +1275,7 @@ def make_edit(a, quiet=False):
         result[f] = values["exceptions"] if wset & {"exception", "exceptions", "limits", "uncertainty", "warnings"} else values["content_map"] if wset & {"evidence", "map", "mapping", "content", "provenance", "source"} and not wset & {"editable"} else \
             values["export_artifact"] if wset & {"render", "export", "pdf", "preview", "png"} else values["compliance_checks"] if wset & {"compliance", "checks", "check", "validation"} else values["editable_source"] if wset & {"editable", "svg", "diagram", "figure"} else None
     result.setdefault("case_id", values["case_id"])
+    status = FB.contract_status(case, result, status, exceptions)
     result["_meta"] = {"tool": skill_conf().get("name"), "mode": "edit", "generated_at": now(), "elapsed_s": load_state(w)["elapsed_s"], "facts": facts}
     jsave(os.path.join(out, "result.json"), result)
     jsave(os.path.join(out, "issues.json"), issues)

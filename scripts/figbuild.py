@@ -341,10 +341,30 @@ def contract_fields(case):
     for k in ("output_contract", "outputContract"):
         v = (case or {}).get(k)
         if isinstance(v, list) and v:
-            return [str(x) for x in v]
+            names = [x.get("name") if isinstance(x, dict) else x for x in v]
+            return list(dict.fromkeys(x for x in names if isinstance(x,str) and x))
         if isinstance(v, dict) and v:
+            if isinstance(v.get("properties"),dict):
+                return list(dict.fromkeys([*v["properties"],*v.get("required",[])]))
             return list(v.keys())
     return ["case_id", "status", "editable_source", "export_artifact", "content_map", "compliance_checks", "exceptions"]
+
+
+def contract_status(case, result, status, exceptions):
+    schema = (case or {}).get("output_contract") or (case or {}).get("outputContract")
+    required = contract_fields(case)
+    if isinstance(schema,dict) and isinstance(schema.get("properties"),dict):
+        required = schema.get("required",[])
+    elif isinstance(schema,list):
+        optional = {v.get("name") for v in schema if isinstance(v,dict) and v.get("required") is False}
+        required = [key for key in required if key not in optional]
+    missing = [key for key in required if result.get(key) is None]
+    if missing:
+        exceptions.append("[output_contract] Required fields lacking a result: "+", ".join(missing))
+        if status == "success":
+            status = "partial"
+    result["status"] = status
+    return status
 
 
 def now():

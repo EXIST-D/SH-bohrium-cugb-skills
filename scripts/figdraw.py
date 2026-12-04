@@ -276,17 +276,29 @@ def draw(spec, opts=None):
             kids.append(S.group(port_id, [S.circle(port_id+"-rim", px, py, 3, fill="none", stroke=stroke or "#444444", sw=1.25)],
                                 label=name, role="port"))
         sc.add("nodes", S.group("node-" + n["id"], kids, src=" ".join(n.get("anchors") or []) or None, label=n["label"], role="node"))
-    if lay["mode"] == "hierarchy":
+    if fig.get("kind") == "schematic" and groups and not bands:
         # A vector editor selects the same subtree as the scientific containment tree.
         group_layer, node_layer = sc.layer("groups"), sc.layer("nodes")
         elements = {el["id"]: el for el in group_layer}
-        for model, layer, prefix, field in ((groups, group_layer, "group-", "parent"), (nodes, node_layer, "node-", "group")):
-            parents = {prefix+item["id"]: "group-"+item[field] for item in model if item.get(field)}
+        node_groups = {n["id"]: n.get("group") for n in nodes}
+        owners = {}
+        for edge in edges:
+            chain = LY._group_chain(node_groups.get(edge["from"]), gmap)
+            other = LY._group_chain(node_groups.get(edge["to"]), gmap)
+            owner = next((g for g in chain if g in other), None)
+            if owner:
+                owners["edge-"+edge["id"]] = "group-"+owner
+        # A link wholly inside an assembly moves with it. Inter-assembly
+        # links remain on the shared edges layer at their world coordinates.
+        group_parents = {"group-"+g["id"]: "group-"+g["parent"] for g in groups if g.get("parent")}
+        node_parents = {"node-"+k: "group-"+v for k,v in node_groups.items() if v}
+        for layer, parents in ((group_layer, group_parents), (sc.layer("edges"), owners), (node_layer, node_parents)):
             for el in list(layer):
                 parent = elements.get(parents.get(el["id"]))
                 if parent is not None:
                     parent["kids"].append(el)
                     layer.remove(el)
+        lay["nested_svg"] = True
     # ---- title and legend
     if title:
         sc.add("title", S.text("title", W / 2.0, 30, title, size=size + 5, fill="#111", weight="bold"))

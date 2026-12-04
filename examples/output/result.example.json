@@ -12,7 +12,7 @@
    "layer-title",
    "layer-legend"
   ],
-  "sha256": "c58480c5985201d5622eabb06efabb0096b33e6f09b0e30eebd2939b5580478e",
+  "sha256": "af04900707430b162a282e0a1c85bd1d174f53d31e67de9010af0693836ebe44",
   "edit_record": "/app/output/edit_record.md"
  },
  "export_artifact": {
@@ -152,42 +152,42 @@
     "parent_id": "group-edge",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    },
    {
     "svg_id": "node-g",
     "parent_id": "group-edge",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    },
    {
     "svg_id": "node-db",
     "parent_id": "group-cloud",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    },
    {
     "svg_id": "node-an",
     "parent_id": "group-cloud",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    },
    {
     "svg_id": "group-edge",
     "parent_id": "group-platform",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    },
    {
     "svg_id": "group-cloud",
     "parent_id": "group-platform",
     "membership_source": null,
     "rendered": true,
-    "nested_svg": false
+    "nested_svg": true
    }
   ]
  },
@@ -275,8 +275,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-12-04T04:09:17Z",
-  "elapsed_s": 4,
+  "generated_at": "2026-12-04T11:51:31Z",
+  "elapsed_s": 5,
   "final": true,
   "constraints": {
    "formats": []

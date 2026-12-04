@@ -79,6 +79,20 @@ def measure(tree, route):
         return page.evaluate(MEASURE,route)
 
 
+def paint_matches(tree, color):
+    """Read the CSS cascade before applying a scoped recolor; index in XML element order."""
+    with opened(tree) as page:
+        return page.evaluate("""old => {
+            const root = document.querySelector('svg');
+            const els = [root, ...root.querySelectorAll('*')];
+            if (!CSS.supports('color',old)) throw Error('Invalid source colour');
+            const probe = document.createElement('span');
+            probe.style.color=old; document.body.appendChild(probe);
+            const rgb = getComputedStyle(probe).color; probe.remove();
+            return els.map(el => ['fill','stroke'].filter(key => getComputedStyle(el)[key] === rgb));
+        }""", color)
+
+
 def print_pdf(tree, path, width_mm=None):
     with opened(tree) as page:
         dims = page.evaluate("""width => {

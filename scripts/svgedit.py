@@ -45,6 +45,23 @@ def uses_markers(tree):
     return False
 
 
+def uses_css_paint(tree):
+    return any(local(el) == "style" or re.search(r"(?:^|;)\s*(?:fill|stroke)\s*:", el.get("style",""), re.I)
+               for el in tree.getroot().iter() if isinstance(el.tag,str))
+
+
+def _inline_paint(el, key):
+    """Resolve literal presentation and inline properties when Chromium is unavailable."""
+    for current in (el, *el.iterancestors()):
+        matches = re.findall(r"(?:^|;)\s*"+key+r"\s*:\s*([^;]+)",current.get("style",""),re.I)
+        strong = [v for v in matches if re.search(r"!\s*important\s*$",v,re.I)]
+        value = (strong or matches or [current.get(key,"")])[-1]
+        value = re.sub(r"!\s*important\s*$","",value,flags=re.I).strip().lower()
+        if value and value != "inherit":
+            return value
+    return "#000000" if key == "fill" else "none"
+
+
 def elements(tree):
     """list of (locator, element) for every drawn element in document order; locator = id or tag[n]"""
     root = tree.getroot()
@@ -167,17 +184,37 @@ def apply_op(tree, op, index=None):
             scope = find(tree, op["target"]) if op["target"] else None
             if scope is None:
                 return False, "refused: selected colour target not found"
-        n = 0
+        styled = uses_css_paint(tree)
+        computed = None
+        if styled:
+            try:
+                from svg_browser import paint_matches
+                els = [e for e in tree.getroot().iter() if isinstance(e.tag,str)]
+                matches = paint_matches(tree,old)
+                if len(matches) != len(els):
+                    return False, "browser and XML element inventories differ"
+                computed = dict(zip(els,matches))
+            except (ImportError,OSError):
+                if any(local(el) == "style" for el in tree.getroot().iter()):
+                    return False, "embedded stylesheet needs Chromium to check the effective old colour"
+            except ValueError as error:
+                return False, str(error)
+        updates = []
         for e in scope.iter():
-            if local(e) not in DRAWN and local(e) != "tspan":
+            if local(e) not in (*DRAWN, "tspan") or local(e) in ("g","image"):
                 continue
-            for a in ("fill", "stroke"):
-                if (e.get(a) or "").lower() == old:
-                    e.set(a, new)
-                    n += 1
-        if not n:
+            if any(local(ancestor) in ("defs","marker","pattern","clipPath","mask","symbol") for ancestor in e.iterancestors()):
+                continue
+            keys = computed[e] if computed is not None else [k for k in ("fill","stroke") if _inline_paint(e,k) == old]
+            updates.extend((e,k) for k in keys if not (local(e)=="line" and k=="fill"))
+        if not updates:
             return False, "refused: colour %s is not used" % old
-        return True, "recoloured %d attribute(s) %s -> %s" % (n, old, new)
+        for el, key in updates:
+            el.set(key,new)
+            if styled:
+                # A local override keeps shared stylesheet rules and their other users intact.
+                el.set("style",el.get("style","").rstrip(";")+";"+key+":"+new+" !important")
+        return True, "recoloured %d paint value(s) %s -> %s" % (len(updates), old, new)
     el = find(tree, op.get("target", ""))
     if el is None:
         return False, "refused: target '%s' not found (use `inventory` to list locators)" % op.get("target")

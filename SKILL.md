@@ -15,6 +15,8 @@ description: 根据科研材料生成含层级、包含或方向关系的可编�
 
 纯包含图可给子组写 `parent`，给叶节点写 `group`，并把直接归属的原句锚点写到 `membership_source`。例如，原文 “Cabinet contains Relay” 支持将 Relay 放在 Cabinet 中。生成后在 SVG 编辑器选中父组，检查所有子件是否跟随，独立仪表是否在外。引句只支持设备名称时保留设备，并单独核实归属。
 
+对照原文，将“由……组成”“is composed of”和“contains”按同一个直接归属核验。仅与机柜相邻的实体应留在外面。在有箭头的装配图中选中机柜，检查内部节点和内部连线是否一同移动，再核对跨组箭头的端点。原图改色需检查有效的 fill 或 stroke。CSS 可覆盖同名 SVG 属性，须打开成品并抽查目标色与受保护对象。
+
 ## 编辑给定原图
 
 用 `prepare --source-svg <输入目录内的相对路径>` 选中原图，运行 `inventory` 读取对象 ID。在工作目录写 `=== edit 修改名`，给出 `target`、`op` 和 `reason`。局部改字用 `replace_text`、`old`、`text`。局部改色用 `recolor`、`target`、`from`、`to`。编辑数字时附材料锚点。将文件送入 `edit` 的标准输入，然后运行 `make`。从最终 SVG 和预览逐项核对指定修改、应保留对象、箭头及图例。数据表更新后，重新核对已有 SVG 的文字与颜色绑定。

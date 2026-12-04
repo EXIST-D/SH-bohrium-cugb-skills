@@ -99,7 +99,7 @@ def signed_issue(edge, claims):
 
 
 MEDIA = {
-    "material_flow": r"\b(?:water|liquid|gas|air|powder|solution|fluid|sample|slurry|material)\b|水流|液体|气体|物料|溶液|样品",
+    "material_flow": r"\b(?:water|liquid|gas|air|powder|solution|fluid|sample|slurry|material|nitrogen|hydrogen|oxygen|helium|argon|ethanol|methanol|steam|coolant|carbon dioxide)\b|水流|液体|气体|物料|溶液|样品|氮气|氢气|氧气|氦气|氩气|乙醇|甲醇|蒸汽|冷却液|二氧化碳",
     "signal_flow": r"\b(?:signal|signals|readings?|data|measurements?|pulses?|commands?)\b|信号|读数|数据|指令|脉冲",
     "energy_flow": r"\b(?:heat|energy|electricity|power|light)\b|热量|热能|电能|光能|能量|功率",
 }
@@ -134,6 +134,13 @@ def review_hints(index, kind, limit):
                     return
 
 
+_PARAMETER = r"(?:flow\s+rate|sampling\s+rate|rate|pressure|temperature|volume|concentration|frequency|speed)"
+_UNKNOWN_VALUE = re.compile(
+    r"\b(?:unknown|unreported|unconfirmed|unspecified|undetermined)\s+" + _PARAMETER + r"\b|"
+    r"\b" + _PARAMETER + r"\s+(?:(?:is|was|remains)\s+)?(?:unknown|unreported|unspecified|not\s+(?:known|reported|specified))\b|"
+    r"(?:流速|流量|压力|温度|体积|浓度|频率)(?:尚未报告|未报告|未知|不详|待确认)|(?:未知|未报告)的(?:流速|流量|压力|温度|体积|浓度|频率)", re.I)
+
+
 def stream_issue(kind, sentences, u_patterns, v_patterns, condition=None):
     """Use only clauses naming both devices. Remove device names before identifying the medium."""
     evidence = set()
@@ -147,6 +154,8 @@ def stream_issue(kind, sentences, u_patterns, v_patterns, condition=None):
             for m in us + vs:
                 masked[m.start():m.end()] = " " * (m.end() - m.start())
             words = "".join(masked)
+            # A missing operating value does not invalidate an affirmative transfer.
+            words = _UNKNOWN_VALUE.sub(" ", words)
             if condition:
                 # In "sends water if not sampling", negation belongs to the guard.
                 guard = r"\b(?:if|when|while)\s+" + re.escape(condition.strip()) + r"(?=\W|$)"

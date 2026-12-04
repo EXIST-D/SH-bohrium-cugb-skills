@@ -21,6 +21,8 @@ def run_case(name, files, spec, command="spec"):
     folder = root / name
     inp, out = folder / "input", folder / "out"
     inp.mkdir(parents=True)
+    contract = ["case_id","status","editable_source","export_artifact","content_map","compliance_checks","exceptions"]
+    (inp/"case.json").write_text(json.dumps({"case_id":name, "output_contract":contract}), encoding="utf8")
     for key, value in files.items():
         (inp / key).write_text(value, encoding="utf8")
     env = dict(os.environ, FIGCTL_INPUT=str(inp), FIGCTL_WORK=str(folder / "work"),
@@ -30,6 +32,8 @@ def run_case(name, files, spec, command="spec"):
                                 capture_output=True, encoding="utf8", timeout=120)
         (folder / (op + ".log")).write_text(result.stdout + result.stderr, encoding="utf8")
         assert result.returncode == 0, (op, result.stderr)
+    result = json.loads((out/"result.json").read_text(encoding="utf8"))
+    assert result["case_id"] == name and all(result.get(k) is not None for k in contract)
     return out
 
 
@@ -220,6 +224,47 @@ else:
     metrics["states"] = dict(drawn=[k for k in ("open","closed","uncertain") if "edge-"+k in ids],
                              exceptions=sorted(i["code"] for i in issues if i["code"] in ("STREAM_INACTIVE","STREAM_UNCERTAIN")))
     ok = ok and metrics["states"] == {"drawn":["open"], "exceptions":["STREAM_INACTIVE","STREAM_UNCERTAIN"]}
+if kind == "schematic":
+    source = "Rack is composed of Relay and Motor. Relay activates Motor. Display sits beside Rack."
+    spec = "=== figure\nkind: schematic\nwidth_mm: 120\n" + group("rack","Rack")
+    for k, name in (("r","Relay"),("m","Motor"),("d","Display")):
+        spec += node(k,name,"rack")+"membership_source: @E001\n"
+    spec += edge("drive","r","m","activates")
+    result_dir = run_case("mixed-composition", {"source.txt":source},spec)
+    ids, _ = inspect(result_dir)
+    members = {e.get("id") for e in ids["group-rack"].iter()}
+    metrics["mixed_composition"] = sorted(members.intersection({"node-r","node-m","edge-drive","node-d"}))
+    ok = ok and metrics["mixed_composition"] == ["edge-drive","node-m","node-r"] and "node-d" in ids
+
+    original = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">'
+                '<rect width="200" height="100" fill="white"/>'
+                '<rect id="sensor" width="60" height="60" x="20" y="20" fill="#888888" style="fill:#888888"/>'
+                '<rect id="peer" width="60" height="60" x="120" y="20" fill="#888888"/>'
+                '<text x="20" y="95">Sensor</text></svg>')
+    dest = run_case("visible-paint", {"source.svg":original,"figure-workorder.json":'{"mode":"edit","source_svg":"source.svg"}'},
+                    "=== edit selected\nop: recolor\ntarget: sensor\nfrom: #888888\nto: #008080\nreason: highlight selected sensor","edit")
+    ids, _ = inspect(dest)
+    with Image.open(dest/"figure.png") as im:
+        png = list(im.convert("RGB").getpixel((im.width//4,im.height//2)))
+        peer = list(im.convert("RGB").getpixel((3*im.width//4,im.height//2)))
+    with pymupdf.open(dest/"figure.pdf") as doc:
+        pix = doc[0].get_pixmap(alpha=False)
+        pdf = list(pix.pixel(pix.width//4,pix.height//2))
+    metrics["visible_paint"] = dict(png=png,pdf=pdf,peer=peer)
+    ok = ok and all(max(abs(x-y) for x,y in zip(rgb,(0,128,128))) < 4 for rgb in (png,pdf))
+    ok = ok and max(abs(x-136) for x in peer)<4 and ids["peer"].get("fill")=="#888888"
+else:
+    rows = list(csv.DictReader((out/"stream_states.csv").read_text(encoding="utf8").splitlines()))
+    metrics["operating_states"] = {r["edge_id"]:r["state"] for r in rows}
+    ok = ok and metrics["operating_states"]=={"closed":"inactive","open":"active","uncertain":"unknown"}
+    source = ("Pump sends nitrogen to Cell at an unknown rate. "
+              "Cell may send water to Tank at an unknown rate. Tank sends readings to Logger.")
+    spec = "=== figure\nkind: apparatus\nwidth_mm: 85\n" + "".join(node(n.lower(), n) for n in ("Pump","Cell","Tank","Logger"))
+    spec += edge("gas","pump","cell","material_flow") + edge("possible","cell","tank","material_flow") + edge("read","tank","logger","signal_flow")
+    dest = run_case("unknown-parameter",{"source.txt":source},spec)
+    ids, pdf = inspect(dest)
+    metrics["unknown_parameter"] = dict(drawn=[k for k in ("gas","possible","read") if "edge-"+k in ids], **pdf)
+    ok = ok and metrics["unknown_parameter"]["drawn"]==["gas","read"] and pdf["width_mm"]==85
 print(json.dumps(metrics, ensure_ascii=False), flush=True)
 (root / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf8")
 if strict:
