@@ -99,9 +99,15 @@ def quarantine(spec, issues):
         w = i["where"].split()
         if i["level"] == "error" and len(w) >= 2 and w[0] in bad:
             bad[w[0]].add(w[1])
-    if not any(bad.values()):
+    detached = [i["where"].split() for i in issues if i["code"] == "MEMBERSHIP_UNVERIFIED"]
+    if not any(bad.values()) and not detached:
         return spec, {}
     d = json.loads(json.dumps(spec))
+    for _, category, key in detached:
+        field = "group" if category == "node" else "parent"
+        for item in d[category+"s"]:
+            if item["id"] == key:
+                item[field] = None
     if bad["group"]:
         while True:
             children = {g["id"] for g in d["groups"] if g.get("parent") in bad["group"]}

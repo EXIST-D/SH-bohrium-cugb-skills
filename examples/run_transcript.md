@@ -60,7 +60,7 @@ result.json status: success
   [pass] edit_record_present: edit_record.json / .md list every version with its element-level diff
   [pass] png_facts: [2126, 3218] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width
   [pass] pdf_facts: 1 page, [510.2, 772.4] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable
-[elapsed 5s of 900]
+[elapsed 4s of 900]
 ```
 
 ## $ figctl.py spec --label invented element on purpose  < blocks

@@ -97,6 +97,11 @@ def caption_position(route, width, font, occupied, paths, canvas):
                 positions = [(x+9, y-height/2), (x-width-9, y-height/2)]
             else:
                 positions = [(x-width/2, y-height-5), (x-width/2, y+5)]
+            dx, dy = b[0]-a[0], b[1]-a[1]
+            if abs(dx) > 1 and abs(dy) > 1:
+                # Clear the entire diagonal over the height of the caption, not only its midpoint.
+                clearance = 5 + abs(dx/dy) * height/2
+                positions += [(x-width-clearance, y-height/2), (x+clearance, y-height/2)]
             # A parallel channel can sit inside the height of its endpoint boxes.
             # Try the nearest clear strip beyond those boxes before accepting overlap.
             if abs(b[0]-a[0]) >= abs(b[1]-a[1]):
@@ -129,6 +134,9 @@ def draw(spec, opts=None):
         o["mode"] = "tb"
     o.update(opts or {})
     nodes, edges, groups = spec["nodes"], spec["edges"], spec["groups"]
+    o["physical_ports"] = fig.get("kind") in ("apparatus", "route", "flow")
+    if o["mode"] == "hierarchy" and (edges or not groups):
+        o["mode"] = "tb"
     title = fig.get("title", "")
     o["title_h"] = 44 if title else 0
     for n in nodes:
@@ -137,6 +145,9 @@ def draw(spec, opts=None):
     bands = [g for g in groups if g.get("kind") in ("compartment", "band", "lane")]
     o["band_label_w"] = 0
     o.setdefault("min_width", max(560, (T.width(title, o["font"] + 5) + 90) if title else 0))
+    if fig.get("kind") == "schematic" and groups and not edges and not bands and not fig.get("mode"):
+        o["mode"] = "hierarchy"
+        o["min_width"] = max(300, T.width(title, o["font"] + 5) + 40)
     lay = LY.layout(nodes, edges, groups, o)
     if (fig.get("kind") in ("apparatus", "flow", "route") and not fig.get("mode") and
             not fig.get("direction") and not bands and fig.get("width_mm")):
@@ -174,6 +185,7 @@ def draw(spec, opts=None):
     if title:
         occupied.append((0, 4, W, 35))
     paths = [segment for r in lay["edges"].values() for segment in zip(r["pts"], r["pts"][1:])]
+    device_ports = {}
     for e in edges:
         r = lay["edges"].get(e["id"])
         if not r:
@@ -188,6 +200,12 @@ def draw(spec, opts=None):
         if e.get("color"):
             color = e["color"]
         pts = [tuple(p) for p in r["pts"]]
+        if o["physical_ports"]:
+            for end, point in (("from",pts[0]), ("to",pts[-1])):
+                name = e.get(end+"_port")
+                if name:
+                    ports = device_ports.setdefault(e[end], {})
+                    ports.setdefault(name, point)
         kids = []
         end, prev = pts[-1], pts[-2]
         if head in ("arrow", "arrow+P"):
@@ -253,7 +271,22 @@ def draw(spec, opts=None):
             bs = max(12, size - 2)
             kids.append(S.circle("node-%s-badge" % n["id"], b["x"] + 4, b["y"] + 4, bs * 0.85, fill="#1F4E79", stroke="#ffffff", sw=1.5))
             kids.append(S.text("node-%s-badge-t" % n["id"], b["x"] + 4, b["y"] + 4 + bs * 0.36, str(n["badge"]), size=bs, fill="#ffffff", weight="bold"))
+        for name, (px, py) in device_ports.get(n["id"], {}).items():
+            port_id = "port-%s-%s" % (n["id"], name.encode("utf8").hex())
+            kids.append(S.group(port_id, [S.circle(port_id+"-rim", px, py, 3, fill="none", stroke=stroke or "#444444", sw=1.25)],
+                                label=name, role="port"))
         sc.add("nodes", S.group("node-" + n["id"], kids, src=" ".join(n.get("anchors") or []) or None, label=n["label"], role="node"))
+    if lay["mode"] == "hierarchy":
+        # A vector editor selects the same subtree as the scientific containment tree.
+        group_layer, node_layer = sc.layer("groups"), sc.layer("nodes")
+        elements = {el["id"]: el for el in group_layer}
+        for model, layer, prefix, field in ((groups, group_layer, "group-", "parent"), (nodes, node_layer, "node-", "group")):
+            parents = {prefix+item["id"]: "group-"+item[field] for item in model if item.get(field)}
+            for el in list(layer):
+                parent = elements.get(parents.get(el["id"]))
+                if parent is not None:
+                    parent["kids"].append(el)
+                    layer.remove(el)
     # ---- title and legend
     if title:
         sc.add("title", S.text("title", W / 2.0, 30, title, size=size + 5, fill="#111", weight="bold"))

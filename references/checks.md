@@ -38,6 +38,7 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `INFLUENCE_TENTATIVE` - the source qualifies the finding; use a qualified edge and label
 - `INFLUENCE_UNVERIFIED` - a directed influence of unspecified sign needs a source predicate linking both endpoints
 - `LOCATION_CHECK` - node compartment disagrees with the cited clause
+- `MEMBERSHIP_UNVERIFIED` - the cited assertion does not establish the member's immediate container
 - `ORPHAN_NODE` - node without edges
 - `PART_OF_SAME_GROUP` - part_of arrow inside one group
 - `PROTEIN_ITALIC` - protein written in italics
@@ -48,7 +49,9 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `STEP_NUMBERING` - badges are not 1..N
 - `STEP_ORDER` - a step number goes backwards along a flow
 - `STEP_VS_SOURCE_ORDER` - step order differs from the order of the source text
+- `STREAM_INACTIVE` - the source explicitly denies the transfer
 - `STREAM_REVERSED` - stream endpoints run against the cited transfer
+- `STREAM_UNCERTAIN` - the source leaves the transfer unconfirmed
 - `STREAM_UNVERIFIED` - no single clause supports both endpoints, transfer and selected medium
 - `UPSTREAM_BELOW` - an upstream node sits in a lower compartment than its target
 

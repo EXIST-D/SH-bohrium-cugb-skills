@@ -124,6 +124,7 @@ def block_to_item(b):
     anchors, quote = split_source(f.get("source", f.get("evidence", "")))
     if kind == "node":
         return {"id": b["id"], "label": f.get("label", b["id"]), "kind": (f.get("kind") or "process").lower(), "group": f.get("group") or None, "alias": [x.strip() for x in re.split(r"[;,，；]", f.get("alias", "")) if x.strip()],
+                "membership_source": f.get("membership_source"),
                 "value": f.get("value"), "badge": f.get("badge"), "generic": f.get("generic", "").lower() in ("yes", "true", "1"), "italic": (f.get("italic", "").lower() in ("yes", "true")) if f.get("italic") else None,
                 "fill": f.get("fill"), "stroke": f.get("stroke"), "anchors": anchors, "quote": quote, "order": f.get("order"), "text_color": f.get("text_color"), "species": f.get("species"), "ack": f.get("ack"), "reason": f.get("reason")}
     if kind == "edge":
@@ -133,6 +134,7 @@ def block_to_item(b):
     if kind == "group":
         o = f.get("order")
         return {"id": b["id"], "label": f.get("label", b["id"]), "kind": (f.get("kind") or "container").lower(), "parent": f.get("parent") or None, "order": float(o) if o and re.fullmatch(r"-?\d+(\.\d+)?", o) else None,
+                "membership_source": f.get("membership_source"),
                 "anchors": anchors, "quote": quote, "fill": f.get("fill"), "place": f.get("place"), "ack": f.get("ack"), "reason": f.get("reason")}
     return f
 
@@ -457,6 +459,10 @@ def verify_spec(spec, index):
         if e.get("quote") and nlib.squash(e["quote"]) not in nlib.squash(txt):
             out.append(issue("error", "QUOTE_NOT_VERBATIM", w, "the quote is not word-for-word in its anchors"))
         u, v = nodes[e["from"]], nodes[e["to"]]
+        if kind == "schematic" and e["type"] in domain.VERBS and re.search(r"\b(?:and|but)\b", txt, re.I):
+            endpoints = [[rx for term in terms_of(n) if (rx := term_regex(term))] for n in (u, v)]
+            txt = "\n".join(domain.coordinated_assertions(fold(sent), endpoints)
+                            for line in txt.splitlines() for sent in nlib.split_sentences(line))
         if e.get("condition"):
             clauses = [clause for line in txt.splitlines() for sent in nlib.split_sentences(line) for clause in domain.separate_assertions(sent)]
             qualified = [c for c in clauses if condition_matches(c, e["condition"]) and
@@ -504,7 +510,44 @@ def verify_spec(spec, index):
             for a in bad:
                 out.append(issue("error", "BAD_ANCHOR", "group %s" % g["id"], "anchor '%s' does not exist" % a))
     out += domain_checks(spec, kind, nodes, groups, index)
+    if kind == "schematic":
+        for category, items, field in (("node", nodes, "group"), ("group", groups, "parent")):
+            for child in items.values():
+                citation = child.get("membership_source")
+                parent = groups.get(child.get(field))
+                if not citation or not parent:
+                    continue
+                anchors, quote = split_source(citation)
+                passage, bad = anchor_text(index, anchors)
+                candidates = [s for line in passage.splitlines() for s in nlib.split_sentences(line)
+                              if not quote or squash(quote) in squash(s)]
+                if bad or not any(membership_stated(s, parent, child) for s in candidates):
+                    out.append(issue("error", "MEMBERSHIP_UNVERIFIED", "membership %s %s" % (category,child["id"]),
+                                     "Cite an assertion placing this member in its immediate parent. Shown independently until verified."))
     return out
+
+
+def membership_stated(sentence, parent, child):
+    for clause in domain.separate_assertions(fold(sentence)):
+        if re.search(r"\b(?:not|never|without|may|might|could)\b|不含|不在|不属于|没有|可能|不包括|未包含", clause, re.I):
+            continue
+        for outer in terms_of(parent):
+            for inner in terms_of(child):
+                p, c = term_regex(outer), term_regex(inner)
+                if not p or not c:
+                    continue
+                for container in p.finditer(clause):
+                    for member in c.finditer(clause):
+                        if container.end() <= member.start():
+                            link = clause[container.end():member.start()]
+                            verb = re.match(r"\s*(?:contains?\b|includes?\b|comprises?\b|consists? of\b|houses?\b|包含|包括|内含|内有)", link)
+                            if verb and not re.search(r"\b(?:contains?|includes?|houses?|feeds?|sends?|is|are|has|have)\b|属于|包含|包括|内含|连接", link[verb.end():]):
+                                return True
+                        elif member.end() <= container.start():
+                            link = clause[member.end():container.start()]
+                            if re.fullmatch(r"\s*(?:(?:is |are )?(?:part of|inside|within|contained in|housed in)|belongs? to|属于|位于)(?:\s+the)?\s*", link):
+                                return True
+    return False
 
 
 def condition_matches(clause, condition):
@@ -578,7 +621,7 @@ def check_relation(e, u, v, txt, kind=None):
         sentences = [fold(s) for anchor in txt.splitlines() for s in nlib.split_sentences(anchor)]
         patterns = [[rx for t in terms_of(n) if (rx := term_regex(t))] for n in (u, v)]
         if e["type"] in domain.MEDIA:
-            problem = domain.stream_issue(e["type"], sentences, *patterns)
+            problem = domain.stream_issue(e["type"], sentences, *patterns, condition=e.get("condition"))
             return [issue("error", problem[0], w, problem[1])] if problem else []
         clauses = [part for s in sentences for part in domain.separate_assertions(s)]
         if not any(any(p.search(c) for p in patterns[0]) and any(p.search(c) for p in patterns[1]) for c in clauses):

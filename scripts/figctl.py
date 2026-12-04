@@ -309,7 +309,7 @@ CHECK_GROUPS = [
     ("source_grounding", {"NODE_NO_SOURCE", "NODE_NOT_IN_SOURCE", "EDGE_NO_SOURCE", "EDGE_NOT_IN_SOURCE", "BAD_ANCHOR", "ITEM_NO_SOURCE", "ENTITY_NOT_IN_SOURCE", "QUOTE_NOT_VERBATIM", "TABLE_MISSING", "COLUMN_MISSING", "CLAIM_WEAK_SUPPORT",
                           "EDGE_ENDPOINTS_SPLIT", "NODE_BAD_GROUP", "EDGE_BAD_ENDPOINT", "GROUP_BAD_PARENT", "NO_NODES", "NO_PANELS", "PANEL_CHART_UNKNOWN"}),
     ("relation_type_and_direction", {"RELATION_TYPE_MISMATCH", "DIRECTION_CHECK", "RELATION_NOT_STATED", "UPSTREAM_BELOW", "LOCATION_CHECK", "STEP_NUMBERING", "STEP_ORDER", "STEP_BADGE", "STEP_VS_SOURCE_ORDER", "FLOW_ISOLATED", "FLOW_NO_START_OR_END",
-                                    "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED",
+                                    "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED", "STREAM_INACTIVE", "STREAM_UNCERTAIN", "MEMBERSHIP_UNVERIFIED",
                                     "GENE_SYMBOL_CASE", "PROTEIN_ITALIC", "GENE_TO_GENE", "PART_OF_SAME_GROUP", "ORPHAN_NODE", "SELF_LOOP", "DUPLICATE_EDGE", "DUPLICATE_NODE"}),
     ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
@@ -606,6 +606,20 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
         "exceptions": exceptions,
     }
     fields = FB.contract_fields(case)
+    if res.get("mode") == "draw" and spec["figure"].get("kind") == "schematic":
+        detached = {i["where"] for i in issues if i["code"] == "MEMBERSHIP_UNVERIFIED"}
+        hierarchy = []
+        for category, objects, parent_key in (("node",spec["nodes"],"group"), ("group",spec["groups"],"parent")):
+            for item in objects:
+                parent = item.get(parent_key)
+                if not parent:
+                    continue
+                box = layout.get(category+"s",{}).get(item["id"])
+                drawn = bool(box and parent in layout.get("groups",{}) and "membership %s %s" % (category,item["id"]) not in detached)
+                hierarchy.append(dict(svg_id=category+"-"+item["id"], parent_id="group-"+parent,
+                                      membership_source=item.get("membership_source"), rendered=drawn,
+                                      nested_svg=drawn and layout.get("mode")=="hierarchy"))
+        values["content_map"]["memberships"] = hierarchy
     if spec["figure"].get("kind") in ("apparatus", "route", "flow"):
         register = os.path.join(out, "stream_register.csv")
         rendered = ((res.get("layout") or {}).get("edges") or {})
@@ -1154,11 +1168,15 @@ def make_edit(a, quiet=False):
     if plan_error:
         issues.append(FB.issue("error", "SVG_PLAN_REJECTED", "plan", plan_error))
     dpi = int((st.get("constraints") or {}).get("dpi") or 300)
+    t_src, t_cur = svgedit.load(src), svgedit.load(final_svg)
+    marker_artwork = svgedit.uses_markers(t_cur)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof))
+        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof) or marker_artwork)
     except Exception as e:  # noqa: BLE001
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
-    t_src, t_cur = svgedit.load(src), svgedit.load(final_svg)
+    marker_preview_unverified = marker_artwork and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
+    if marker_preview_unverified:
+        issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG markers in both PDF and PNG. Inspect arrowheads or rerender with Chromium, Inkscape or librsvg."))
     d = svgedit.diff(t_src, t_cur)
     facts["stats_before"], facts["stats_after"], facts["diff_vs_source"] = svgedit.stats(t_src), svgedit.stats(t_cur), {k: (v[:40] if isinstance(v, list) else v) for k, v in d.items()}
     if os.path.exists(png):
@@ -1180,8 +1198,6 @@ def make_edit(a, quiet=False):
                     "reason": o["source"]["quote"], "source": o["source"]["file"],
                     "message": "recomputed from source; see edit_proof.json"} for o in proof["operations"]]
         recs.append({"version": "bound plan", "t": now(), "applied": applied, "refused": []})
-        if (facts.get("export") or {}).get("renderer", "").startswith("pymupdf") and any(o["op"] == "reconnect" for o in proof["operations"]):
-            issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG marker arrows; inspect the PDF or rerender with Chromium, Inkscape or librsvg."))
     refused = [r for v in recs for r in v["refused"]]
     rows = []
     for v in recs:
@@ -1208,14 +1224,15 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    status = "partial" if errs or not recs or recs[-1]["refused"] or (facts.get("export") or {}).get("fonts_substituted") or any(i["code"] == "MARKER_PREVIEW_UNVERIFIED" for i in issues) else "success"
+    export_warning = marker_preview_unverified or (facts.get("export") or {}).get("fonts_substituted")
+    status = "partial" if errs or not recs or recs[-1]["refused"] or export_warning else "success"
     if not recs:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
     case = read_task_files(inp)[1]
     checks = [{"check": "source_preserved", "status": "pass" if d["preserved_fraction"] >= 0.5 or d["leaf_total_before"] <= 4 else "warn", "detail": "%.0f%% of leaf elements byte-identical to the source" % (100 * d["preserved_fraction"])},
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
               {"check": "edits_reasoned", "status": "pass", "detail": "%d applied, %d refused (every edit has a reason; numbers must come from the old text or a cited source)" % (sum(len(v["applied"]) for v in recs), len(refused))},
-              {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+              {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if export_warning else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
     if proof:
         checks.append({"check": "outside_plan_selection", "status": "pass",
                        "detail": "%d unselected elements retained across plan replay" % proof["unchanged_outside_selection"]})

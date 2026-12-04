@@ -26,6 +26,35 @@ def separate_assertions(sentence):
     return [part for part in boundaries.split(sentence) if part.strip()]
 
 
+def coordinated_assertions(sentence, endpoints):
+    """Expand an omitted English subject only for two explicit predicates on the same pair.
+
+    Used for verification only. The quoted evidence and source map retain the original text.
+    Restrict the first object to a plain noun plus an optional nominal condition. This
+    avoids carrying a subject out of a subordinate clause or through a shared negation.
+    """
+    parts = re.split(r"(\s*,?\s+\b(?:but|and)\s+)", sentence, flags=re.I)
+    if len(parts) == 1 or not all(endpoints):
+        return sentence
+    terms = ["(?:" + "|".join(rx.pattern for rx in aliases) + ")" for aliases in endpoints]
+    # Do not read "in a chamber where Sensor ..." as a nominal condition.
+    noun = r"(?!(?:that|which|where|who|while|when|if|because|and|but)\b)[\w-]+"
+    condition = r"(?:\s+(?:under|in|during|at)\s+" + noun + r"(?:\s+" + noun + r"){0,3})?"
+    for i in range(2, len(parts), 2):
+        for actor, target in (terms, terms[::-1]):
+            left = r"(?:the\s+)?(?P<actor>" + actor + r")\s+(?:directly\s+)?(?:" + PREDICATE + r")\s+(?:the\s+)?" + target + condition
+            first = re.fullmatch(left, parts[i-2].strip(), re.I)
+            second = re.search(target, parts[i], re.I)
+            if not first or not second:
+                continue
+            verb = BETWEEN.fullmatch(parts[i][:second.start()])
+            if verb and not verb["by"]:
+                parts[i-1] = "; "
+                parts[i] = first["actor"] + " " + parts[i]
+                break
+    return "".join(parts)
+
+
 def signed_claims(sentences, u_patterns, v_patterns):
     claims = set()
     for sentence in sentences:
@@ -105,7 +134,7 @@ def review_hints(index, kind, limit):
                     return
 
 
-def stream_issue(kind, sentences, u_patterns, v_patterns):
+def stream_issue(kind, sentences, u_patterns, v_patterns, condition=None):
     """Use only clauses naming both devices. Remove device names before identifying the medium."""
     evidence = set()
     for sentence in sentences:
@@ -118,6 +147,10 @@ def stream_issue(kind, sentences, u_patterns, v_patterns):
             for m in us + vs:
                 masked[m.start():m.end()] = " " * (m.end() - m.start())
             words = "".join(masked)
+            if condition:
+                # In "sends water if not sampling", negation belongs to the guard.
+                guard = r"\b(?:if|when|while)\s+" + re.escape(condition.strip()) + r"(?=\W|$)"
+                words = re.sub(guard, " ", words, flags=re.I)
             if not TRANSFER.search(words) or not re.search(MEDIA[kind], words, re.I):
                 continue
             for a in us:
@@ -128,7 +161,9 @@ def stream_issue(kind, sentences, u_patterns, v_patterns):
                         continue
                     # "B receives ... from A" / "to B from A" versus "from A to B".
                     backwards = bool(re.search(r"\b(?:from|by)\s*(?:the\s*)?$|从\s*$|由\s*$", mid))
-                    if re.search(r"\b(?:not|never)\b|没有|并未|未向", words):
+                    if re.search(r"\b(?:may|might|could|possibly|whether|unknown|unconfirmed)\b|可能|或许|尚不明确|未知|待确认", words, re.I):
+                        evidence.add("uncertain")
+                    elif re.search(r"\b(?:not|never)\b|没有|并未|未向", words):
                         evidence.add("negated")
                     else:
                         evidence.add("forward" if (a.start() < b.start()) != backwards else "reverse")
@@ -136,6 +171,10 @@ def stream_issue(kind, sentences, u_patterns, v_patterns):
         return None
     if evidence == {"reverse"}:
         return ("STREAM_REVERSED", "The stated transfer goes in the opposite direction.")
+    if evidence == {"uncertain"}:
+        return ("STREAM_UNCERTAIN", "The cited transfer is only possible or unconfirmed. Record the open connection as an exception.")
+    if evidence == {"negated"}:
+        return ("STREAM_INACTIVE", "The source denies this transfer. Preserve the inactive state in the exceptions.")
     return ("STREAM_UNVERIFIED", "Cite a clause naming both endpoints, a transfer and the specified medium (%s)." % kind)
 
 

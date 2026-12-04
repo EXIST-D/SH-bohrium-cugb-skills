@@ -145,7 +145,51 @@
   "charts": [],
   "panels": [],
   "figure_kind": "schematic",
-  "mode": "draw"
+  "mode": "draw",
+  "memberships": [
+   {
+    "svg_id": "node-s",
+    "parent_id": "group-edge",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   },
+   {
+    "svg_id": "node-g",
+    "parent_id": "group-edge",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   },
+   {
+    "svg_id": "node-db",
+    "parent_id": "group-cloud",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   },
+   {
+    "svg_id": "node-an",
+    "parent_id": "group-cloud",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   },
+   {
+    "svg_id": "group-edge",
+    "parent_id": "group-platform",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   },
+   {
+    "svg_id": "group-cloud",
+    "parent_id": "group-platform",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": false
+   }
+  ]
  },
  "compliance_checks": [
   {
@@ -231,8 +275,8 @@
   "edit_record": "/app/output/edit_record.json",
   "source_map": "/app/output/source_map.json",
   "issues": "/app/output/issues.json",
-  "generated_at": "2026-12-03T15:14:12Z",
-  "elapsed_s": 5,
+  "generated_at": "2026-12-04T04:09:17Z",
+  "elapsed_s": 4,
   "final": true,
   "constraints": {
    "formats": []

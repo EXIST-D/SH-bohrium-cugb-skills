@@ -89,6 +89,16 @@ if kind == "schematic":
     metrics["protected_equal"] = all(ET.tostring(after[k]) == ET.tostring(original[k]) for k in ("protected","caption"))
     ok = (metrics["contained"] and metrics["forward"] and metrics["arrow_at_motor"] and not metrics["reversed_drawn"] and not metrics["label_hits_node"]
           and metrics["width_mm"] == 120 and metrics["protected_equal"] and metrics["recolored"] == "#008080")
+    source = "Relay activates Motor under load but inhibits Motor in standby. Sensor senses current."
+    pairs = [("on","r","m","activates","under load"), ("off","r","m","inhibits","in standby"),
+             ("wrong-sign","r","m","activates","in standby"), ("reverse","m","r","inhibits","in standby"),
+             ("bystander","s","m","inhibits","in standby")]
+    spec = "=== figure\nkind: schematic\nwidth_mm: 120\n" + node("r","Relay") + node("m","Motor") + node("s","Sensor")
+    spec += "".join(edge(key,a,b,kind_, "condition: " + condition) for key,a,b,kind_,condition in pairs)
+    ids, _ = inspect(run_case("shared-subject", {"source.txt":source}, spec))
+    metrics["condition_labels"] = {key:" ".join("".join(ids["edge-"+key].itertext()).split())
+                                   for key,*_ in pairs if "edge-"+key in ids}
+    ok = ok and metrics["condition_labels"] == {"on":"under load","off":"in standby"}
 else:
     source = ("Pump outlet P1 sends water to Cell inlet W1 if sampling. "
               "Pump outlet P2 sends water to Cell inlet W2 if flushing. "
@@ -127,6 +137,89 @@ else:
     metrics["decision"] = ids["node-i-box"].tag.endswith("polygon")
     metrics["signed_conditions"] = [k for k in ("release","hold","false","reverse") if "edge-"+k in ids]
     ok = ok and metrics["decision"] and metrics["signed_conditions"] == ["release","hold"]
+if kind == "schematic":
+    source = ("Assembly contains the Control module. Control module contains Relay and Timer. "
+              "Cabinet contains Fuse. Display is a separate instrument.")
+    def group(key, label, parent=None):
+        return f"=== group {key}\nkind: container\nlabel: {label}\nsource: @E001\n" + (f"parent: {parent}\n" if parent else "")
+    spec = ("=== figure\nkind: schematic\nwidth_mm: 120\n"
+            + group("assembly", "Assembly") + group("control", "Control module", "assembly") + group("cab", "Cabinet")
+            + node("relay", "Relay", "control") + "membership_source: @E001\n" + node("fuse", "Fuse", "cab")
+            + node("timer", "Timer", "control") + node("display", "Display"))
+    out = run_case("assembly", {"source.txt": source}, spec)
+    ids, pdf = inspect(out)
+    svgroot = ET.parse(out / "figure.svg").getroot()
+    parent = {c.get("id"): p.get("id") for p in svgroot.iter() for c in p}
+    hierarchy = {"group-control": "group-assembly", "node-relay": "group-control",
+                 "node-timer": "group-control", "node-fuse": "group-cab"}
+    count = sum(parent.get(k) == v for k,v in hierarchy.items())
+    false_inside = [k for k in ("node-fuse-box", "node-display-box") if encloses(rect("group-assembly-box"), rect(k))]
+    metrics["assembly"] = dict(nested=count, outsiders_inside=false_inside, **pdf)
+    ok = ok and count == 4 and not false_inside and pdf["min_pt"] >= 6
+    if count == 4:
+        source_svg = (out/"figure.svg").read_text(encoding="utf8")
+        fill = ids["node-relay-box"].get("fill")
+        edit_out = run_case("assembly-edit", {"target.svg":source_svg,
+            "figure-workorder.json":'{"mode":"edit","source_svg":"target.svg"}'},
+            "=== edit highlight\nop: recolor\ntarget: group-assembly\nfrom: "+fill+
+            "\nto: #83bad9\nreason: Highlight the selected assembly", "edit")
+        edited, _ = inspect(edit_out)
+        metrics["assembly"]["children_changed"] = all(edited[k].get("fill") == "#83bad9" for k in ("node-relay-box","node-timer-box"))
+        metrics["assembly"]["peer_subtrees_equal"] = all(ET.tostring(edited[k]) == ET.tostring(ids[k]) for k in ("group-cab","node-display"))
+        ok = ok and metrics["assembly"]["children_changed"] and metrics["assembly"]["peer_subtrees_equal"]
+    bad = spec.replace(node("display", "Display"), node("display", "Display", "control") + "membership_source: @E001\n")
+    ids, _ = inspect(run_case("disputed-membership", {"source.txt":source}, bad))
+    metrics["unsupported_membership_detached"] = ("node-display" in ids
+        and "node-display" not in {el.get("id") for el in ids["group-control"].iter()}
+        and not encloses(rect("group-control-box"), rect("node-display-box")))
+    ok = ok and metrics["unsupported_membership_detached"]
+else:
+    source = ("Pump outlet P1 sends water to Cell inlet W1 if sampling. "
+              "Pump outlet P1 sends water to Tank inlet T1 if flushing. Cell sends readings to Logger.")
+    spec = "=== figure\nkind: apparatus\nwidth_mm: 85\n" + "".join(node(n.lower(), n) for n in ("Pump", "Cell", "Tank", "Logger"))
+    spec += edge("sample", "pump", "cell", "material_flow", "from_port: P1\nto_port: W1\ncondition: sampling")
+    spec += edge("flush", "pump", "tank", "material_flow", "from_port: P1\nto_port: T1\ncondition: flushing")
+    spec += edge("data", "cell", "logger", "signal_flow")
+    out = run_case("shared-nozzle", {"source.txt": source}, spec)
+    ids, pdf = inspect(out)
+    def start(key):
+        el = ids["edge-"+key+"-line"]
+        return (el.get("points").split()[0] if el.get("points") else el.get("x1")+","+el.get("y1"))
+    points = [start(k) for k in ("sample", "flush")]
+    metrics["nozzle"] = dict(points=points, drawn=all("edge-"+k in ids for k in ("sample","flush","data")), **pdf)
+    def shaft_part(key):
+        el = ids["edge-"+key+"-line"]
+        if el.get("points"):
+            pts = [tuple(map(float,p.split(","))) for p in el.get("points").split()]
+        else:
+            pts = [(float(el.get("x"+i)),float(el.get("y"+i))) for i in ("1","2")]
+        return zip(pts,pts[1:])
+    def hits_caption(p, q, box):
+        lo, hi = 0., 1.
+        for u,v,left,width in zip(p,q,("x","y"),("width","height")):
+            l = float(box.get(left)); r = l+float(box.get(width))
+            if u == v:
+                if not l < u < r:
+                    return False
+            else:
+                a,b = sorted(((l-u)/(v-u),(r-u)/(v-u)))
+                lo,hi = max(lo,a),min(hi,b)
+        return lo < hi
+    hits = [(cap,key) for cap in ("sample","flush") for key in ("sample","flush","data")
+            if any(hits_caption(p,q,ids["edge-"+cap+"-label-bg"]) for p,q in shaft_part(key))]
+    metrics["nozzle"]["labels_covering_shafts"] = hits
+    ok = ok and not hits and len(set(points)) == 1 and metrics["nozzle"]["drawn"] and pdf["min_pt"] >= 6
+    source = ("Pump sends water to Cell if not flushing. Pump does not send water to Tank. "
+              "Cell may send readings to Logger.")
+    spec = "=== figure\nkind: apparatus\nwidth_mm: 85\n" + "".join(node(n.lower(), n) for n in ("Pump","Cell","Tank","Logger"))
+    spec += edge("open","pump","cell","material_flow","condition: not flushing")
+    spec += edge("closed","pump","tank","material_flow") + edge("uncertain","cell","logger","signal_flow")
+    out = run_case("states", {"source.txt":source}, spec)
+    ids, _ = inspect(out)
+    issues = json.loads((out / "issues.json").read_text(encoding="utf8"))
+    metrics["states"] = dict(drawn=[k for k in ("open","closed","uncertain") if "edge-"+k in ids],
+                             exceptions=sorted(i["code"] for i in issues if i["code"] in ("STREAM_INACTIVE","STREAM_UNCERTAIN")))
+    ok = ok and metrics["states"] == {"drawn":["open"], "exceptions":["STREAM_INACTIVE","STREAM_UNCERTAIN"]}
 print(json.dumps(metrics, ensure_ascii=False), flush=True)
 (root / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf8")
 if strict:

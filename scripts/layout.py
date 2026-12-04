@@ -181,6 +181,78 @@ def _group_chain(gid, groups):
     return chain
 
 
+def _pack_hierarchy(nodes, groups, boxes, o):
+    """Measure each subtree before placing it. Unassigned nodes are root siblings."""
+    children = {}
+    group_boxes = {}
+    for g in sorted(groups, key=lambda g: g.get("order") or 0):
+        children.setdefault(g.get("parent"), []).append(("group", g["id"]))
+    for n in nodes:
+        children.setdefault(n.get("group"), []).append(("node", n["id"]))
+    group_map = {g["id"]: g for g in groups}
+    offsets = {}
+    gap = 2 * o["font"]
+
+    def measure(gid):
+        sizes = []
+        for kind, key in children.get(gid, []):
+            if kind == "group":
+                w, h = measure(key)
+            else:
+                w, h = boxes[key]["w"], boxes[key]["h"]
+            sizes.append((kind, key, w, h))
+        pad = o["group_pad"] if gid is not None else o["margin"] * .5
+        heading = max(24, 1.6 * o["font"]) if gid is not None else o["title_h"]
+        label_width = T.width(group_map[gid]["label"], o["font"] - 1) + 8 if gid is not None else 0
+        choices = []
+        for columns in range(1, min(4, max(1, len(sizes))) + 1):
+            positions, widest, y = [], 0, pad + heading
+            for start in range(0, len(sizes), columns):
+                row = sizes[start:start+columns]
+                x = pad
+                for kind, key, w, h in row:
+                    positions.append((kind, key, x, y))
+                    x += w + gap
+                widest = max(widest, x - pad - gap)
+                y += max(item[3] for item in row) + gap
+            w = 2 * pad + max(widest, label_width)
+            h = y + pad - (gap if sizes else 0)
+            choices.append((max(w, 1.32*h), w*h, w, h, positions))
+            if 1 < columns < len(sizes):
+                stacks = [[] for _ in range(columns)]
+                heights = [0.] * columns
+                for item in sizes:
+                    col = min(range(columns), key=heights.__getitem__)
+                    stacks[col].append(item)
+                    heights[col] += item[3] + gap
+                x, positions = pad, []
+                for stack in stacks:
+                    y = pad + heading
+                    for kind, key, w, h in stack:
+                        positions.append((kind, key, x, y))
+                        y += h + gap
+                    x += max(item[2] for item in stack) + gap
+                w = max(x-gap+pad, 2*pad+label_width)
+                h = 2*pad + heading + max(heights) - gap
+                choices.append((max(w, 1.32*h), w*h, w, h, positions))
+        _, _, w, h, offsets[gid] = min(choices, key=lambda v: v[:2])
+        if gid is not None:
+            group_boxes[gid] = dict(w=w, h=h, kind=group_map[gid].get("kind"), band=False)
+        return w, h
+
+    def place(gid, left, top):
+        for kind, key, dx, dy in offsets[gid]:
+            x, y = left + dx, top + dy
+            box = group_boxes[key] if kind == "group" else boxes[key]
+            box.update(x=x, y=y)
+            if kind == "group":
+                place(key, x, y)
+
+    width, height = measure(None)
+    place(None, 0, 0)
+    return group_boxes, width, height
+
+
 def layout(nodes, edges, groups, opts):
     o = {"mode": "tb", "font": 15, "max_w": 170, "gap_x": 46, "gap_y": 64, "margin": 40, "group_pad": 22, "legend_h": 0, "title_h": 0, "band_pad": 18, "band_label_w": 0}
     o.update(opts or {})
@@ -219,7 +291,9 @@ def layout(nodes, edges, groups, opts):
         bands = sorted([g["id"] for g in groups if g.get("kind") in ("compartment", "band", "lane")], key=lambda g: gorder[g])
         if not bands:
             mode = "tb"
-    if mode == "bands":
+    if mode == "hierarchy":
+        gbox, W, H = _pack_hierarchy(nodes, groups, boxes, o)
+    elif mode == "bands":
         members = {b: [] for b in bands}
         loose = []
         for i in ids:
@@ -362,7 +436,7 @@ def layout(nodes, edges, groups, opts):
                 W, H = x - gx + o["margin"], H0 + 2 * o["margin"] + o["title_h"]
                 gbox = {}
     # container groups (everything that is not a band/lane): bbox around members + padding, children first
-    for g in sorted(groups, key=lambda g: -len(_group_chain(g["id"], gmap))):
+    for g in sorted((g for g in groups if mode != "hierarchy"), key=lambda g: -len(_group_chain(g["id"], gmap))):
         if g.get("kind") in ("compartment", "band", "lane") and mode in ("bands", "lr") and g["id"] in gbox:
             continue
         mem = [i for i in ids if g["id"] in _group_chain(nmap[i].get("group"), gmap)]
@@ -433,12 +507,19 @@ def layout(nodes, edges, groups, opts):
 # ------------------------------------------------------------------------------------------------ routing
 def _seg_hits_box(p, q, b, pad=3):
     x0, y0, x1, y1 = b["x"] - pad, b["y"] - pad, b["x"] + b["w"] + pad, b["y"] + b["h"] + pad
-    steps = 24
-    for k in range(1, steps):
-        x, y = p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps
-        if x0 < x < x1 and y0 < y < y1:
-            return True
-    return False
+    if x0 >= x1 or y0 >= y1 or p == q:
+        return False
+    start, end = 0., 1.
+    for a, z, low, high in ((p[0], q[0], x0, x1), (p[1], q[1], y0, y1)):
+        if a == z:
+            if not low < a < high:
+                return False
+            continue
+        enter, leave = sorted(((low-a)/(z-a), (high-a)/(z-a)))
+        start, end = max(start, enter), min(end, leave)
+        if start >= end:
+            return False
+    return True
 
 
 def _anchor(b, side, k=0, n=1):
@@ -461,6 +542,10 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
     horizontal = mode == "lr"
     use = {}
     plan = []
+    votes = {}
+    def endpoint(edge, end):
+        name = edge.get(end + "_port") if o.get("physical_ports") else None
+        return (edge[end], "port", name) if name else (edge[end], end, edge["id"])
     for e in edges:
         a, b = boxes.get(e["from"]), boxes.get(e["to"])
         if not a or not b or e["from"] == e["to"]:
@@ -472,21 +557,31 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
         else:
             s1, s2 = ("b", "t") if dy >= 0 else ("t", "b")
         plan.append((e, s1, s2))
-        use.setdefault((e["from"], s1), []).append(e["id"])
-        use.setdefault((e["to"], s2), []).append(e["id"])
+        for end, side in (("from", s1), ("to", s2)):
+            counts = votes.setdefault(endpoint(e, end), {})
+            counts[side] = counts.get(side, 0) + 1
+    sides = {key: min(counts, key=lambda side: (-counts[side], side)) for key, counts in votes.items()}
+    for key, side in sides.items():
+        use.setdefault((key[0], side), []).append(key)
+    for keys in use.values():
+        if any(key[1] == "port" for key in keys):
+            keys.sort()
     routes = {}
     lanes = {"n": 0}
     lane_step = 48 if any(e.get("label") for e in edges) else 22
-    for e, s1, s2 in plan:
+    for e, suggested_start, suggested_end in plan:
         a, b = boxes[e["from"]], boxes[e["to"]]
-        k1, n1 = use[(e["from"], s1)].index(e["id"]), len(use[(e["from"], s1)])
-        k2, n2 = use[(e["to"], s2)].index(e["id"]), len(use[(e["to"], s2)])
+        start, end = endpoint(e, "from"), endpoint(e, "to")
+        s1, s2 = sides[start], sides[end]
+        k1, n1 = use[(e["from"], s1)].index(start), len(use[(e["from"], s1)])
+        k2, n2 = use[(e["to"], s2)].index(end), len(use[(e["to"], s2)])
         p, q = _anchor(a, s1, k1, n1), _anchor(b, s2, k2, n2)
         obstacles = {nid: bb for nid, bb in boxes.items() if nid not in (e["from"], e["to"])}
         obstacles.update(headers or {})
         pts = [p, q]
         through = [nid for nid, bb in obstacles.items() if _seg_hits_box(p, q, bb)]
-        if through:
+        fixed_turn = (s1, s2) != (suggested_start, suggested_end)
+        if through or fixed_turn:
             if s1 in ("b", "t"):
                 my = (p[1] + q[1]) / 2.0
                 cand = [[p, (p[0], my), (q[0], my), q]]
@@ -504,15 +599,28 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
                     qx = q[0] + (-14 if s2 == "l" else 14)
                     for y in (min(a["y"], b["y"]) - off, max(a["y"] + a["h"], b["y"] + b["h"]) + off):
                         cand.append([p, (px, p[1]), (px, y), (qx, y), (qx, q[1]), q])
+            if fixed_turn:
+                def stub(point, side):
+                    dx, dy = {"t": (0,-14), "b": (0,14), "l": (-14,0), "r": (14,0)}[side]
+                    return point[0]+dx, point[1]+dy
+                u, v = stub(p, s1), stub(q, s2)
+                cand = [[p, u, bend, v, q] for bend in ((u[0],v[1]), (v[0],u[1]))]
+                for x in (min(a["x"], b["x"])-20, max(a["x"]+a["w"], b["x"]+b["w"])+20):
+                    cand.append([p,u,(x,u[1]),(x,v[1]),v,q])
+                for y in (min(a["y"], b["y"])-20, max(a["y"]+a["h"], b["y"]+b["h"])+20):
+                    cand.append([p,u,(u[0],y),(v[0],y),v,q])
             best = None
             for c in cand:
+                c = [pt for i, pt in enumerate(c) if i == 0 or pt != c[i-1]]
                 segments = list(zip(c, c[1:]))
                 hit = [nid for nid, bb in obstacles.items() if any(_seg_hits_box(i, j, bb) for i, j in segments)]
                 outside = bounds and any(x < 2 or x > bounds[0]-2 or y < 2 or y > bounds[1]-2 for x, y in c)
                 crosses = sum(_intersect(i, j, aa, bb) for r in routes.values() for aa, bb in zip(r["pts"], r["pts"][1:]) for i, j in segments)
-                score = (bool(outside), len(hit), crosses, sum(math.dist(i, j) for i, j in segments))
+                clipped = [key for key, box in ((e["from"],a), (e["to"],b)) if not box.get("diamond")
+                           and any(_seg_hits_box(i,j,box,pad=-.01) for i,j in segments)]
+                score = (bool(outside), len(clipped)+len(hit), crosses, sum(math.dist(i, j) for i, j in segments))
                 if best is None or score < best[0]:
-                    best = (score, c, hit)
+                    best = (score, c, hit+clipped)
             _, pts, through = best
             if len(pts) > 4:
                 lanes["n"] += 1

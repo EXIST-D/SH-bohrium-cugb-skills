@@ -30,6 +30,21 @@ def local(el):
     return etree.QName(el).localname if isinstance(el.tag, str) else ""
 
 
+def uses_markers(tree):
+    """Recognize SVG presentation attributes and marker declarations in inline or embedded CSS."""
+    properties = ("marker", "marker-start", "marker-mid", "marker-end")
+    declaration = re.compile(r"(?:^|[;{])\s*marker(?:-start|-mid|-end)?\s*:\s*(?:url|var)\s*\(", re.I)
+    for el in tree.getroot().iter():
+        if not isinstance(el.tag, str):
+            continue
+        if any(el.get(key, "").strip().lower().startswith(("url(", "var(")) for key in properties):
+            return True
+        css = "".join(el.itertext()) if local(el) == "style" else el.get("style", "")
+        if declaration.search(re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+            return True
+    return False
+
+
 def elements(tree):
     """list of (locator, element) for every drawn element in document order; locator = id or tag[n]"""
     root = tree.getroot()
