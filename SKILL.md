@@ -11,6 +11,9 @@ evidence can support, the **seconds** must add up to the talk, the **question ba
 **what you left out** is recorded. The deck is built inside the template, rendered for real, and `result.json` says exactly what was and was not verified.
 Nothing calls a model or the network. Not for: reading the paper for you, polishing prose, drawing new figures.
 
+
+Before finalizing, read time_plan.md against the original workorder. Protect any explicit Q&A allocation. Rehearse the notes and transitions against each cumulative time, shorten the longest overruns, and re-ingest. Backup slides stay outside the main clock.
+
 ## Working with batches
 
 Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.

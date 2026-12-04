@@ -186,6 +186,10 @@ def extract_constraints(case, workorder, taskmd):
         last = p[-1].lower() if p else ""
         if isinstance(v, bool):
             continue
+        if last in ("qa_seconds", "q_and_a_seconds", "discussion_seconds", "qa_minutes", "discussion_minutes"):
+            if isinstance(v, (int, float)) and v >= 0:
+                setc("qa_seconds", round(v * (60 if last.endswith("minutes") else 1)), "%s:%s" % (src, ".".join(p)))
+            continue
         if isinstance(v, (int, float)) and 3 <= v <= 80 and re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
             setc("total_slides", int(v), "%s:%s" % (src, ".".join(p)))
         if isinstance(v, (int, float)) and 1 <= v <= 240 and re.search(r"minute|duration|time_?limit|talk_?time|min$", last):

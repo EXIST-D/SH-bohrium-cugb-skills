@@ -145,7 +145,9 @@ def check_talk(plan, ix, constraints, limits):
     brief = plan.get("brief") or {}
     slides = plan["slides"]
     main = _main(slides)
-    minutes = brief.get("minutes") or (constraints or {}).get("duration_min")
+    minutes = (constraints or {}).get("duration_min") or brief.get("minutes")
+    if minutes and brief.get("minutes") and minutes != brief["minutes"]:
+        add("error", "BRIEF_DURATION_CONFLICT", "workorder allows %g min; correct the %g min brief and rehearse again" % (minutes, brief["minutes"]))
     miss = [k for k, v in (("goal", brief.get("goal")), ("audience", brief.get("audience")), ("expertise", brief.get("expertise")), ("minutes", minutes)) if not v]
     if miss:
         add("error", "BRIEF_INCOMPLETE", "the brief lacks: %s (send `=== brief`: goal, success_test, audience, expertise, concerns, minutes)" % ", ".join(miss))
@@ -161,6 +163,9 @@ def check_talk(plan, ix, constraints, limits):
     if nos:
         add("warn", "NO_SECONDS", "no `seconds:` on slides %s: the time budget cannot be checked" % ", ".join(nos))
     total_s = sum(v for _, v in secs if v)
+    reserve = (constraints or {}).get("qa_seconds", 0)
+    if minutes and reserve and total_s + reserve > minutes * 60:
+        add("error", "QA_RESERVE_OVERRUN", "main slides use %d s, with %d s reserved for discussion: cut %d s from the talk" % (total_s, reserve, total_s + reserve - minutes * 60))
     if minutes and total_s:
         r = total_s / (minutes * 60.0)
         if r > 1.1 or r < 0.7:
@@ -286,21 +291,26 @@ def slide_numbers(plan):
 
 def time_plan(plan, constraints):
     brief = plan.get("brief") or {}
-    minutes = brief.get("minutes") or (constraints or {}).get("duration_min")
+    minutes = (constraints or {}).get("duration_min") or brief.get("minutes")
+    reserve = (constraints or {}).get("qa_seconds", 0)
     nums = slide_numbers(plan)
     rows, tot = [], 0
     for x in planlib.order_slides(plan["slides"]):
         sec = x.get("seconds")
         if x["role"] != "backup" and sec:
             tot += sec
-        rows.append({"slide": nums[x["id"]], "id": x["id"], "role": x["role"], "seconds": sec, "backup": x["role"] == "backup", "title": x["title"]})
-    return {"minutes": minutes, "budget_s": int(minutes * 60) if minutes else None, "planned_s": tot, "ratio": round(tot / (minutes * 60), 2) if minutes and tot else None, "slides": rows}
+        notes = " ".join(filter(None, (x.get("notes"), x.get("transition"))))
+        cjk = re.findall(r"[\u3400-\u9fff]", notes)
+        words = re.findall(r"\b[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*\b", notes)
+        estimate = round(60 * (len(cjk) / CPM_ZH + len(words) / WPM_EN))
+        rows.append({"slide": nums[x["id"]], "id": x["id"], "role": x["role"], "seconds": sec, "estimated_voice_s": estimate, "main_end_s": tot if x["role"] != "backup" else None, "backup": x["role"] == "backup", "title": x["title"]})
+    return {"minutes": minutes, "budget_s": int(minutes * 60) if minutes else None, "discussion_s": reserve, "margin_s": round(minutes*60 - tot - reserve) if minutes else None, "planned_s": tot, "ratio": round(tot / (minutes * 60), 2) if minutes and tot else None, "slides": rows}
 
 
 def time_md(tp):
-    out = ["# Time plan", "", "Talk: %s min (%s s) | planned on main slides: %s s | ratio %s" % (tp["minutes"], tp["budget_s"], tp["planned_s"], tp["ratio"]), "", "| # | id | role | seconds | title |", "|-|-|-|-|-|"]
+    out = ["# Time plan", "", "Session %s min. Main slides %s s. Discussion %s s. Remaining %s s." % (tp["minutes"], tp["planned_s"], tp["discussion_s"], tp["margin_s"]), "", "Voice estimates use %g English words/min or %g Chinese characters/min. Rehearse visuals and pauses separately." % (WPM_EN, CPM_ZH), "", "| # | id | role | slot (s) | estimated voice (s) | cumulative main (s) | title |", "|-|-|-|-|-|-|-|"]
     for r in tp["slides"]:
-        out.append("| %d | %s | %s | %s | %s |" % (r["slide"], r["id"], r["role"], r["seconds"] if r["seconds"] is not None else "-", r["title"].replace("|", "/")[:60]))
+        out.append("| %d | %s | %s | %s | %s | %s | %s |" % (r["slide"], r["id"], r["role"], r["seconds"] if r["seconds"] is not None else "-", r["estimated_voice_s"], r["main_end_s"] if not r["backup"] else "-", r["title"].replace("|", "/")[:60]))
     return "\n".join(out) + "\n"
 
 
