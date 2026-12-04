@@ -7,11 +7,111 @@ Needs python-pptx + lxml. Nothing here calls a model.
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import re
+from collections import Counter, defaultdict
 
 EMU_PT = 12700
 NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main", "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+
+
+def _sample_key(element, part):
+    """Compare drawing geometry, theme styles, literal text and image bytes across samples."""
+    from lxml import etree
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    node = copy.deepcopy(element)
+    if node.xpath(".//a:fld | .//a:hlinkClick | .//a:hlinkHover"):
+        return None
+    for child in node.iter():
+        if child.tag == "{%s}cNvPr" % NS["p"]:
+            child.attrib.pop("id", None)
+            child.attrib.pop("name", None)
+        elif child.tag.endswith("}creationId"):
+            child.attrib.clear()
+        for key, rid in list(child.attrib.items()):
+            if key.startswith("{%s}" % NS["r"]):
+                if rid not in part.rels:
+                    return None
+                rel = part.rels[rid]
+                if rel.is_external or rel.reltype != RT.IMAGE:
+                    return None
+                child.set(key, hashlib.sha256(rel.target_part.blob).hexdigest())
+    return hashlib.sha256(etree.tostring(node, method="c14n", exclusive=True)).hexdigest()
+
+
+def _sample_edge(shape, width, height):
+    """Leave research objects in the main content area to the current source deck."""
+    if shape.is_placeholder or shape._element.tag not in ("{%s}sp" % NS["p"], "{%s}pic" % NS["p"]):
+        return False
+    x, y, w, h = shape.left, shape.top, shape.width, shape.height
+    if any(v is None for v in (x, y, w, h)) or not w or not h:
+        return False
+    if x < -0.01 * width or y < -0.01 * height or x+w > 1.01*width or y+h > 1.01*height:
+        return False
+    text = shape.text.strip() if shape.has_text_frame else ""
+    if re.search(r"\b(sample|lorem ipsum|placeholder)\b|示例|占位", text, re.I) or re.fullmatch(r"[\s\d/·.–-]+", text):
+        return False
+    return (y+h <= 0.15*height or y >= 0.85*height or x+w <= 0.12*width or x >= 0.88*width
+            or (not text and w >= 0.99*width and h >= 0.99*height
+                and bool(shape._element.xpath("./p:spPr/a:prstGeom[@prst='rect']"))))
+
+
+def sample_designs(prs):
+    """Keep consensus per exact layout part, before the sample slides are removed."""
+    pages = defaultdict(list)
+    for n, slide in enumerate(prs.slides, 1):
+        pieces = []
+        bg = slide._element.cSld.find("{%s}bg" % NS["p"])
+        if bg is not None:
+            pieces.append(("slide background", bg, True))
+        for shape in slide.shapes:
+            if _sample_edge(shape, prs.slide_width, prs.slide_height):
+                # A lone anonymous object is insufficient evidence of an institutional design.
+                explicit = bool(re.search(r"\blogo\b|wordmark|letterhead|brand|徽标|校徽|单位标识", shape.name, re.I))
+                pieces.append((shape.name, shape._element, explicit))
+        parts = []
+        for name, element, explicit in pieces:
+            key = _sample_key(element, slide.part)
+            if key:
+                parts.append((key, name, element, slide.part, explicit))
+        pages[slide.slide_layout.part.partname].append((n, parts))
+    designs = {}
+    for layout_name, examples in pages.items():
+        common = Counter(x[0] for x in examples[0][1])
+        for _, objects in examples[1:]:
+            common &= Counter(x[0] for x in objects)
+        kept = []
+        for key, name, element, part, explicit in examples[0][1]:
+            if common[key] and (len(examples) > 1 or explicit):
+                kept.append((name, element, part))
+                common[key] -= 1
+        designs[layout_name] = ([p for p, _ in examples], kept)
+    return designs
+
+
+def apply_sample_design(slide, designs):
+    """Rebind template images to this slide and put the verified design behind its content."""
+    source_pages, objects = designs.get(slide.slide_layout.part.partname, ([], []))
+    copied = []
+    tree = slide.shapes._spTree
+    behind_content = 2  # required non-visual and group properties precede drawable shapes
+    for name, element, src in objects:
+        node = copy.deepcopy(element)
+        for child in node.iter():
+            for key, rid in list(child.attrib.items()):
+                if key.startswith("{%s}" % NS["r"]):
+                    rel = src.rels[rid]
+                    child.set(key, slide.part.relate_to(rel.target_part, rel.reltype))
+        if node.tag == "{%s}bg" % NS["p"]:
+            slide._element.cSld.insert(0, node)
+        else:
+            node.xpath(".//p:cNvPr")[0].set("id", str(slide.shapes._next_shape_id))
+            tree.insert(behind_content, node)
+            behind_content += 1
+        copied.append(name)
+    return {"example_pages": source_pages, "retained": copied}
 
 
 def _theme(master):

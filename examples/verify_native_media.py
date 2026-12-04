@@ -74,11 +74,44 @@ def make_source(path, external_endpoint=False):
     prs.save(path)
 
 
+def add_sample_slides(template):
+    """Some institutions put the publication imprint on example slides, outside layouts."""
+    from pptx.dml.color import RGBColor
+    from pptx.util import Pt
+    prs = Presentation(template)
+    logo = io.BytesIO()
+    symbol = Image.new("RGB", (65, 40), "#176d72")
+    ImageDraw.Draw(symbol).polygon(((10, 30), (26, 8), (42, 30)), fill="#ffffff")
+    symbol.save(logo, "PNG")
+    for n in range(2):
+        slide = prs.slides.add_slide(prs.slide_layouts[5])
+        slide.shapes.title.text = "SAMPLE CONTENT %d" % n
+        bg = slide.background.fill
+        bg.solid()
+        bg.fore_color.rgb = RGBColor.from_string("F2F6F3")
+        band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(7.04), prs.slide_width, Inches(0.46))
+        band.fill.solid()
+        band.fill.fore_color.rgb = RGBColor.from_string("D7EAE2")
+        band.line.fill.background()
+        logo.seek(0)
+        slide.shapes.add_picture(logo, Inches(0.3), Inches(7.10), Inches(0.43), Inches(0.27))
+        footer = slide.shapes.add_textbox(Inches(0.8), Inches(7.06), Inches(3.8), Inches(0.36))
+        rr = footer.text_frame.paragraphs[0].add_run()
+        rr.text = "Oakfield Research Forum"
+        rr.font.size = Pt(12)
+        # Repeating sample data in the middle must never become a design element.
+        slide.shapes.add_textbox(Inches(3), Inches(2), Inches(3), Inches(1)).text = "SAMPLE DATA 999"
+        # Different footer text on each example is not a recurring brand imprint.
+        slide.shapes.add_textbox(Inches(7), Inches(7.04), Inches(3), Inches(.4)).text = "Sample batch %d" % n
+    prs.save(template)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workdir", type=Path)
     parser.add_argument("--skill", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--external-endpoint", action="store_true")
+    parser.add_argument("--sample-branding", action="store_true")
     args = parser.parse_args()
     root = args.workdir.resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -89,6 +122,8 @@ def main():
     template = artifacts / "target-template.pptx"
     make_source(source, args.external_endpoint)
     subprocess.run([sys.executable, str(Path(__file__).with_name("make_example_template.py")), str(template)], check=True)
+    if args.sample_branding:
+        add_sample_slides(template)
     (artifacts / "slide-workorder.json").write_text(json.dumps(dict(mode="adapt", total_slides=3)), encoding="utf-8")
     (inp / "case.json").write_text(json.dumps(dict(case_id="native-media-fixture")), encoding="utf-8")
     cmd = [sys.executable, str(args.skill / "scripts/pslide.py"), "--input", str(inp),
@@ -119,6 +154,22 @@ def main():
     mapping = json.loads((out / "mapping.json").read_text(encoding="utf-8"))
     report = json.loads((out / "result.json").read_text(encoding="utf-8"))
     media = mapping["slides"][2]["media"]
+    if args.sample_branding:
+        from pptx.dml.color import RGBColor
+        checks["sample_background"] = all(not sl.follow_master_background and
+            sl.background.fill.fore_color.rgb == RGBColor.from_string("F2F6F3") for sl in adapted.slides)
+        checks["sample_footer_and_counterexamples"] = all(
+            "Oakfield Research Forum" in page and "SAMPLE DATA" not in page
+            and "SAMPLE CONTENT" not in page and "Sample batch" not in page for page in text)
+        sample = Presentation(template).slides[0]
+        logo = next(sh for sh in sample.shapes if sh.shape_type == MSO_SHAPE_TYPE.PICTURE)
+        checks["logo_bytes_and_position"] = all(any(sh.shape_type == MSO_SHAPE_TYPE.PICTURE and
+            sh.image.blob == logo.image.blob and (sh.left, sh.top) == (logo.left, logo.top)
+            for sh in sl.shapes) for sl in adapted.slides)
+        with pymupdf.open(out / "presentation.pdf") as pdf:
+            checks["rendered_background_and_strip"] = all(
+                max(abs(a-b) for a,b in zip(page.get_pixmap().pixel(8, y), rgb)) < 4
+                for page in pdf for y, rgb in [(8, (242, 246, 243)), (int(page.rect.height)-5, (215, 234, 226))])
     groups = [sh for sh in adapted.slides[2].shapes if sh.shape_type == MSO_SHAPE_TYPE.GROUP]
     if args.external_endpoint:
         checks["cross_group_reference_reported"] = (

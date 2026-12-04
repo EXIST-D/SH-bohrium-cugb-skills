@@ -9,6 +9,9 @@ Inputs: a **starting deck** (`starting-deck.pptx`) and a **target template** (`t
 The tool rebuilds the deck **inside the template** (never edits the old master), then checks that it is true: template layouts really used, inheritance real, deck consistent, content preserved, export matching.
 No paper and no template? See "Other modes". Nothing calls a model or the network.
 
+
+Inspect sample slides before adaptation. Repeated edge artwork and consistent slide backgrounds on the same target layout can carry the institution branding. After rendering, compare the background, logo placement and footer text. Keep sample body content out of the delivered pages.
+
 ## Working with batches
 
 For a chart or table in the starting deck, run `prepare` and read `content_preservation.md` after the final edit. The adapter carries the chart part and its workbook into the target package, preserves table column proportions and merged headings, then reopens the saved deck to compare chart instructions, workbook content and table grids. Chart caches alone cannot establish that PowerPoint's Edit Data operation will work. External workbook links retain their original target and require that target to remain available. A chart dependency outside the supported chart, style, theme, drawing, image and workbook parts goes through the existing render fallback and is recorded.

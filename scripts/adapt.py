@@ -287,6 +287,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
     overrides = overrides or {}
     prs = Presentation(tpl_path)
     tm = tpl.analyze_prs(prs, tpl_path)
+    designs = tpl.sample_designs(prs)
     if len(prs.slides):
         build._remove_slides(prs)
     zh = any(nlib.cjk_ratio(s["title"] + " ".join(p["text"] for p in s["paras"])) > 0.3 for s in src["slides"])
@@ -310,6 +311,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         rec["layout"] = layout.name
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
         sl = prs.slides.add_slide(layout)
+        rec["template_sample_design"] = tpl.apply_sample_design(sl, designs)
         if build.fix_inherited_geometry(sl, layout):
             rec["fallbacks"].append("layout '%s' gives two placeholders the same idx: the body's own box was written on the slide" % layout.name)
         phs = list(sl.placeholders)
