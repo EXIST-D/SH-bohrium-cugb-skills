@@ -307,7 +307,7 @@ def write_datamap(out_dir, datamap):
         for m in dm:
             rows.append({"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
                          "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
-                         "sample_rows": m.get("sample_rows")})
+                         "sample_rows": m.get("sample_rows"), "endpoint_cells": m.get("limit_cells"), "source_bounds": m.get("limits"), "bounds_read_back_from_stem": m.get("read_limits")})
     if not rows:
         return None
     with open(os.path.join(out_dir, "datamap.json"), "w", encoding="utf-8") as fh:

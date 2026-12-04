@@ -136,7 +136,11 @@ def load(cfg, index, issues, cid):
         xcol = xcol or t["header"][0]
         ycols = ycols or [h for h in t["header"] if sq(h) != sq(xcol)]
     err_kw = (cfg.get("agg") or "").lower() == "mean" and (cfg.get("error") or "").lower() in ("sd", "sem")
-    for c in [xcol] + ycols + [cfg.get("series"), cfg.get("sample"), None if err_kw else cfg.get("error"), cfg.get("sig")]:
+    columns = [cfg.get("low"), cfg.get("high")]
+    if any(columns) and (not all(columns) or len(ycols) != 1 or cfg.get("error") or cfg.get("agg") or cfg.get("type") not in ("bar", "scatter", "line") or cfg.get("error_kind", "").lower() not in ("ci95", "range")):
+        issues.append(issue("error", "INTERVAL_SPEC", "chart " + cid, "low and high need one measured y column, a stated ci95 or range, and unaggregated data"))
+        return None
+    for c in [xcol] + ycols + columns + [cfg.get("series"), cfg.get("sample"), None if err_kw else cfg.get("error"), cfg.get("sig")]:
         if c:
             for part in re.split(r"[;,，]", c):
                 if part.strip() and col_index(t, part.strip()) is None:
@@ -149,6 +153,13 @@ def load(cfg, index, issues, cid):
     ei = None if err_kw else col_index(t, cfg.get("error"))
     gi = col_index(t, cfg.get("sig"))
     sample_col = col_index(t, cfg.get("sample"))
+    endpoints = [col_index(t, c) for c in columns] if all(columns) else []
+    if endpoints:
+        value_col = col_index(t, ycols[0])
+        units_used = {t["units"].get(t["header"][i]) for i in [value_col, *endpoints]} - {None, ""}
+        if len({value_col, *endpoints}) != 3 or len(units_used) > 1 or (cfg.get("unit") and units_used and cfg["unit"] not in units_used):
+            issues.append(issue("error", "INTERVAL_COLUMNS", "chart " + cid, "use distinct estimate/lower/upper columns in the same measurement unit"))
+            return None
     if sample_col is not None and (cfg.get("agg", "").lower() != "mean" or cfg.get("type") not in ("line", "bar") or cfg.get("error", "").lower() not in ("", "sd", "sem")):
         issues.append(issue("error", "SAMPLE_AGGREGATION", "chart " + cid, "sample requires a bar or line with agg: mean and optional error: sd or sem"))
         return None
@@ -180,6 +191,17 @@ def load(cfg, index, issues, cid):
                 if not p["sample"]:
                     issues.append(issue("error", "SAMPLE_ID_MISSING", "chart " + cid, "missing independent sample ID at row %d" % r))
                     return None
+            if endpoints:
+                raw_bounds = [row[i].strip() for i in endpoints]
+                if any(v.casefold() in ("", "na", "n/a", "nan", "null", "—") for v in raw_bounds):
+                    issues.append(issue("warn", "INTERVAL_MISSING", "chart " + cid, "row %d: kept estimate, omitted incomplete interval" % r))
+                else:
+                    limits = [num(v) if NUMERIC_TOKEN.fullmatch(v) else None for v in raw_bounds]
+                    if not all(v is not None and math.isfinite(v) for v in limits) or not limits[0] <= p["y"] <= limits[1]:
+                        issues.append(issue("error", "INTERVAL_INVALID", "chart " + cid, "row %d: check that lower <= estimate <= upper and all are finite" % r))
+                        return None
+                    p["limits"] = limits
+                    p["limit_cells"] = ["D:%s#r%dc%s" % (name, r, t["header"][i]) for i in endpoints]
             if sname not in series_names:
                 series_names.append(sname)
             if xv not in cats:
@@ -333,15 +355,16 @@ def build(cid, cfg, index, fig=None):
         pw = W - left - right
     ph = H - top - bottom
     vals = [p["y"] for p in pts]
-    errs = [(p["y"] + (p["e"] or 0), p["y"] - (p["e"] or 0)) for p in pts]
-    lo = min([v for v in vals] + [e[1] for e in errs])
-    hi = max([v for v in vals] + [e[0] for e in errs])
+    def bounds(p):
+        return p.get("limits") or (p["y"] - (p["e"] or 0), p["y"] + (p["e"] or 0))
+    limits = [v for p in pts for v in bounds(p)]
+    lo, hi = min(vals + limits), max(vals + limits)
     if typ == "bar" and not log:
         lo, hi = min(lo, 0), max(hi, 0)
     if log:
-        pos = [v for v in vals if v > 0]
-        if len(pos) < len(vals):
-            issues.append(issue("error", "LOG_NONPOSITIVE", "chart " + cid, "log axis with zero/negative values (%d)" % (len(vals) - len(pos))))
+        pos = [v for v in vals + limits if v > 0]
+        if lo <= 0:
+            issues.append(issue("error", "LOG_NONPOSITIVE", "chart " + cid, "an estimate or interval reaches zero on the log axis"))
             return {"scene": None, "datamap": [], "issues": issues, "info": {}}
         lo, hi = 10 ** math.floor(math.log10(min(pos))), 10 ** math.ceil(math.log10(max(pos) * 1.0001))
         if hi == lo:
@@ -360,9 +383,10 @@ def build(cid, cfg, index, fig=None):
                 lo, hi = (v, hi) if which == 0 else (lo, v)
             except ValueError:
                 issues.append(issue("error", "BAD_" + key.upper(), "chart " + cid, "%s must be a number" % key))
-    clipped = [p for p in pts if p["y"] < lo - 1e-9 or p["y"] > hi + 1e-9]
+    clipped = [p for p in pts if min(bounds(p)) < lo - 1e-9 or max(bounds(p)) > hi + 1e-9]
     if clipped:
         issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "%d value(s) lie outside the axis range %g..%g (e.g. row %d = %s): fix ymin / ymax" % (len(clipped), lo, hi, clipped[0]["row"], clipped[0]["y_raw"])))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
     if typ == "bar" and lo > 0 and not log:
         issues.append(issue("error", "BAR_NOT_ZERO_BASED", "chart " + cid, "bars start at %g, not at zero: bar length would not be proportional to the value (use a line/point chart or ymin: 0)" % lo))
     if not log and lo != 0 and hi / (abs(lo) + 1e-12) > 1e4 and False:
@@ -478,27 +502,31 @@ def build(cid, cfg, index, fig=None):
                 el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=src, val=p["y_raw"], unit=unit_y)
                 line_by_category[p["x_raw"]] = ((cx, cy), src)
                 marks.append(el)
-            if p.get("e") is not None and not log or (p.get("e") is not None and log and p["y"] - p["e"] > 0):
-                e1, e0 = ax_v.f(p["y"] + p["e"]), ax_v.f(p["y"] - p["e"])
+            lower, upper = bounds(p)
+            recovered_bounds = None
+            if p.get("limits") or p.get("e") is not None:
+                e0, e1 = ax_v.f(lower), ax_v.f(upper)
                 eid = "err-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"])
-                esrc = p.get("e_anchor") or " ".join(p["anchors"])
+                esrc = " ".join(p.get("limit_cells") or []) or p.get("e_anchor") or " ".join(p["anchors"])
                 if horiz:
                     kids = [S.line(eid + "-stem", e0, c0, e1, c0, stroke="#111", sw=1.4), S.line(eid + "-cap1", e1, c0 - 4, e1, c0 + 4, stroke="#111", sw=1.4), S.line(eid + "-cap0", e0, c0 - 4, e0, c0 + 4, stroke="#111", sw=1.4)]
                 else:
                     kx = px
                     kids = [S.line(eid + "-stem", kx, e0, kx, e1, stroke="#111", sw=1.4), S.line(eid + "-cap1", kx - 4, e1, kx + 4, e1, stroke="#111", sw=1.4), S.line(eid + "-cap0", kx - 4, e0, kx + 4, e0, stroke="#111", sw=1.4)]
                 g = S.group(eid, kids, src=esrc, role="errorbar", label="error bar (%s) of %s" % (cfg.get("error_kind", "?"), mid))
-                g["val"] = p["e_raw"]
+                g["val"] = "%g .. %g" % (lower, upper) if p.get("limits") else p["e_raw"]
+                axis_coord = "x" if horiz else "y"
+                recovered_bounds = [ax_v.inv(kids[0][axis_coord + end]) for end in ("1", "2")]
                 errg.append(g)
             top_px = py if not horiz else px
             if p.get("sig"):
-                tx, ty = (px + 14, py + 4) if horiz else (px, (min(ax_v.f(p["y"] + (p["e"] or 0)), py)) - 7)
+                tx, ty = (ax_v.f(upper) + 14, py + 4) if horiz else (px, min(ax_v.f(upper), py) - 7)
                 sigs.append(S.text("sig-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["sig"], size=fs + 2, fill="#111", src=p["g_anchor"], role="significance"))
             if cfg.get("values", "").lower() in ("yes", "true"):
-                tx, ty = (px + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(p["y"] + (p["e"] or 0)), py) - (22 if p.get("sig") else 7))
+                tx, ty = (ax_v.f(upper) + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(upper), py) - (22 if p.get("sig") else 7))
                 vals_t.append(S.text("value-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
             datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
-                            "error_anchor": p.get("e_anchor"), "sig": p.get("sig"), "n": p.get("n")})
+                            "error_anchor": p.get("e_anchor"), "limit_cells": p.get("limit_cells"), "limits": p.get("limits"), "read_limits": recovered_bounds, "sig": p.get("sig"), "n": p.get("n")})
         if typ == "line":
             # Only an explicit missing observation breaks the line. Series with
             # different sampling schedules need no interpolation at absent rows.

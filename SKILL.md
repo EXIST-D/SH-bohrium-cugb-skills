@@ -12,6 +12,10 @@ Source-data chart with cell-level data map and read-back check. Input: the case'
 
 若多行是同一独立样本的重复读数，在 chart 块指定 sample: 样本编号列、agg: mean 和 error: sem 或 sd。先求样本内平均，再按独立样本等权合并。datamap.json 中的 sample_rows 可逐样本核对原始行。
 
+### Plotting two reported interval endpoints
+
+If a source reports lower and upper limits, set `low: Lower`, `high: Upper` and `error_kind: ci95` (or `range`) on the chart block. Use the exact source column names with one y variable and cite the definition. The axis includes both bounds. Read source cells, numerical endpoints and the values recovered from the drawn stem together in datamap.csv. An empty endpoint leaves the observation visible with no interval.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|
