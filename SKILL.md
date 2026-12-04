@@ -12,6 +12,10 @@ Biological mechanism / signalling pathway figure with a source ledger. Input: th
 
 同一实体在两个区室时，在 graph 块分别声明不同 ID，例如 node c | Pigment | molecule | cyt 和 node n | Pigment | molecule | nuc。用 c ~> n 及原文锚点表示转运，锚点须给出实体和从起始区室到目标区室的移动。区室名称采用原文用词。
 
+### Correct one connection and the corresponding legend on an existing SVG
+
+Run inventory first. Locate the connection ID, its legend sample and the two existing marker definitions. Give figctl edit one block with `op: set_marker`, `target: edge-A`, `legend_target: key-A`, `end: end`, `old: arrow`, `new: bar`, `source: @E001.1`, an exact `quote:` from that source and a `reason:`. The two marker attributes are updated together after checking the old values. Review the rendered figure and changed IDs in edit_record.json. A refused attempt is recorded; correct the inputs before delivery.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

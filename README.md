@@ -7,6 +7,7 @@ A source-bound figure builder: you (the agent) read the case's sources, write th
 (source map, edit record, `result.json`). It never calls a model; it refuses what the sources do not support instead of drawing it.
 
 ## Install / run
+For source SVGs with shared arrowheads or stop bars, install the optional Python wheel `vl-convert-python` to export a vector PDF and matching PNG. Inspect the endpoint and the matching legend at publication size.
 Copy this folder to `/skills/weekly-skill` (or anywhere). `python3 scripts/figctl.py probe` then `python3 scripts/selftest.py`. Dependencies: Python 3.9+, pymupdf, Pillow, lxml, numpy (optional openpyxl; LibreOffice / rsvg-convert / inkscape only for exporting an SVG that came with the task).
 Fonts: Arial / Liberation Sans / DejaVu Sans for Latin; a CJK font (Noto Sans CJK, PingFang, Heiti, SimHei) for Chinese labels.
 

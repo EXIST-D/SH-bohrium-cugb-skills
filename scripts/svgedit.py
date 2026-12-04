@@ -157,6 +157,38 @@ def apply_op(tree, op, index=None):
     el = find(tree, op.get("target", ""))
     if el is None:
         return False, "refused: target '%s' not found (use `inventory` to list locators)" % op.get("target")
+    if kind == "set_marker":
+        quote = op.get("quote", "").strip()
+        if not quote or not index or not any(quote in (index.resolve(a) or {}).get("text", "") for a in anchors):
+            return False, "refused: quote the exact source clause authorizing this endpoint change"
+        end = op.get("end", "end")
+        old, new = (op.get(k, "").removeprefix("#") for k in ("old", "new"))
+        if end not in ("start", "end") or old == new:
+            return False, "refused: identify the changed end and two different marker IDs"
+        for label in (old, new):
+            defs = tree.xpath("//*[@id=$label]", label=label)
+            if len(defs) != 1 or local(defs[0]) != "marker":
+                return False, "refused: expected a unique local marker definition for " + label
+        key = "marker-" + end
+        pair = [op.get("target"), op.get("legend_target")]
+        if not all(pair) or pair[0] == pair[1]:
+            return False, "refused: identify both the edge and its matching legend sample"
+        if tree.xpath("//processing-instruction('xml-stylesheet')") or any("marker" in "".join(s.itertext()).lower() or "@import" in "".join(s.itertext()).lower() for s in tree.xpath("//*[local-name()='style']")):
+            return False, "refused: resolve stylesheet marker overrides first"
+        elements_to_edit = []
+        for label in pair:
+            matches = tree.xpath("//*[@id=$label]", label=label)
+            if len(matches) != 1 or local(matches[0]) not in ("line", "polyline", "path"):
+                return False, "refused: expected a unique editable path or line for " + label
+            node = matches[0]
+            if any(local(parent) in ("defs", "symbol", "marker", "clipPath", "mask", "pattern") for parent in node.iterancestors()) or tree.xpath("//*[@*[local-name()='href']=$ref]", ref="#" + label):
+                return False, "refused: modifying a shared definition would change other uses"
+            if "marker" in node.get("style", "").lower() or node.get(key, "").strip() != "url(#%s)" % old:
+                return False, "refused: existing marker on %s does not match the requested local attribute" % label
+            elements_to_edit.append(node)
+        for node in elements_to_edit:
+            node.set(key, "url(#%s)" % new)
+        return True, "%s and legend %s: %s %s -> %s; evidence: %s" % (*pair, key, old, new, quote)
     if kind == "replace_text":
         if local(el) != "text" or any(local(c) != "tspan" for c in el.iterdescendants()):
             return False, "select one SVG text element containing plain text or tspans"
@@ -253,6 +285,7 @@ def _to_pdf_external(svg_path, out_pdf):
     import shutil
     import subprocess
     import tempfile
+    from pathlib import Path
     rs = shutil.which("rsvg-convert")
     if rs:
         r = subprocess.run([rs, "-f", "pdf", "-o", out_pdf, svg_path], capture_output=True, text=True, timeout=60)
@@ -263,11 +296,21 @@ def _to_pdf_external(svg_path, out_pdf):
         r = subprocess.run([ik, svg_path, "--export-type=pdf", "--export-filename=" + out_pdf], capture_output=True, text=True, timeout=90)
         if r.returncode == 0 and os.path.exists(out_pdf):
             return "inkscape", None
+    try:
+        from vl_convert import svg_to_pdf
+        source = Path(svg_path).read_text(encoding="utf-8-sig")
+        if not re.search(r'(?:href|src)\s*=\s*["\x27](?!data:|#)', source, re.I):
+            pdf = svg_to_pdf(source)
+            if pdf.startswith(b"%PDF"):
+                Path(out_pdf).write_bytes(pdf)
+                return "vl-convert (resvg/svg2pdf)", None
+    except (ImportError, OSError, ValueError, RuntimeError):
+        pass
     so = _soffice()
     if so:
         tmp = tempfile.mkdtemp(prefix="figctl_lo_")
         try:
-            r = subprocess.run([so, "--headless", "--norestore", "--nolockcheck", "-env:UserInstallation=file://" + tmp, "--convert-to", "pdf", "--outdir", tmp, svg_path], capture_output=True, text=True, timeout=150)
+            r = subprocess.run([so, "-env:UserInstallation=" + Path(tmp).resolve().as_uri(), "--headless", "--norestore", "--nolockcheck", "--convert-to", "pdf", "--outdir", tmp, svg_path], capture_output=True, timeout=75)
             cand = os.path.join(tmp, os.path.splitext(os.path.basename(svg_path))[0] + ".pdf")
             if r.returncode == 0 and os.path.exists(cand):
                 shutil.copy(cand, out_pdf)

@@ -1070,23 +1070,25 @@ def cmd_edit(a):
         else:
             refused.append({"id": op["id"], "message": msg})
             P("  REFUSED  %s: %s" % (op["id"], msg))
+    recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
+    version = "attempt-%03d" % (len(recs) + 1)
     if done:
         svgedit.save(tree, p)
         vn = len(glob.glob(os.path.join(w, "edit", "v*.svg"))) + 1
         shutil.copy(p, os.path.join(w, "edit", "v%03d.svg" % vn))
-        d = svgedit.diff(before, tree)
-        log(w, "edit: %d op(s) applied, %d refused" % (len(done), len(refused)))
-        recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
-        recs.append({"version": "v%03d" % vn, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
-        jsave(os.path.join(w, "edit", "ops.json"), recs)
-        P("  element diff: %d changed, %d added, %d removed; leaf elements untouched: %d of %d (%.0f%%)" % (len(d["changed"]), len(d["added"]), len(d["removed"]), d["leaf_unchanged"], d["leaf_total_before"], 100 * d["preserved_fraction"]))
+        version = "v%03d" % vn
+    d = svgedit.diff(before, tree)
+    log(w, "edit: %d op(s) applied, %d refused" % (len(done), len(refused)))
+    recs.append({"version": version, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
+    jsave(os.path.join(w, "edit", "ops.json"), recs)
+    P("  element diff: %d changed, %d added, %d removed" % (len(d["changed"]), len(d["added"]), len(d["removed"])))
     st = load_state(w)
     st["mode"] = "edit"
     save_state(w, st)
     make_edit(a, quiet=True)
     P("  (deliverable updated in %s)" % out)
     P(elapsed_note(w))
-    return 0
+    return 1 if refused else 0
 
 
 def make_edit(a, quiet=False):
@@ -1143,13 +1145,15 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    status = "partial" if errs or not recs or (facts.get("export") or {}).get("fonts_substituted") else "success"
-    if not recs:
+    latest_refused = recs[-1]["refused"] if recs else []
+    applied = sum(len(v["applied"]) for v in recs)
+    status = "partial" if errs or latest_refused or not applied or (facts.get("export") or {}).get("fonts_substituted") else "success"
+    if not applied:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
     case = read_task_files(inp)[1]
     checks = [{"check": "source_preserved", "status": "pass" if d["preserved_fraction"] >= 0.5 or d["leaf_total_before"] <= 4 else "warn", "detail": "%.0f%% of leaf elements byte-identical to the source" % (100 * d["preserved_fraction"])},
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
-              {"check": "edits_reasoned", "status": "pass", "detail": "%d applied, %d refused (every edit has a reason; numbers must come from the old text or a cited source)" % (sum(len(v["applied"]) for v in recs), len(refused))},
+              {"check": "edits_reasoned", "status": "fail" if latest_refused or not applied else "pass", "detail": "%d applied, %d refused across recorded attempts" % (applied, len(refused))},
               {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
     fields = FB.contract_fields(case)
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
