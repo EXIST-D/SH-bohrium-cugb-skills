@@ -69,7 +69,7 @@ def parse_item(raw):
     parts = [p.strip() for p in raw.split("|")]
     it = {"text": parts[0], "anchors": [], "value": None, "unit": None, "kind": None, "raw": raw}
     for p in parts[1:]:
-        m = re.match(r"^(source|src|value|unit|kind|label|context)\s*:\s*(.*)$", p, re.I)
+        m = re.match(r"^(source|src|value|unit|kind|label|context|compare|group|match)\s*:\s*(.*)$", p, re.I)
         if not m:
             it["anchors"] += [a for a in re.findall(r"@([\w:.\-#]+)", p)]
             continue
@@ -90,6 +90,8 @@ def parse_item(raw):
             it["label"] = v.strip()
         elif k == "context":
             it["context"] = [field.strip() for field in v.split(";") if field.strip()]
+        elif k in ("compare", "group", "match"):
+            it[k] = v.strip()
     return it
 
 
@@ -113,6 +115,42 @@ def verify_item(it, where, index):
     txt = "\n".join(texts)
     for a in bad:
         out.append(issue("error", "BAD_ANCHOR", where, "anchor '%s' does not exist in the sources" % a))
+    if "compare" in it:
+        from decimal import Decimal, InvalidOperation
+        def reject(message):
+            return out + [issue("error", "COMPARISON_INVALID", where, message)]
+        if it["compare"] not in ("difference", "percent_change") or it.get("value") or it.get("unit"):
+            return reject("derive the value and unit from two cells using difference or percent_change")
+        if len(cells) != 2 or len(it["anchors"]) != 2:
+            return reject("cite the baseline and comparison cells in that order")
+        before, after = cells
+        if any(before.get(k) != after.get(k) for k in ("table", "header", "unit")) or before["row"] == after["row"]:
+            return reject("comparison requires distinct rows from one measurement column")
+        table = index.table(before["table"])
+        left, right = [dict(zip(table["header"], table["rows"][c["row"]-1])) for c in cells]
+        group = it.get("group")
+        if not left.get(group) or not right.get(group) or left[group] == right[group] or group == before["header"]:
+            return reject("name a grouping column with different nonempty values")
+        matched = [s.strip() for s in it.get("match", "").split(";") if s.strip()]
+        if any(not left.get(k) or left[k] != right[k] for k in matched):
+            return reject("matched conditions differ or are missing")
+        try:
+            a, b = [Decimal(c["text"].strip().replace("−", "-")) for c in cells]
+        except InvalidOperation:
+            return reject("both measurement cells must contain decimal numbers")
+        if not a.is_finite() or not b.is_finite() or (it["compare"] == "percent_change" and a <= 0):
+            return reject("measurements must be finite and relative change requires a positive baseline")
+        raw_unit = before.get("unit") or ""
+        delta = b-a
+        unit = "pp" if raw_unit == "%" else raw_unit
+        if it["compare"] == "percent_change":
+            delta, unit = (delta/a)*100, "%"
+        it["value"] = format(delta, ".5g")
+        it["unit"] = unit
+        it["caption"] = "%s, %s: %s %s%s → %s %s%s" % (before["header"], it["compare"].replace("_", " "), left[group], a, " "+raw_unit if raw_unit else "", right[group], b, " "+raw_unit if raw_unit else "")
+        if matched:
+            it["caption"] += " · " + ", ".join(k+"="+left[k] for k in matched)
+        return out
     if not it["anchors"]:
         if it.get("kind") != "generic":
             out.append(issue("error", "ITEM_NO_SOURCE", where, "'%s' has no source: cite it, or mark `kind: generic` for wording that is yours" % it["text"][:60]))

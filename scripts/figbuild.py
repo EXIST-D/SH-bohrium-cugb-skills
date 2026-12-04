@@ -297,6 +297,10 @@ def source_map(spec, index, res, issues):
     for p in spec["panels"]:
         for it in p.get("bullets", []):
             pi = PN.parse_item(it)
+            if "compare" in pi:
+                problems = PN.verify_item(pi, "panel " + p["id"], index)
+                rows.append({"type": "comparison", "panel": p["id"], "calculation": pi["compare"], "caption": pi.get("caption"), "value": pi.get("value") if not problems else None, "unit": pi.get("unit"), "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"]), "verified": not problems})
+                continue
             rows.append({"type": "claim", "panel": p["id"], "text": pi["text"], "value": pi.get("value"), "unit": pi.get("unit"), "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"])})
     return rows
 

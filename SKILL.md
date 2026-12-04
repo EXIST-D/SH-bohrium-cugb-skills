@@ -12,6 +12,10 @@ Graphical abstract with every claim traced to its source. Input: the case's sour
 
 给定数值和单位时，尽量引用同一个数据单元格。多锚点不能把不同单元格里的数字和单位拼成结论。嵌入面板的示意图也会剔除缺乏依据的节点和依赖它们的连线。
 
+### Compare two measurements in one result card
+
+Inside a result panel, use a bullet such as `- Voltage change | compare: percent_change | group: Group | match: Time | source: @D:data#r1cVoltage @D:data#r2cVoltage`. Cite the baseline first. Choose the grouping column and name each required shared condition in `match` (semicolon-separated). The card prints both group names, both source values and their computed change. Use `difference` for changes in the original unit or percentage points. Rebuild after updating a measurement; the caption, displayed value and source_map.json are recomputed together.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|
