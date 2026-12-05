@@ -44,7 +44,7 @@ def time_plan(now, constraints):
             "note": "estimated from the speaker notes only; slides without notes are not counted"}
 
 
-def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, deleted, edit_log, versions, render_rep, before_png_dir, state, status_hint=None, require_ops=True):
+def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, deleted, edit_log, versions, render_rep, before_png_dir, state, status_hint=None, require_ops=True, apply_output_contract=True):
     os.makedirs(out_dir, exist_ok=True)
     pptx = os.path.join(out_dir, "presentation.pptx")
     have = os.path.exists(pptx)
@@ -183,30 +183,11 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
                         "slides": [{"slide": r["slide"], "id": r["id"], "status": r["status"], "title": r["title"], "sources": r["sources_cited_by_edits"]} for r in rows]},
         "compliance_checks": checks, "exceptions": exceptions,
     }
-    fields = fin.contract_fields(case)
-    res, unfilled = {}, []
-    for f in fields:
-        if f in values:
-            res[f] = values[f]
-            continue
-        wd = set(re.split(r"[^a-z]+", f.lower()))
-        if wd & {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}:
-            res[f] = values["exceptions"]
-        elif wd & {"evidence", "map", "mapping", "content", "provenance"}:
-            res[f] = values["content_map"]
-        elif wd & {"render", "export", "pdf", "preview"}:
-            res[f] = values["export_artifact"]
-        elif wd & {"compliance", "checks", "check", "validation"}:
-            res[f] = values["compliance_checks"]
-        elif wd & {"editable", "pptx", "deck", "presentation", "source"}:
-            res[f] = values["editable_source"]
-        else:
-            res[f] = None
-            unfilled.append(f)
-    res.setdefault("case_id", case_id)
+    res, unfilled = (fin.apply_contract(case, values) if apply_output_contract else (values, []))
     res["_meta"] = {"tool": "deck-edit-ledger", "mode": "edit", "unfilled_fields": unfilled, "records": {"change_log": os.path.join(out_dir, "change_log.md"), "version_history": os.path.join(out_dir, "version_history.json"),
                     "diff": os.path.join(out_dir, "diff.md"), "claim_source_map": mp, "time_plan": os.path.join(out_dir, "time_plan.md"), "plan": os.path.join(out_dir, "plan.json")},
                     "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "elapsed_s": (state or {}).get("elapsed_s")}
-    with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as fh:
-        json.dump(res, fh, ensure_ascii=False, indent=1)
+    if apply_output_contract:
+        with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as fh:
+            json.dump(res, fh, ensure_ascii=False, indent=1)
     return res, rows

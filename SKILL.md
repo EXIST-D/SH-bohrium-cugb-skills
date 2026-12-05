@@ -16,6 +16,8 @@ Inspect sample slides before adaptation. Repeated edge artwork and consistent sl
 
 For a chart or table in the starting deck, run `prepare` and read `content_preservation.md` after the final edit. The adapter carries the chart part and its workbook into the target package, preserves table column proportions and merged headings, then reopens the saved deck to compare chart instructions, workbook content and table grids. Chart caches alone cannot establish that PowerPoint's Edit Data operation will work. External workbook links retain their original target and require that target to remain available. A chart dependency outside the supported chart, style, theme, drawing, image and workbook parts goes through the existing render fallback and is recorded.
 
+Titles, subtitles, body text, table cells and callouts retain soft line breaks, emphasis, strike-through, subscript, superscript and run links, including links to other adapted slides. They inherit the target visual style. The preservation report checks visible text, table cells and speaker notes separately. A value present in notes alone cannot satisfy the check for the original slide body.
+
 For a grouped diagram, the adapter treats the group as one object in the template's media area. It preserves nested coordinates, image crops and connectors between group members. After saving, the audit reopens the group to compare the drawing and its image bytes. If a connection leaves the group or a child requires an unsupported part, inspect the per-slide fallback in `mapping.json` and the source-region preview when source rendering succeeded.
 
 Run `python examples/verify_native_media.py NEW_WORK_DIRECTORY` to exercise the table, chart and grouped-diagram paths through a real three-slide LibreOffice export. Run it again with a new work directory and `--external-endpoint` to check how an attachment to a shape outside the group is reported. Public workflow used for comparison: [shaxiaoguang123, q09](https://github.com/shaxiaoguang123/bohrium-cugb-round2-skills/tree/main/q09).
@@ -49,6 +51,7 @@ EOF
 python3 $SK/scripts/pslide.py make              # render + audits + records + result.json
 ```
 Other commands: `inspect`, `diff`, `versions`, `rollback --to v001`, `status`; layouts for `map`: `title`, `section`, `content`, `two`, `title_only`.
+`map` can also select a 1-based template `prototype:` page. Supply `keep_shapes:` with the approved top-level PowerPoint shape IDs when selecting individual native artwork. See `references/template-preparation.md`. The `audit` command exits with an error if the assigned template inheritance, required placeholders, design, or source content is missing.
 `prepare` prints the **raw workorder and case.json**: they fix the mode, slide count, language, footer and any template rules. The workorder wins.
 
 ## What the adaptation does (and does not)
@@ -62,7 +65,8 @@ Other commands: `inspect`, `diff`, `versions`, `rollback --to v001`, `status`; l
 ## What is audited (`references/audit-checks.md`)
 | check | meaning |
 |-|-|
-| template_layouts_really_used | every slide uses a layout of the target template (and the deck has the template's masters, not the old ones) |
+| template_layouts_really_used | each slide matches its assigned layout, master and theme, including layouts with the same display name |
+| template_sample_design_retained | approved prototype artwork and backgrounds retain their geometry, style and asset identity |
 | placeholders_inherited / no_hardcoded_fonts_or_colours | share of text in placeholders, placeholder geometry overrides, runs with explicit fonts / colours (sizes = fit steps) |
 | batch_consistency | same layout -> same title position and a title / body size ladder of at most 3-4 sizes; footer and slide number present; nothing out of bounds; media not overlapping; theme contrast |
 | content_preserved_from_source | titles, paragraphs, table cells, notes, free text, pictures, tables, charts of the source are all on the adapted slide (documented removals by an edit with a reason are listed, not counted as loss) |

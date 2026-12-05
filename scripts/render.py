@@ -155,8 +155,9 @@ def check(pptx, pdf, outdir, dpi=80):
         if tested >= 3 and blank / tested >= 0.25:
             add("error", "GLYPH_BLANK", sid, "%d of %d words have no visible glyphs (missing font for e.g. %s)" % (blank, tested, ", ".join(sample)), words=sample)
         # blank slide
-        has_content = any(sh.has_text_frame and sh.text_frame.text.strip() for sh in sl.shapes) or any(sh.shape_type == 13 for sh in sl.shapes)
-        if ink_frac is not None and ink_frac < 0.004 and has_content:
+        has_content = any((sh.has_text_frame and sh.text_frame.text.strip()) or
+                          sh.shape_type == 13 or sh.has_chart or sh.has_table for sh in sl.shapes)
+        if ink_frac is not None and ink_frac < 0.004 and has_content and tested == blank:
             add("error", "BLANK_SLIDE", sid, "slide has content but the rendered page is blank")
         # pictures
         npics = sum(1 for sh in sl.shapes if sh.shape_type == 13)

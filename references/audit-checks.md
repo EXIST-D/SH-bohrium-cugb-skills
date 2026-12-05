@@ -1,8 +1,11 @@
 # Adaptation audits (`audit.py`) and records (`adaptfinal.py`)
 
 ## Inheritance audit (`inheritance_audit.json`, check `template_layouts_really_used`, `placeholders_inherited`, `no_hardcoded_fonts_or_colours`)
-Per slide: layout name in the template? placeholders, placeholder geometry overrides (an `xfrm` on a slide placeholder), runs with an explicit font (`latin` / `ea` / `cs` typeface not starting with `+`), explicit size (`sz`), explicit colour (`srgbClr`).
-Totals: `inheritance_ratio` = text shapes that are placeholders / all text shapes. Fonts that are not the theme's are listed in `fonts_off_theme`. Explicit sizes are the fit steps and are expected to be few; explicit fonts or colours should be zero except the East-Asian font set from the theme for Chinese runs.
+Each slide is checked against the layout, master and theme recorded for its slide ID. Fingerprints cover slot geometry, master artwork, theme overrides and embedded artwork. Two layouts that share a display name can still produce different fingerprints. Required placeholders are checked by index and type. A missing required placeholder fails the check. Geometry overrides, explicit typefaces, font sizes and colours are reported separately.
+
+The `template_sample_design_retained` check compares the retained prototype background and each transferred object using drawing fingerprints. These include the object's geometry, style, text, image bytes and supported external hyperlinks. A changed image fails even when the shape and image counts match.
+
+`inheritance_ratio` is the share of text shapes that use placeholders, and `fonts_off_theme` lists explicit typefaces outside the theme. Fit steps may set explicit sizes. Chinese runs may use the theme's East Asian typeface explicitly for the renderer.
 
 ## Consistency audit (`consistency.md`, check `batch_consistency`)
 | code | level | meaning |
@@ -16,8 +19,9 @@ Totals: `inheritance_ratio` = text shapes that are placeholders / all text shape
 | LOW_CONTRAST_THEME | warn | the theme's text / background colours have contrast below 4.5 |
 
 ## Content preservation (`content_preservation.md`, check `content_preserved_from_source`)
-For each source slide: title, subtitle, every paragraph, every table cell, notes and free text boxes must appear on the adapted slide (word tokens, up to 10% tolerance for typography), pictures / tables / charts counted (a chart turned into a picture counts as present, flagged).
-Text removed by an applied edit that has a `reason:` is **waived and listed** (`removed on purpose`), never silently ignored.
+Source slides are paired by stable ID after slide moves. The audit checks visible text and speaker notes separately, checks table cells in row and column order, and compares source image bytes, crop, orientation and accessibility text. It also checks chart settings, linked data and editable diagram structure. Rendered fallbacks are recorded and require review.
+
+Text removals, scoped picture replacements and source-slide deletions made by applied edits with a `reason:` are listed under `removed on purpose`.
 
 ## Export parity (`export_parity.md`, check `export_matches_pptx_text`)
 For each slide: share of the .pptx words found on the rendered PDF page (>= 0.90 required); the missing words are listed (usually text clipped or replaced by the renderer).
@@ -28,3 +32,5 @@ Deviations per slide: fallbacks, geometry overrides, font steps, overflow risks,
 
 ## Adapt-mode extras in the edit checks
 `all_requested_ops_applied`, `slide_count_matches_workorder`, `untouched_content_identical_to_start` (relative to the adapted deck v000) etc. as in `references/edit-ops.md`; `no edit applied yet` is NOT an exception in adapt mode (the adaptation itself is the work).
+
+Content preservation checks the order of visible text, the positions of values in native table cells, and the original speaker notes separately. Logged text changes are scoped to their slide and content channel.

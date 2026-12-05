@@ -15,6 +15,53 @@ from collections import Counter, defaultdict
 EMU_PT = 12700
 NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main", "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+REL_PREFIX = "{%s}" % NS["r"]
+BRAND_NAME = re.compile(r"\blogo\b|wordmark|letterhead|\bbrand(?:ing)?\b|watermark|徽标|校徽|单位标识|水印", re.I)
+
+
+def _part_fingerprint(part, cache, *, skip_layout_registry=False):
+    """Compare a visual part and its referenced payloads across PPTX packages."""
+    from lxml import etree
+    key = part, skip_layout_registry
+    if key in cache:
+        return cache[key]
+    cache[key] = "cyclic relationship"
+    blob = part.blob
+    if part.content_type.endswith(("+xml", "/xml")):
+        node = etree.fromstring(blob, etree.XMLParser(remove_blank_text=True))
+        if skip_layout_registry:
+            registry = node.find("p:sldLayoutIdLst", NS)
+            if registry is not None:
+                node.remove(registry)
+        for child in node.iter():
+            for attr, rid in list(child.attrib.items()):
+                if not attr.startswith(REL_PREFIX):
+                    continue
+                rel = part.rels.get(rid)
+                if rel is None:
+                    child.set(attr, "unresolved:" + rid)
+                    continue
+                target = rel.target_ref if rel.is_external else _part_fingerprint(rel.target_part, cache)
+                child.set(attr, rel.reltype + " " + target)
+        blob = etree.tostring(node, method="c14n", exclusive=True, with_comments=False)
+    fingerprint = hashlib.sha256(blob).hexdigest()
+    cache[key] = fingerprint
+    return fingerprint
+
+
+def layout_lineage(layout, cache):
+    """Use the actual layout, master and theme parts, including theme overrides."""
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    master = layout.slide_master
+    themes = {}
+    for label, owner in (("master", master.part), ("layout", layout.part)):
+        for rel in owner.rels.values():
+            if rel.reltype in (RT.THEME, RT.THEME_OVERRIDE):
+                themes[label + ":" + rel.reltype.rsplit("/", 1)[-1]] = (
+                    rel.target_ref if rel.is_external else _part_fingerprint(rel.target_part, cache))
+    return {"layout": _part_fingerprint(layout.part, cache),
+            "master": _part_fingerprint(master.part, cache, skip_layout_registry=True),
+            "theme": themes}
 
 
 def _sample_key(element, part):
@@ -22,28 +69,43 @@ def _sample_key(element, part):
     from lxml import etree
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     node = copy.deepcopy(element)
-    if node.xpath(".//a:fld | .//a:hlinkClick | .//a:hlinkHover"):
+    if node.xpath(".//a:fld"):
         return None
+    ids = {}
+    for pos, pr in enumerate(node.xpath(".//p:cNvPr"), 1):
+        old = pr.get("id")
+        if old is None or old in ids:
+            return None
+        ids[old] = str(pos)
+        pr.set("id", ids[old])
+        pr.attrib.pop("name", None)
+    for endpoint in node.xpath(".//a:stCxn | .//a:endCxn"):
+        if endpoint.get("id") not in ids:
+            return None
+        endpoint.set("id", ids[endpoint.get("id")])
     for child in node.iter():
-        if child.tag == "{%s}cNvPr" % NS["p"]:
-            child.attrib.pop("id", None)
-            child.attrib.pop("name", None)
-        elif child.tag.endswith("}creationId"):
-            child.attrib.clear()
+        if child.tag.endswith("}creationId"):
+            child.getparent().remove(child)
+            continue
         for key, rid in list(child.attrib.items()):
-            if key.startswith("{%s}" % NS["r"]):
-                if rid not in part.rels:
-                    return None
-                rel = part.rels[rid]
-                if rel.is_external or rel.reltype != RT.IMAGE:
-                    return None
+            if not key.startswith(REL_PREFIX):
+                continue
+            rel = part.rels.get(rid)
+            if rel and rel.is_external and rel.reltype == RT.HYPERLINK:
+                child.set(key, rel.target_ref)
+            elif rel and not rel.is_external and rel.reltype == RT.IMAGE:
                 child.set(key, hashlib.sha256(rel.target_part.blob).hexdigest())
-    return hashlib.sha256(etree.tostring(node, method="c14n", exclusive=True)).hexdigest()
+            else:
+                return None
+    return hashlib.sha256(etree.tostring(node, method="c14n", exclusive=True, with_comments=False)).hexdigest()
 
 
-def _sample_edge(shape, width, height):
+def _sample_brand_shape(shape, width, height, explicit=False):
     """Leave research objects in the main content area to the current source deck."""
-    if shape.is_placeholder or shape._element.tag not in ("{%s}sp" % NS["p"], "{%s}pic" % NS["p"]):
+    tag = shape._element.tag.rsplit("}", 1)[-1]
+    if shape.is_placeholder or tag not in ("sp", "pic", "grpSp"):
+        return False
+    if tag == "grpSp" and shape._element.xpath(".//p:ph | .//p:graphicFrame"):
         return False
     x, y, w, h = shape.left, shape.top, shape.width, shape.height
     if any(v is None for v in (x, y, w, h)) or not w or not h:
@@ -53,7 +115,7 @@ def _sample_edge(shape, width, height):
     text = shape.text.strip() if shape.has_text_frame else ""
     if re.search(r"\b(sample|lorem ipsum|placeholder)\b|示例|占位", text, re.I) or re.fullmatch(r"[\s\d/·.–-]+", text):
         return False
-    return (y+h <= 0.15*height or y >= 0.85*height or x+w <= 0.12*width or x >= 0.88*width
+    return (explicit or y+h <= 0.15*height or y >= 0.85*height or x+w <= 0.12*width or x >= 0.88*width
             or (not text and w >= 0.99*width and h >= 0.99*height
                 and bool(shape._element.xpath("./p:spPr/a:prstGeom[@prst='rect']"))))
 
@@ -67,9 +129,8 @@ def sample_designs(prs):
         if bg is not None:
             pieces.append(("slide background", bg, True))
         for shape in slide.shapes:
-            if _sample_edge(shape, prs.slide_width, prs.slide_height):
-                # A lone anonymous object is insufficient evidence of an institutional design.
-                explicit = bool(re.search(r"\blogo\b|wordmark|letterhead|brand|徽标|校徽|单位标识", shape.name, re.I))
+            explicit = bool(BRAND_NAME.search(shape.name))
+            if _sample_brand_shape(shape, prs.slide_width, prs.slide_height, explicit):
                 pieces.append((shape.name, shape._element, explicit))
         parts = []
         for name, element, explicit in pieces:
@@ -91,27 +152,84 @@ def sample_designs(prs):
     return designs
 
 
-def apply_sample_design(slide, designs):
+def prototype_design(prs, page, keep_shapes=None):
+    """Select a template page and optionally the exact native objects to preserve."""
+    if not 1 <= page <= len(prs.slides):
+        raise ValueError("prototype page %d is outside the target template" % page)
+    slide = prs.slides[page - 1]
+    shapes = {sh.shape_id: sh for sh in slide.shapes}
+    requested = set(keep_shapes) if keep_shapes is not None else None
+    if requested is not None and requested - shapes.keys():
+        raise ValueError("prototype page %d has no top-level shapes %s" %
+                         (page, ", ".join(map(str, sorted(requested - shapes.keys())))))
+    kept = []
+    bg = slide._element.cSld.find("p:bg", NS)
+    if bg is not None and _sample_key(bg, slide.part):
+        kept.append(("slide background", bg, slide.part))
+    for sid, shape in shapes.items():
+        explicitly_kept = requested is not None and sid in requested
+        auto_kept = requested is None and _sample_brand_shape(
+            shape, prs.slide_width, prs.slide_height, bool(BRAND_NAME.search(shape.name)))
+        if not (explicitly_kept or auto_kept):
+            continue
+        tag = shape._element.tag.rsplit("}", 1)[-1]
+        supported = (not shape.is_placeholder and tag in ("sp", "pic", "grpSp")
+                     and not shape._element.xpath(".//p:ph | .//p:graphicFrame"))
+        if supported and _sample_key(shape._element, slide.part):
+            kept.append((shape.name, shape._element, slide.part))
+        elif explicitly_kept:
+            raise ValueError("prototype page %d shape %d (%s) has unsupported slide dependencies" %
+                             (page, sid, shape.name))
+    return slide.slide_layout, ([page], kept)
+
+
+def apply_sample_design(slide, design):
     """Rebind template images to this slide and put the verified design behind its content."""
-    source_pages, objects = designs.get(slide.slide_layout.part.partname, ([], []))
+    source_pages, objects = design
     copied = []
     tree = slide.shapes._spTree
     behind_content = 2  # required non-visual and group properties precede drawable shapes
+    expected = []
     for name, element, src in objects:
         node = copy.deepcopy(element)
         for child in node.iter():
             for key, rid in list(child.attrib.items()):
-                if key.startswith("{%s}" % NS["r"]):
+                if key.startswith(REL_PREFIX):
                     rel = src.rels[rid]
-                    child.set(key, slide.part.relate_to(rel.target_part, rel.reltype))
+                    target = rel.target_ref if rel.is_external else rel.target_part
+                    child.set(key, slide.part.relate_to(target, rel.reltype, rel.is_external))
         if node.tag == "{%s}bg" % NS["p"]:
             slide._element.cSld.insert(0, node)
         else:
-            node.xpath(".//p:cNvPr")[0].set("id", str(slide.shapes._next_shape_id))
+            ids = {}
+            for new_id, pr in enumerate(node.xpath(".//p:cNvPr"), slide.shapes._next_shape_id):
+                ids[pr.get("id")] = str(new_id)
+                pr.set("id", str(new_id))
+            for endpoint in node.xpath(".//a:stCxn | .//a:endCxn"):
+                endpoint.set("id", ids[endpoint.get("id")])
             tree.insert(behind_content, node)
             behind_content += 1
         copied.append(name)
-    return {"example_pages": source_pages, "retained": copied}
+        expected.append({"name": name, "fingerprint": _sample_key(element, src)})
+    return {"example_pages": source_pages, "retained": copied, "expected": expected}
+
+
+def sample_design_losses(slide, expected):
+    """Compare each retained sample object with the delivered background and native shapes."""
+    if not expected:
+        return []
+    available = Counter(_sample_key(sh._element, slide.part) for sh in slide.shapes)
+    bg = slide._element.cSld.find("p:bg", NS)
+    if bg is not None:
+        available[_sample_key(bg, slide.part)] += 1
+    missing = []
+    for item in expected:
+        signature = item["fingerprint"]
+        if available[signature] > 0:
+            available[signature] -= 1
+        else:
+            missing.append(item["name"])
+    return missing
 
 
 def _theme(master):
@@ -254,11 +372,13 @@ def analyze_prs(prs, path=""):
             m["footer_rules"]["master_has_date"] = True
         if info["type"] in ("TITLE", "BODY"):
             m.setdefault("master_geom", {})[info["type"]] = info["geom"]
+    cache = {}
     for mi, mas in enumerate(prs.slide_masters):
         for li, lay in enumerate(mas.slide_layouts):
             phs = [_ph_info(p, mas) for p in lay.placeholders]
             kind = classify_layout(phs, lay.name)
             m["layouts"].append({"master": mi, "index": li, "name": lay.name, "kind": kind, "placeholders": phs,
+                                 "lineage": layout_lineage(lay, cache),
                                  "has_footer": any(p["type"] == "FOOTER" for p in phs), "has_slide_number": any(p["type"] == "SLIDE_NUMBER" for p in phs)})
     first = {}
     for L in m["layouts"]:

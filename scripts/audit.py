@@ -8,7 +8,6 @@ Nothing here calls a model.
 """
 from __future__ import annotations
 
-import hashlib
 from collections import Counter
 import os
 import re
@@ -34,16 +33,58 @@ def _eff_size(shape, layout_default):
 
 def _norm_tokens(text):
     t = nlib.norm(text).lower()
-    return re.findall(r"[a-z0-9µμ%.]+|[㐀-鿿]", t)
+    return re.findall(r"[-+]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?%?|[^\W\d_]+|%", t)
 
 
-def inheritance_audit(prs, tm):
-    layouts = {L["name"]: L for L in tm["layouts"]}
+def inheritance_audit(prs, tm, mapping=None, ids=None):
+    layouts = {(L["master"], L["index"]): L for L in tm["layouts"]}
+    template_lineages = [L["lineage"] for L in tm["layouts"]]
+    assignments = {row["id"]: row for row in mapping or []}
+    cache = {}
     slides, tot = [], {"explicit_font_runs": 0, "explicit_size_runs": 0, "explicit_color_runs": 0, "placeholder_geometry_overrides": 0, "text_shapes": 0, "placeholder_text_shapes": 0}
     fonts_seen = {}
     for i, sl in enumerate(prs.slides, 1):
-        lay = sl.slide_layout.name
-        rec = {"n": i, "layout": lay, "layout_in_template": lay in layouts, "geometry_overrides": [], "explicit_fonts": [], "explicit_sizes": 0, "explicit_colors": 0, "placeholders": 0, "text_shapes": 0}
+        layout = sl.slide_layout
+        lineage = tpl.layout_lineage(layout, cache)
+        sid = ids[i - 1] if ids is not None else "s%d" % i
+        row = assignments.get(sid, {})
+        ref = row.get("layout_ref") or {}
+        expected = layouts.get((ref.get("master"), ref.get("index")))
+        matches_template = lineage in template_lineages
+        if ref:
+            candidates = [expected] if expected else []
+        elif row:
+            candidates = [item for item in tm["layouts"] if item["name"] == row.get("layout")]
+        else:
+            candidates = tm["layouts"]
+        matches_assignment = any(item["lineage"] == lineage for item in candidates)
+        differences = []
+        if not matches_assignment:
+            differences = [part for part, value in lineage.items()
+                           if all(item["lineage"][part] != value for item in candidates)]
+            differences = differences or ["layout/master/theme combination"]
+        available = Counter((ph.placeholder_format.idx, ph.placeholder_format.type.name)
+                            for ph in sl.placeholders)
+        missing = []
+        for required in row.get("required_placeholders", []):
+            key = required["idx"], required["type"]
+            if available[key]:
+                available[key] -= 1
+            else:
+                missing.append(required)
+        mismatched = []
+        if expected:
+            available_types = {(ph.placeholder_format.idx, ph.placeholder_format.type.name)
+                               for ph in layout.placeholders}
+            mismatched = [ph for ph in row.get("required_placeholders", [])
+                          if (ph["idx"], ph["type"]) not in available_types]
+        missing_design = tpl.sample_design_losses(sl, row.get("template_sample_design", {}).get("expected"))
+        rec = {"n": i, "id": sid, "layout": layout.name, "lineage": lineage,
+               "layout_in_template": matches_template, "matches_expected_layout": matches_assignment,
+               "lineage_differences": differences, "missing_required_placeholders": missing,
+               "unmatched_layout_placeholders": mismatched, "missing_sample_design": missing_design,
+               "geometry_overrides": [], "explicit_fonts": [], "explicit_sizes": 0, "explicit_colors": 0,
+               "placeholders": 0, "text_shapes": 0}
         for sh in sl.shapes:
             if not sh.has_text_frame:
                 continue
@@ -80,6 +121,10 @@ def inheritance_audit(prs, tm):
     allowed = {v for d in theme.values() for v in (d or {}).values() if v}
     off_theme = {f: n for f, n in fonts_seen.items() if f not in allowed}
     tot["slides_with_layout_from_template"] = sum(1 for s in slides if s["layout_in_template"])
+    tot["slides_with_expected_layout"] = sum(1 for s in slides if s["matches_expected_layout"])
+    tot["missing_required_placeholders"] = sum(len(s["missing_required_placeholders"]) for s in slides)
+    tot["unmatched_layout_placeholders"] = sum(len(s["unmatched_layout_placeholders"]) for s in slides)
+    tot["missing_sample_design"] = sum(len(s["missing_sample_design"]) for s in slides)
     tot["slides"] = len(slides)
     tot["inheritance_ratio"] = round(tot["placeholder_text_shapes"] / max(tot["text_shapes"], 1), 2)
     tot["fonts_off_theme"] = off_theme
@@ -89,25 +134,33 @@ def inheritance_audit(prs, tm):
 def consistency_audit(prs, tm):
     issues = []
     groups = {}
-    layout_geom = {L["name"]: {p["type"]: p for p in L["placeholders"]} for L in tm["layouts"]}
+    layout_cache = {}
+    def lineage_key(lineage):
+        return lineage["master"], lineage["layout"], tuple(sorted(lineage["theme"].items()))
+
+    template_entries = {lineage_key(L["lineage"]): L for L in tm["layouts"]}
     for i, sl in enumerate(prs.slides, 1):
         lay = sl.slide_layout
-        g = groups.setdefault(lay.name, [])
+        lineage = tpl.layout_lineage(lay, layout_cache)
+        identity = lineage_key(lineage)
+        entry = template_entries.get(identity) or {}
+        slots = {ph["type"]: ph for ph in entry.get("placeholders", [])}
+        g = groups.setdefault((lay.name, identity), [])
         rec = {"n": i, "title_geom": None, "title_pt": None, "body_pt": None}
         for sh in sl.shapes:
             k = deck.shape_kind(sh)
             if k == "title" and sh.has_text_frame:
                 rec["title_geom"] = [int(sh.left), int(sh.top), int(sh.width), int(sh.height)]
-                dflt = (layout_geom.get(lay.name, {}).get("TITLE") or layout_geom.get(lay.name, {}).get("CENTER_TITLE") or {}).get("font_pt")
+                dflt = (slots.get("TITLE") or slots.get("CENTER_TITLE") or {}).get("font_pt")
                 rec["title_pt"] = _eff_size(sh, dflt)
             elif k == "body" and sh.has_text_frame and sh.text_frame.text.strip():
-                dflt = (layout_geom.get(lay.name, {}).get("OBJECT") or layout_geom.get(lay.name, {}).get("BODY") or {}).get("font_pt")
+                dflt = (slots.get("OBJECT") or slots.get("BODY") or {}).get("font_pt")
                 rec["body_pt"] = _eff_size(sh, dflt) if rec["body_pt"] is None else rec["body_pt"]
         g.append(rec)
         # footer / slide number present where the layout has them
-        want = {p["type"] for p in tm["layouts"][[L["name"] for L in tm["layouts"]].index(lay.name)]["placeholders"]} if lay.name in [L["name"] for L in tm["layouts"]] else set()
+        want = slots.keys()
         have = {deck._ph_name(sh) for sh in sl.placeholders}
-        is_title_layout = any(L["name"] == lay.name and L["kind"] == "title" for L in tm["layouts"])
+        is_title_layout = entry.get("kind") == "title"
         if not is_title_layout:
             if "SLIDE_NUMBER" in want and not any("SLIDE_NUMBER" in h for h in have):
                 issues.append({"level": "warn", "code": "SLIDE_NUMBER_MISSING", "slide": i, "msg": "the layout has a slide-number placeholder, the slide does not"})
@@ -133,7 +186,7 @@ def consistency_audit(prs, tm):
                 if ix * iy > 0.1 * min(w1 * h1, w2 * h2):
                     issues.append({"level": "warn", "code": "MEDIA_OVERLAP", "slide": i, "msg": "'%s' and '%s' overlap" % (n1, n2)})
     summary = []
-    for name, recs in groups.items():
+    for (name, _), recs in groups.items():
         if len(recs) < 2:
             continue
         geoms = {tuple(r["title_geom"]) for r in recs if r["title_geom"]}
@@ -186,46 +239,115 @@ def deck_content(snap):
 
 
 def chart_fingerprint(shape):
-    """Identify chart instructions and the data object to which Edit Data resolves."""
-    part = shape.chart.part
-    xml_hash = hashlib.sha256(part.blob).hexdigest()
-    rid = part._element.xlsx_part_rId
-    if not rid:
-        return (xml_hash, "cached values")
-    if rid not in part.rels:
-        return (xml_hash, "missing relationship")
-    rel = part.rels[rid]
-    data = rel.target_ref if rel.is_external else hashlib.sha256(rel.target_part.blob).hexdigest()
-    return (xml_hash, data)
+    """Identify the chart instructions, workbook and other chart dependencies."""
+    from lxml.etree import XMLSyntaxError
+
+    cache = {}
+    try:
+        part = shape.chart.part
+        rid = part._element.xlsx_part_rId
+        if rid and rid not in part.rels:
+            return None
+        parts = tuple(sorted((rel.reltype, rel.is_external,
+                              rel.target_ref if rel.is_external else tpl._part_fingerprint(rel.target_part, cache))
+                             for rel in part.rels.values()))
+        return tpl._part_fingerprint(part, cache), parts
+    except (AttributeError, KeyError, ValueError, XMLSyntaxError):
+        return None
 
 
-def content_preservation(src, prs_new, waived=None):
+def _semantic_spans(runs, slide_ids):
+    """Keep character offsets for explicit formatting and native text links."""
+    text, spans, offset = [], [], 0
+    for run in runs:
+        value = "\v" if run.get("break") else run["text"]
+        style = {name: run[name] for name in ("b", "i", "u", "baseline", "strike", "href", "action")
+                 if run.get(name) is not None}
+        if run.get("target") is not None:
+            style["slide_target"] = slide_ids.get(run["target"], "(missing destination)")
+        text.append(value)
+        if value:
+            spans.append((offset, offset + len(value), style))
+        offset += len(value)
+    return "".join(text), spans
+
+
+def _format_preserved(source, candidate):
+    text, spans = source
+    if not text or not ("\v" in text or any(style for _, _, style in spans)):
+        return True
+    for current, styles in candidate:
+        pos = current.find(text)
+        while pos != -1:
+            if all(actual.get(key) == value
+                   for start, end, required in spans
+                   for first, last, actual in styles if first < pos + end and last > pos + start
+                   for key, value in required.items()):
+                return True
+            pos = current.find(text, pos + 1)
+    return False
+
+
+def content_preservation(src, prs_new, waived=None, ids=None, deleted=None):
     """src = adapt.read_source() result, prs_new = Presentation of the adapted deck -> per slide missing items"""
     rows, miss_total = [], 0
-    for i, s in enumerate(src["slides"]):
-        if i >= len(prs_new.slides):
+    from adapt import _runs, group_fingerprint, merged_cells, picture_content
+
+    slides = dict(zip(ids if ids is not None else ("s%d" % i for i in range(1, len(prs_new.slides) + 1)),
+                      prs_new.slides))
+    source_ids = {s["src"].part: s["id"] for s in src["slides"]}
+    output_ids = {s.part: sid for sid, s in slides.items()}
+    for s in src["slides"]:
+        if s["id"] not in slides:
+            if s["id"] in (deleted or set()):
+                continue
             rows.append({"id": s["id"], "missing": ["slide missing"], "pictures": (len(s["pictures"]), 0)})
             miss_total += 1
             continue
-        nsl = prs_new.slides[i]
-        new_text = " ".join(sh.text_frame.text for sh in nsl.shapes if sh.has_text_frame)
-        for sh in nsl.shapes:
-            if getattr(sh, "has_table", False) and sh.has_table:
-                new_text += " " + " ".join(c.text for r in sh.table.rows for c in r.cells)
+        nsl = slides[s["id"]]
+        visible = [paragraph for shape in nsl.shapes
+                   if shape.has_text_frame and deck.shape_kind(shape) != "footer"
+                   for paragraph in shape.text_frame.paragraphs if paragraph.text.strip()]
+        semantics = [_semantic_spans(_runs(p), output_ids) for p in visible]
         new_notes = nsl.notes_slide.notes_text_frame.text if nsl.has_notes_slide else ""
-        pool = set(_norm_tokens(new_text + " " + new_notes))
-        missing = []
-        want = [("title", s["title"]), ("subtitle", s["subtitle"])] + [("paragraph", p["text"]) for p in s["paras"]] + [("table cell", c) for t in s["tables"] for r in t["rows"] for c in r] + [("note", s["notes"])] + [("text box", f["text"]) for f in s["free"] if f["text"]]
-        for what, txt in want:
-            toks = _norm_tokens(txt)
-            if toks:
-                lost = [t for t in toks if t not in pool and t not in (waived or set())]
-                if len(lost) > max(1, int(0.1 * len(toks))):
-                    missing.append("%s: %s" % (what, txt[:60].replace("\n", " ")))
-        npic = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "picture")
+        missing = ["unsupported source object: " + shape["name"] for shape in s["free"] if not shape["text"]]
+        want = [("title", p) for p in s.get("title_paras", [])]
+        want += [("subtitle", p) for p in s.get("subtitle_paras", [])]
+        want += [("paragraph", p) for p in s["paras"]]
+        want += [("text box", p) for shape in s["free"] for p in shape.get("paras", [])]
+        available = [tuple(_norm_tokens(p.text)) for p in visible]
+        allowed_text = (waived or {}).get(s["id"], {}).get("visible", set())
+        for kind, paragraph in want:
+            # Keep body, notes and table cells separate. Preserve each phrase's order.
+            text = paragraph["text"]
+            tokens = tuple(_norm_tokens(text))
+            if not tokens or tokens in allowed_text:
+                continue
+            match = next(((i, j) for i, line in enumerate(available)
+                          for j in range(len(line) - len(tokens) + 1)
+                          if line[j:j + len(tokens)] == tokens), None)
+            if match is None:
+                missing.append("%s: %s" % (kind, text[:60].replace("\n", " ")))
+            else:
+                i, j = match
+                line = available[i]
+                available[i:i+1] = [line[:j], line[j+len(tokens):]]
+                if not _format_preserved(_semantic_spans(paragraph["runs"], source_ids), semantics):
+                    missing.append("%s format or link: %s" % (kind, text[:60].replace("\v", " ")))
+        old_note = tuple(_norm_tokens(s["notes"]))
+        allowed_notes = (waived or {}).get(s["id"], {}).get("notes", set())
+        if old_note and old_note != tuple(_norm_tokens(new_notes)) and old_note not in allowed_notes:
+            missing.append("note: " + s["notes"][:60].replace("\n", " "))
+        pictures = []
+        for shape in nsl.shapes:
+            if deck.shape_kind(shape) == "picture" and shape._element.xpath("./p:nvPicPr"):
+                try:
+                    pictures.append(picture_content(shape))
+                except (AttributeError, KeyError, ValueError, IndexError):
+                    missing.append("unresolved picture: " + shape.name)
+        npic = len(pictures)
         nch = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "chart")
         ntb = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "table")
-        from adapt import group_fingerprint, merged_cells
         groups = Counter()
         for shape in nsl.shapes:
             if deck.shape_kind(shape) == "group":
@@ -245,20 +367,48 @@ def content_preservation(src, prs_new, waived=None):
         charts = Counter(chart_fingerprint(sh) for sh in nsl.shapes if sh.has_chart)
         for item in s["charts"]:
             fingerprint = chart_fingerprint(item["shape"])
-            if fingerprint[1] == "missing relationship" or charts[fingerprint] == 0:
+            if fingerprint is None or charts[fingerprint] == 0:
                 missing.append("chart settings or linked data: %s" % item["name"])
             else:
                 charts[fingerprint] -= 1
-        grids = Counter((len(sh.table.rows), len(sh.table.columns), tuple(merged_cells(sh.table)))
-                        for sh in nsl.shapes if sh.has_table)
+        grids = {}
+        for shape in nsl.shapes:
+            if not shape.has_table:
+                continue
+            table = shape.table
+            grid = (tuple(tuple(tuple(_norm_tokens(cell.text)) for cell in row.cells) for row in table.rows),
+                    tuple(merged_cells(table)))
+            grids.setdefault(grid, []).append(table)
         for item in s["tables"]:
-            grid = (len(item["rows"]), len(item["widths"]), tuple(item["merges"]))
-            if not grids[grid]:
-                missing.append("table grid or merged cells: %s" % item["name"])
+            grid = (tuple(tuple(tuple(_norm_tokens(cell)) for cell in row) for row in item["rows"]),
+                    tuple(item["merges"]))
+            candidates = grids.get(grid, [])
+            if not candidates:
+                missing.append("table cells, grid or merged cells: %s" % item["name"])
+                continue
+            for table in candidates:
+                retained = all(
+                    _format_preserved(_semantic_spans(p["runs"], source_ids),
+                                      [_semantic_spans(_runs(dst), output_ids)
+                                       for dst in table.cell(row, col).text_frame.paragraphs])
+                    for row, cells in enumerate(item["cell_paras"])
+                    for col, paragraphs in enumerate(cells) for p in paragraphs
+                    if not table.cell(row, col).is_spanned)
+                if retained:
+                    candidates.remove(table)
+                    break
             else:
-                grids[grid] -= 1
-        if npic < len(s["pictures"]):
-            missing.append("pictures: %d of %d" % (npic, len(s["pictures"])))
+                missing.append("table cell format or link: %s" % item["name"])
+        allowed_pictures = (waived or {}).get(s["id"], {}).get("pictures", set())
+        for item in s["pictures"]:
+            if (item["name"], item["sha256"][:12]) in allowed_pictures:
+                continue
+            match = next((index for index, picture in enumerate(pictures)
+                          if all(item[k] == v for k, v in picture.items())), None)
+            if match is None:
+                missing.append("picture payload, crop, orientation or alternative text: " + item["name"])
+            else:
+                pictures.pop(match)
         if ntb < len(s["tables"]):
             missing.append("tables: %d of %d" % (ntb, len(s["tables"])))
         if nch < len(s["charts"]):

@@ -34,14 +34,51 @@ def merged_cells(table):
             if cell.is_merge_origin]
 
 
-def _runs(p):
+def picture_content(shape):
+    """Read the editable picture payload and its visible region."""
+    pr = shape._element.xpath("./p:nvPicPr/p:cNvPr")[0]
+    transform = shape._element.xpath("./p:spPr/a:xfrm")
+    return {
+        "sha256": hashlib.sha256(shape.image.blob).hexdigest(),
+        "crop": tuple(round(getattr(shape, "crop_" + edge), 5)
+                      for edge in ("left", "top", "right", "bottom")),
+        "alt": pr.get("descr", ""),
+        "title": pr.get("title", ""),
+        "rotation": float(shape.rotation or 0),
+        "flip": tuple(transform[0].get(attr) in ("1", "true") for attr in ("flipH", "flipV"))
+                if transform else (False, False),
+    }
+
+
+def _runs(paragraph):
+    """Read native runs in document order, including soft line breaks and fields."""
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.text.text import _Run
+
     out = []
-    for r in p.runs:
-        f = r.font
-        el = r._r.find("{%s}rPr" % A)
-        base = el.get("baseline") if el is not None else None
-        out.append({"text": r.text, "b": bool(f.bold), "i": bool(f.italic), "u": bool(f.underline), "sup": bool(base and int(base) > 0), "sub": bool(base and int(base) < 0)})
+    for child in paragraph._p:
+        if child.tag == "{%s}br" % A:
+            out.append({"break": True})
+        elif child.tag == "{%s}fld" % A:
+            out.append({"text": child.findtext("{%s}t" % A, "")})
+        elif child.tag == "{%s}r" % A:
+            run = _Run(child, paragraph)
+            font = run.font
+            prop = child.find("{%s}rPr" % A)
+            baseline = prop.get("baseline") if prop is not None else None
+            link = prop.find("{%s}hlinkClick" % A) if prop is not None else None
+            relationship = run.part.rels.get(link.get("{%s}id" % REL_NS)) if link is not None else None
+            href = relationship.target_ref if relationship and relationship.is_external else None
+            target = relationship.target_part if relationship and relationship.reltype == RT.SLIDE and not relationship.is_external else None
+            action = link.get("action") if link is not None else None
+            out.append({"text": run.text, "b": font.bold, "i": font.italic, "u": font.underline,
+                        "baseline": baseline, "strike": prop.get("strike") if prop is not None else None,
+                        "href": href, "target": target, "action": action})
     return out
+
+
+def _paragraphs(frame):
+    return [{"level": p.level, "text": p.text, "runs": _runs(p)} for p in frame.paragraphs]
 
 
 def read_source(path):
@@ -56,22 +93,25 @@ def read_source(path):
             geom = [int(shp.left or 0), int(shp.top or 0), int(shp.width or 0), int(shp.height or 0)]
             if k == "title":
                 d["title"] = shp.text_frame.text.strip()
+                d["title_paras"] = _paragraphs(shp.text_frame)
             elif k == "subtitle":
                 d["subtitle"] = shp.text_frame.text.strip()
+                d["subtitle_paras"] = _paragraphs(shp.text_frame)
             elif k == "body":
-                for p in shp.text_frame.paragraphs:
-                    if p.text.strip():
-                        d["paras"].append({"level": p.level, "text": p.text, "runs": _runs(p)})
+                d["paras"].extend(p for p in _paragraphs(shp.text_frame) if p["text"].strip())
             elif k == "picture":
+                if not shp._element.xpath("./p:nvPicPr"):  # an empty picture placeholder has no image
+                    continue
                 try:
-                    img = shp.image
-                    d["pictures"].append({"blob": img.blob, "ext": img.ext, "name": shp.name, "alt": shp._element.xpath(".//p:cNvPr/@descr")[:1] and shp._element.xpath(".//p:cNvPr/@descr")[0] or "", "geom": geom,
-                                          "crop": [shp.crop_left, shp.crop_top, shp.crop_right, shp.crop_bottom]})
-                except Exception:
+                    item = picture_content(shp)
+                    item.update(blob=shp.image.blob, name=shp.name, geom=geom)
+                    d["pictures"].append(item)
+                except (AttributeError, KeyError, ValueError, IndexError):
                     d["free"].append({"name": shp.name, "text": "", "geom": geom, "kind": "picture-unreadable"})
             elif k == "table":
                 tbl = shp.table
                 d["tables"].append({"rows": [[c.text for c in r.cells] for r in tbl.rows],
+                                    "cell_paras": [[_paragraphs(c.text_frame) for c in r.cells] for r in tbl.rows],
                                     "merges": merged_cells(tbl), "widths": [col.width for col in tbl.columns],
                                     "first_row": tbl.first_row, "first_col": tbl.first_col,
                                     "geom": geom, "name": shp.name})
@@ -80,7 +120,8 @@ def read_source(path):
             elif k == "footer":
                 continue
             elif k in ("text",) and shp.has_text_frame and shp.text_frame.text.strip():
-                d["free"].append({"name": shp.name, "text": shp.text_frame.text.strip(), "geom": geom, "kind": "text"})
+                d["free"].append({"name": shp.name, "text": shp.text_frame.text.strip(),
+                                  "paras": _paragraphs(shp.text_frame), "geom": geom, "kind": "text"})
             elif k == "group":
                 d["groups"].append({"name": shp.name, "shape": shp, "geom": geom})
             elif k == "other":
@@ -107,11 +148,12 @@ def classify(s, first):
 ROLE_FOR = {"title": "title", "section": "section", "text": "content", "mixed": "two", "media": "title_only"}
 
 
-def write_paras(tf, paras, size=None, ea_font=None):
-    """paragraphs with levels and basic run formatting (bold / italic / underline / sup / sub); NO fonts, sizes or colours from the old deck"""
+def write_paras(tf, paras, size=None, ea_font=None, slide_links=None, bold_default=None):
+    """Write semantic formatting and reuse the target template's visual styles."""
     from pptx.util import Pt
     from pptx.enum.text import MSO_AUTO_SIZE
     from lxml import etree
+    tf.clear()
     tf.word_wrap = True
     tf.auto_size = MSO_AUTO_SIZE.NONE
     first = True
@@ -119,30 +161,40 @@ def write_paras(tf, paras, size=None, ea_font=None):
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
         p.level = pr.get("level", 0)
-        runs = pr.get("runs") or [{"text": pr["text"], "b": False, "i": False, "u": False, "sup": False, "sub": False}]
+        runs = pr.get("runs") or [{"text": pr["text"]}]
         for rr in runs:
+            if rr.get("break"):
+                p.add_line_break()
+                continue
             r = p.add_run()
             r.text = rr["text"]
             if size:
                 r.font.size = Pt(size)
-            if rr.get("b"):
-                r.font.bold = True
-            if rr.get("i"):
-                r.font.italic = True
-            if rr.get("u"):
-                r.font.underline = True
+            bold = rr.get("b")
+            if bold is not None or bold_default is not None:
+                r.font.bold = bold if bold is not None else bold_default
+            if rr.get("i") is not None:
+                r.font.italic = rr["i"]
+            if rr.get("u") is not None:
+                r.font.underline = rr["u"]
+            if rr.get("href"):
+                r.hyperlink.address = rr["href"]
             rPr = r._r.get_or_add_rPr()
-            if rr.get("sup"):
-                rPr.set("baseline", "30000")
-            if rr.get("sub"):
-                rPr.set("baseline", "-25000")
+            for key in ("baseline", "strike"):
+                if rr.get(key) is not None:
+                    rPr.set(key, rr[key])
+            if rr.get("target") is not None and slide_links is not None:
+                slide_links.append((r, rr["target"], rr.get("action")))
+            elif rr.get("action") and (rr.get("href") or rr["action"].startswith("ppaction://hlinkshowjump?")):
+                rPr.get_or_add_hlinkClick().set("action", rr["action"])
             if ea_font and nlib.CJK_RE.search(rr["text"]) and rPr.find("{%s}ea" % A) is None:
                 e = etree.SubElement(rPr, "{%s}ea" % A)
                 e.set("typeface", ea_font)
 
 
 def _fit(paras, w, h, base, floor, ind=0.4):
-    return build.fit_size([p["text"] for p in paras] or [""], w, h, base, floor, ind)
+    lines = [line for p in paras for line in p["text"].split("\v")]
+    return build.fit_size(lines or [""], w, h, base, floor, ind)
 
 
 def _grid(box, n):
@@ -283,11 +335,23 @@ def clone_chart(src_shape, dst_slide, box):
 
 def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=None, before_pdf=None, crops_dir=None):
     from pptx import Presentation
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     from pptx.util import Emu
     overrides = overrides or {}
     prs = Presentation(tpl_path)
     tm = tpl.analyze_prs(prs, tpl_path)
     designs = tpl.sample_designs(prs)
+    prototype_assignments = {}
+    for sid, override in overrides.items():
+        if "prototype" not in override:
+            continue
+        layout, design = tpl.prototype_design(prs, override["prototype"], override.get("keep_shapes"))
+        entry = next(L for L in tm["layouts"] if tpl.layout_obj(prs, L).part is layout.part)
+        if "layout" in override:
+            role = tm["roles"].get(override["layout"])
+            if role is None or tpl.layout_obj(prs, role).part is not layout.part:
+                raise ValueError("%s: selected prototype does not use the requested %s layout" % (sid, override["layout"]))
+        prototype_assignments[sid] = (entry, design)
     if len(prs.slides):
         build._remove_slides(prs)
     zh = any(nlib.cjk_ratio(s["title"] + " ".join(p["text"] for p in s["paras"])) > 0.3 for s in src["slides"])
@@ -296,22 +360,30 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
     sx, sy = sw / float(src["slide_w"]), sh / float(src["slide_h"])
     report = {"template": os.path.basename(tpl_path), "aspect": tm["aspect"], "source_aspect": "%.2f" % (src["slide_w"] / float(src["slide_h"])), "slides": [], "template_notes": tm["notes"], "ea_font": ea_font,
               "layout_use": {}, "fallbacks": [], "theme_fonts": tm["theme"].get("fonts")}
-    gray = "595959"
+    slide_parts, slide_links = {}, []
     for idx, s in enumerate(src["slides"], 1):
         kind = classify(s, idx == 1)
         ov = overrides.get(s["id"], {})
         want = ov.get("layout") or ROLE_FOR[kind]
-        entry = tm["roles"].get(want) or tm["roles"].get("content")
+        prototype_entry, prototype_design = prototype_assignments.get(s["id"], (None, None))
+        entry = prototype_entry or tm["roles"].get(want) or tm["roles"].get("content")
+        if prototype_entry is not None:
+            want = "prototype %d" % ov["prototype"]
         rec = {"id": s["id"], "source_n": s["n"], "kind": kind, "source_layout": s["layout"], "requested": want, "layout": None, "adjust": [], "overflow_risk": [], "fallbacks": [], "media": [], "free_shapes": [], "geometry_overrides": [], "explicit_runs_dropped": 0}
-        if want not in tm["roles"]:
+        if not prototype_entry and want not in tm["roles"]:
             rec["fallbacks"].append("layout '%s' missing in the template: used '%s'" % (want, entry["name"] if entry else "?"))
         if not entry:
             raise RuntimeError("template has no usable layout")
         layout = tpl.layout_obj(prs, entry)
         rec["layout"] = layout.name
+        rec["layout_ref"] = {key: entry[key] for key in ("master", "index")}
+        layout_info = next(L for L in tm["layouts"] if
+                           (L["master"], L["index"]) == (entry["master"], entry["index"]))
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
         sl = prs.slides.add_slide(layout)
-        rec["template_sample_design"] = tpl.apply_sample_design(sl, designs)
+        slide_parts[s["src"].part] = sl.part
+        design = prototype_design or designs.get(layout.part.partname, ([], []))
+        rec["template_sample_design"] = tpl.apply_sample_design(sl, design)
         if build.fix_inherited_geometry(sl, layout):
             rec["fallbacks"].append("layout '%s' gives two placeholders the same idx: the body's own box was written on the slide" % layout.name)
         phs = list(sl.placeholders)
@@ -320,23 +392,27 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         bodies = sorted([p for p in phs if deck.shape_kind(p) == "body"], key=lambda p: (p.left or 0, p.top or 0))
         pics_ph = [p for p in phs if deck.shape_kind(p) == "picture"]
         # ---- title
-        base_t = next((i["font_pt"] for L in tm["layouts"] if L["name"] == layout.name for i in L["placeholders"] if i["type"] in ("TITLE", "CENTER_TITLE")), 32.0)
-        title = s["title"] or (s["paras"][0]["text"] if kind in ("title", "section") and s["paras"] else "")
-        if title_ph is not None and title:
-            size, ok = build.fit_size([title], title_ph.width, title_ph.height, base_t, max(20.0, base_t * 0.6), 0.0)
-            build._clear_tf(title_ph.text_frame)
-            write_paras(title_ph.text_frame, [{"level": 0, "text": title}], size if size < base_t else None, ea_font)
+        base_t = next((i["font_pt"] for i in layout_info["placeholders"]
+                       if i["type"] in ("TITLE", "CENTER_TITLE")), 32.0)
+        title_paras = s.get("title_paras", []) if s["title"] else []
+        paras = list(s["paras"])
+        if not title_paras and kind in ("title", "section") and paras:
+            title_paras = [paras.pop(0)]
+        if title_ph is not None and title_paras:
+            size, ok = _fit(title_paras, title_ph.width, title_ph.height, base_t, max(20.0, base_t * 0.6), 0.0)
+            write_paras(title_ph.text_frame, title_paras, size if size < base_t else None, ea_font, slide_links)
             if size < base_t:
                 rec["adjust"].append("title %.0f->%.0fpt" % (base_t, size))
             if not ok:
                 rec["overflow_risk"].append("title does not fit at %.0fpt" % size)
-        elif not title_ph and title:
+        elif title_paras:
             rec["fallbacks"].append("layout has no title placeholder: title text placed in a text box")
-            build._add_textbox(sl, int(0.5 * EMU), int(0.3 * EMU), sw - EMU, int(1.0 * EMU), title, 28, None, name="Title (no placeholder)", ea_font=ea_font)
+            title_box = sl.shapes.add_textbox(int(0.5 * EMU), int(0.3 * EMU), sw - EMU, EMU)
+            title_box.name = "Title (no placeholder)"
+            write_paras(title_box.text_frame, title_paras, 28, ea_font, slide_links)
         # ---- text
-        paras = list(s["paras"])
-        if kind == "title" and s["subtitle"]:
-            paras = [{"level": 0, "text": s["subtitle"], "runs": None}] + paras
+        if s["subtitle"]:
+            paras = s.get("subtitle_paras", []) + paras
         text_target = sub_ph if kind in ("title", "section") else (bodies[0] if bodies else None)
         media_items = [("picture", x) for x in s["pictures"]] + [("chart", x) for x in s["charts"]] + [("table", x) for x in s["tables"]] + [("group", x) for x in s["groups"]]
         if kind in ("title", "section") and sub_ph is None and bodies:
@@ -395,17 +471,19 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 build._set_geom(text_target, left, top, width, height - band)
                 rec["geometry_overrides"].append(text_target.name + " shortened for the source line")
         if paras and text_target is not None:
-            base = next((i["font_pt"] for L in tm["layouts"] if L["name"] == layout.name for i in L["placeholders"] if i["type"] in ("BODY", "OBJECT", "SUBTITLE")), 24.0)
+            base = next((i["font_pt"] for i in layout_info["placeholders"]
+                         if i["type"] in ("BODY", "OBJECT", "SUBTITLE")), 24.0)
             size, ok = _fit(paras, text_target.width, text_target.height, base, max(14.0, base * 0.6))
-            build._clear_tf(text_target.text_frame)
-            write_paras(text_target.text_frame, paras, size if size < base else None, ea_font)
+            write_paras(text_target.text_frame, paras, size if size < base else None, ea_font, slide_links)
             if size < base:
                 rec["adjust"].append("body %.0f->%.0fpt" % (base, size))
             if not ok:
                 rec["overflow_risk"].append("body text does not fit at %.0fpt (%d paragraphs)" % (size, len(paras)))
         elif paras and text_target is None:
             rec["fallbacks"].append("no text area in layout '%s': %d paragraph(s) placed in a text box" % (layout.name, len(paras)))
-            build._add_textbox(sl, int(0.6 * EMU), int(1.7 * EMU), sw - int(1.2 * EMU), sh - int(3 * EMU), "\n".join(p["text"] for p in paras), 18, None, name="Body (no placeholder)", ea_font=ea_font)
+            text_box = sl.shapes.add_textbox(int(0.6 * EMU), int(1.7 * EMU), sw - int(1.2 * EMU), sh - int(3 * EMU))
+            text_box.name = "Body (no placeholder)"
+            write_paras(text_box.text_frame, paras, 18, ea_font, slide_links)
         elif text_target is not None and kind not in ("title", "section") and not paras:
             text_target._element.getparent().remove(text_target._element)
         # remove an unused subtitle placeholder (empty placeholders show prompt text in some viewers)
@@ -420,21 +498,27 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
             for (mk, item), cell in zip(media_items, cells):
                 L, T, W, H = cell
                 if mk == "picture":
-                    import tempfile
-                    from PIL import Image
                     g = item["geom"]
-                    ar = (g[2] / float(g[3])) if g[3] else None
-                    with Image.open(io.BytesIO(item["blob"])) as im:
-                        iw, ih = im.size
                     cl, ct, cr, cb = item["crop"]
-                    vis_ar = ar or ((iw * (1 - cl - cr)) / max(ih * (1 - ct - cb), 1))
-                    sc = min(W / vis_ar, H)
-                    w, h = int(vis_ar * sc), int(sc)
+                    vis_ar = g[2] / float(g[3]) if g[2] and g[3] else 1.0
+                    angle = math.radians(item["rotation"])
+                    cos, sin = abs(math.cos(angle)), abs(math.sin(angle))
+                    sc = min(W / (vis_ar * cos + sin), H / (vis_ar * sin + cos))
+                    w, h = max(1, round(vis_ar * sc)), max(1, round(sc))
                     pic = sl.shapes.add_picture(io.BytesIO(item["blob"]), Emu(L + (W - w) // 2), Emu(T + (H - h) // 2), Emu(w), Emu(h))
                     pic.crop_left, pic.crop_top, pic.crop_right, pic.crop_bottom = cl, ct, cr, cb
                     pic.name = item["name"]
+                    pic.rotation = item["rotation"]
+                    transform = pic._element.spPr.xfrm
+                    for attr, on in zip(("flipH", "flipV"), item["flip"]):
+                        if on:
+                            transform.set(attr, "1")
                     if item["alt"]:
-                        pic._element.nvPicPr.cNvPr.set("descr", item["alt"][:250])
+                        pic._element.nvPicPr.cNvPr.set("descr", item["alt"])
+                    else:
+                        pic._element.nvPicPr.cNvPr.attrib.pop("descr", None)
+                    if item["title"]:
+                        pic._element.nvPicPr.cNvPr.set("title", item["title"])
                     rec["media"].append({"kind": "picture", "name": item["name"], "scaled_to": [round(w / EMU, 2), round(h / EMU, 2)], "from": [round(g[2] / EMU, 2), round(g[3] / EMU, 2)]})
                 elif mk == "group":
                     try:
@@ -472,6 +556,12 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                     table.first_row, table.first_col = item["first_row"], item["first_col"]
                     for row, col, height, width in item["merges"]:
                         table.cell(row, col).merge(table.cell(row + height - 1, col + width - 1))
+                    for row, cells in enumerate(item["cell_paras"]):
+                        for col, cell_paras in enumerate(cells):
+                            cell = table.cell(row, col)
+                            if not cell.is_spanned:
+                                write_paras(cell.text_frame, cell_paras, size, ea_font, slide_links,
+                                            bold_default=True if row == 0 else None)
                     if len(rows) * size * 1.9 > H / 12700.0:
                         rec["overflow_risk"].append("table '%s' (%d rows) may not fit its area at %.0fpt" % (item["name"], len(rows), size))
                     rec["media"].append({"kind": "table", "name": item["name"], "rows": len(rows), "font_pt": size, "merged_ranges": item["merges"]})
@@ -500,7 +590,9 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 moved = free_index in annotation_boxes
                 if moved:
                     L, T, W, H = annotation_boxes[free_index]
-                build._add_textbox(sl, L, T, W, H, fr["text"], 10 if moved else 14, gray, name=fr["name"], ea_font=ea_font)
+                callout = sl.shapes.add_textbox(L, T, W, H)
+                callout.name = fr["name"]
+                write_paras(callout.text_frame, fr["paras"], 10 if moved else 14, ea_font, slide_links)
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "caption or source line below its content" if moved else "text box at the scaled position"})
             else:
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "NOT carried over (%s)" % fr["kind"]})
@@ -510,10 +602,24 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
             sl.notes_slide.notes_text_frame.text = s["notes"]
         if kind != "title":
             build._clone_footer_placeholders(sl, layout, footer_text)
+        rec["required_placeholders"] = [
+            {"idx": ph.placeholder_format.idx, "type": ph.placeholder_format.type.name}
+            for ph in sl.placeholders if (
+                ph.has_text_frame and ph.text_frame.text.strip() or
+                deck.shape_kind(ph) == "footer")
+        ]
         report["slides"].append(rec)
+    for run, source_target, action in slide_links:
+        destination = slide_parts.get(source_target)
+        if destination is None:
+            report["fallbacks"].append("a source text hyperlink could not be linked to an adapted slide")
+            continue
+        link = run._r.get_or_add_rPr().get_or_add_hlinkClick()
+        link.set("{%s}id" % REL_NS, run.part.relate_to(destination, RT.SLIDE))
+        link.set("action", action or "ppaction://hlinksldjump")
     cp = prs.core_properties
     import datetime
-    cp.title = src["slides"][0]["title"][:200] if src["slides"] else ""
+    cp.title = " ".join(src["slides"][0]["title"].split())[:200] if src["slides"] else ""
     cp.author = ""
     cp.last_modified_by = ""
     cp.created = cp.modified = datetime.datetime(2026, 1, 1)

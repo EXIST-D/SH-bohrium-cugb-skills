@@ -106,12 +106,194 @@ def add_sample_slides(template):
     prs.save(template)
 
 
+def add_single_prototype(template):
+    prs = Presentation(template)
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "SAMPLE TITLE"
+    logo = io.BytesIO()
+    Image.new("RGB", (65, 40), "#176d72").save(logo, "PNG")
+    wordmark = slide.shapes.add_picture(logo, Inches(6.0), Inches(0.9), Inches(1.3), Inches(0.8))
+    wordmark.name = "Institutional wordmark"
+    slide.shapes.add_textbox(Inches(3), Inches(2), Inches(3), Inches(1)).text = "SAMPLE CONTENT"
+    prs.save(template)
+    return wordmark.name
+
+
+def picture_replacement(slide, shape, rgb):
+    from pptx.oxml.ns import qn
+    replacement = io.BytesIO()
+    Image.new("RGB", (65, 40), rgb).save(replacement, "PNG")
+    _, rid = slide.part.get_or_add_image_part(replacement)
+    shape._element.xpath(".//a:blip")[0].set(qn("r:embed"), rid)
+
+
+def verify_template_integrity(skill, root, source, template, out):
+    from pptx.dml.color import RGBColor
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.oxml.ns import qn
+    from lxml import etree
+
+    sys.path.insert(0, str(skill/"scripts"))
+    import adapt
+    import audit
+    import template as tpl
+
+    original = Presentation(template)
+    tm = tpl.analyze(template)
+    output = out/"presentation.pptx"
+    adapted = Presentation(output)
+    mapping = json.loads((out/"mapping.json").read_text(encoding="utf-8"))["slides"]
+    baseline = json.loads((out/"inheritance_audit.json").read_text(encoding="utf-8"))
+    result = json.loads((out/"result.json").read_text(encoding="utf-8"))
+    by_check = {row["check"]: row["status"] for row in result["compliance_checks"]}
+    checks = {
+        "untampered_lineage": baseline["totals"]["slides_with_layout_from_template"] == 3,
+        "final_result_lineage_and_design": by_check["template_layouts_really_used"] ==
+                                           by_check["template_sample_design_retained"] == "pass",
+        "central_wordmark": all(any(sh.name == "Institutional wordmark" and sh.image.blob ==
+                                    original.slides[0].shapes[1].image.blob
+                                    for sh in sl.shapes) for sl in adapted.slides),
+    }
+    with pymupdf.open(out/"presentation.pdf") as doc:
+        checks["rendered_wordmark_and_no_sample_copy"] = all(
+            "SAMPLE" not in page.get_text() and (23, 109, 114) in
+            (page.get_pixmap().pixel(int(x * 72), int(1.1 * 72)) for x in (6.1, 6.4, 7.1))
+            for page in doc
+        )
+    ids = [r["id"] for r in mapping]
+
+    def measure(name, mutate, check):
+        altered = Presentation(output)
+        mutate(altered)
+        path = root/(name+".pptx")
+        altered.save(path)
+        checks[name] = check(audit.inheritance_audit(Presentation(path), tm, mapping, ids))
+
+    def background(prs):
+        master = prs.slides[0].slide_layout.slide_master
+        master.background.fill.solid()
+        master.background.fill.fore_color.rgb = RGBColor.from_string("234567")
+
+    def move_slot(prs):
+        title = next(ph for ph in prs.slides[0].slide_layout.placeholders
+                     if "TITLE" in ph.placeholder_format.type.name)
+        title.left += Inches(0.1)
+
+    def theme(prs):
+        part = prs.slides[0].slide_layout.slide_master.part.part_related_by(RT.THEME)
+        xml = etree.fromstring(part.blob)
+        xml.find(".//a:clrScheme/a:accent1/a:srgbClr", tpl.NS).set("val", "654321")
+        part.blob = etree.tostring(xml)
+
+    def replace_brand(prs):
+        slide = prs.slides[0]
+        picture = next(sh for sh in slide.shapes if sh.name == "Institutional wordmark")
+        picture_replacement(slide, picture, "#af245a")
+
+    def remove_title(prs):
+        element = prs.slides[0].shapes.title._element
+        element.getparent().remove(element)
+
+    def wrong_same_name_layout(prs):
+        slide = prs.slides[0]
+        old_layout = slide.slide_layout
+        other = next(lay for lay in original.slide_masters[0].slide_layouts if lay.name == old_layout.name
+                     and lay.part.partname != old_layout.part.partname)
+        idx = list(original.slide_masters[0].slide_layouts).index(other)
+        rels = slide.part.rels
+        rid = next(r.rId for r in rels.values() if r.reltype == RT.SLIDE_LAYOUT)
+        slide.part.drop_rel(rid)
+        slide.part.relate_to(prs.slide_masters[0].slide_layouts[idx].part, RT.SLIDE_LAYOUT)
+
+    if not checks["central_wordmark"]:
+        print(json.dumps(checks, indent=2), flush=True)
+    measure("master_background_mutation", background,
+            lambda r: "master" in r["per_slide"][0]["lineage_differences"])
+    measure("layout_slot_mutation", move_slot,
+            lambda r: "layout" in r["per_slide"][0]["lineage_differences"])
+    measure("theme_mutation", theme,
+            lambda r: "theme" in r["per_slide"][0]["lineage_differences"])
+    measure("template_picture_substitution", replace_brand,
+            lambda r: r["per_slide"][0]["missing_sample_design"] == ["Institutional wordmark"])
+    measure("required_title_missing", remove_title,
+            lambda r: any(ph["type"] == "TITLE" for ph in r["per_slide"][0]["missing_required_placeholders"]))
+    measure("wrong_same_name_layout", wrong_same_name_layout,
+            lambda r: not r["per_slide"][0]["matches_expected_layout"])
+    reordered = Presentation(output)
+    slots = reordered.slides._sldIdLst
+    slot = slots[0]
+    slots.remove(slot)
+    slots.append(slot)
+    reordered.save(root/"reordered.pptx")
+    reordered = Presentation(root/"reordered.pptx")
+    ordered_ids = ids[1:] + ids[:1]
+    reordered_audit = audit.inheritance_audit(reordered, tm, mapping, ordered_ids)
+    checks["reordered_layout_and_source_content"] = (
+        reordered_audit["totals"]["slides_with_expected_layout"] == 3 and
+        audit.content_preservation(adapt.read_source(source), reordered, ids=ordered_ids)["missing_items"] == 0
+    )
+
+    model = adapt.read_source(source)
+    slide = adapted.slides[1]
+    picture = next(sh for sh in slide.shapes if sh.name == "Source microscope image")
+    picture_replacement(slide, picture, "#ef8100")
+    loss = audit.content_preservation(model, adapted, ids=ids)
+    checks["source_picture_substitution"] = any("picture" in message and picture.name in message
+                                                 for message in loss["slides"][1]["missing"])
+    cropped = Presentation(output)
+    picture = next(sh for sh in cropped.slides[1].shapes if sh.name == "Source microscope image")
+    expected_picture = next(sh for sh in Presentation(source).slides[1].shapes if sh.name == picture.name)
+    checks["crop_and_orientation_preserved"] = (
+        picture.crop_left == expected_picture.crop_left and picture.rotation == expected_picture.rotation
+    )
+    picture.crop_left = .3
+    checks["source_picture_crop_mutation"] = audit.content_preservation(model, cropped, ids=ids)["missing_items"] == 1
+    install = [sys.executable, str(skill/"scripts/pslide.py"), "--input", str(root/"input"),
+               "--work", str(root/"work"), "--out", str(out)]
+    active = root/"work"/"edit"/"current.pptx"
+    current = active.read_bytes()
+    try:
+        active.write_bytes((root/"master_background_mutation.pptx").read_bytes())
+        failed = subprocess.run(install+["audit"], text=True, capture_output=True)
+        checks["cli_audit_reports_inheritance_error"] = failed.returncode == 1 and "differs: master" in failed.stdout
+        (root/"negative-audit.log").write_text(failed.stdout + failed.stderr, encoding="utf-8")
+    finally:
+        active.write_bytes(current)
+    cmd = "=== map\nslide: s1\nprototype: 1\nkeep_shapes: %s\nreason: keep approved stamp\n===\n"
+    stamp = next(sh for sh in original.slides[0].shapes if sh.name == "Approval stamp")
+    prior_history = (root/"work"/"edit"/"versions"/"v000.pptx").read_bytes()
+    bad_selection = subprocess.run(install+["map"], input=cmd % 999, text=True, capture_output=True)
+    checks["invalid_selection_is_atomic"] = (
+        bad_selection.returncode != 0 and
+        (root/"work"/"edit"/"versions"/"v000.pptx").read_bytes() == prior_history and
+        json.loads((root/"work"/"overrides.json").read_text()) == {}
+    )
+    good_selection = subprocess.run(install+["map"], input=cmd % stamp.shape_id, text=True, capture_output=True)
+    after = Presentation(out/"presentation.pptx")
+    checks["explicit_prototype_selection"] = good_selection.returncode == 0 and (
+        all(any(sh.name == "Approval stamp" for sh in sl.shapes) == (i == 0)
+            for i, sl in enumerate(after.slides))
+        and not any(sh.name == "Institutional wordmark" for sh in after.slides[0].shapes)
+    )
+    with pymupdf.open(out/"presentation.pdf") as doc:
+        checks["explicit_prototype_renders"] = (
+            "Reviewed imprint" in doc[0].get_text() and
+            all("Reviewed imprint" not in page.get_text() for page in list(doc)[1:])
+        )
+    log = root/"explicit-map.log"
+    log.write_text(good_selection.stdout + good_selection.stderr, encoding="utf-8")
+    print(json.dumps(checks, indent=2))
+    return 0 if all(checks.values()) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workdir", type=Path)
     parser.add_argument("--skill", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--external-endpoint", action="store_true")
     parser.add_argument("--sample-branding", action="store_true")
+    parser.add_argument("--text-fidelity", action="store_true")
+    parser.add_argument("--template-integrity", action="store_true")
     args = parser.parse_args()
     root = args.workdir.resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -120,16 +302,79 @@ def main():
     artifacts.mkdir(parents=True)
     source = artifacts / "starting-deck.pptx"
     template = artifacts / "target-template.pptx"
+    if args.text_fidelity:
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = "Calibration readings"
+        body = slide.placeholders[1]
+        body.text = "North 5 mV\vSouth 7 mV"
+        body.text_frame.paragraphs[0].runs[-1].hyperlink.address = "https://example.org/readings"
+        slide.notes_slide.notes_text_frame.text = "North 5 mV and South 7 mV"
+        prs.save(source)
+        Presentation().save(template)
+        (artifacts / "slide-workorder.json").write_text('{"mode":"adapt","total_slides":1}', encoding="utf-8")
+        properties = {"case_id": {"type": "string"}, "status": {"type": "string"},
+                      "editable_source": {"type": "string"}, "export_artifact": {"type": "array"},
+                      "exceptions": {"type": "array"}, "operator_note": {"type": "string"}}
+        schema = {"type": "object", "properties": properties, "required": list(properties)}
+        (inp/"case.json").write_text(json.dumps({"case_id": 'adapt-text-fidelity', "output_contract": schema}), encoding="utf-8")
+        cmd = [sys.executable, str(args.skill/"scripts/pslide.py"), "--input", str(inp),
+               "--work", str(root/"work"), "--out", str(out), "prepare"]
+        with (root/"prepare.log").open("w", encoding="utf-8") as log:
+            subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True)
+        result = json.loads((out/"result.json").read_text(encoding="utf-8"))
+        assert result["status"] == "partial" and result["case_id"] == 'adapt-text-fidelity', result
+        assert Path(result["editable_source"]).is_file(), result["editable_source"]
+        assert Path(out/"presentation.pdf") in [Path(path) for path in result["export_artifact"]]
+        assert any("operator_note" in message for message in result["exceptions"]), result["exceptions"]
+        target = Presentation(out/"presentation.pptx")
+        tf = next(sh.text_frame for sh in target.slides[0].shapes if sh.has_text_frame and "North" in sh.text)
+        assert tf.text == "North 5 mV\vSouth 7 mV", repr(tf.text)
+        assert tf.paragraphs[0].runs[-1].hyperlink.address == "https://example.org/readings"
+        with pymupdf.open(out/"presentation.pdf") as document:
+            lines = document[0].get_text().splitlines()
+            assert "North 5 mV" in lines and "South 7 mV" in lines, lines
+        sys.path.insert(0, str(args.skill/"scripts"))
+        import adapt
+        import audit
+        model = adapt.read_source(source)
+        assert audit.content_preservation(model, target)["missing_items"] == 0
+        tf.paragraphs[0].runs[-1].text = "South mV"
+        loss = audit.content_preservation(model, target)
+        assert loss["missing_items"] == 1 and "7" in loss["slides"][0]["missing"][0], loss
+        print("PASS: soft break and hyperlink survive migration; a missing body value is found despite the notes")
+        return 0
     make_source(source, args.external_endpoint)
     subprocess.run([sys.executable, str(Path(__file__).with_name("make_example_template.py")), str(template)], check=True)
     if args.sample_branding:
         add_sample_slides(template)
+    if args.template_integrity:
+        prs = Presentation(template)
+        prs.slide_layouts[6]._element.cSld.set("name", prs.slide_layouts[5].name)
+        prs.save(template)
+        add_single_prototype(template)
+        prs = Presentation(template)
+        stamp = prs.slides[0].shapes.add_textbox(Inches(2), Inches(5.6), Inches(3), Inches(.6))
+        stamp.name = "Approval stamp"
+        stamp.text = "Reviewed imprint"
+        prs.save(template)
+        prs = Presentation(source)
+        slide = prs.slides[1]
+        rgb = io.BytesIO()
+        Image.new("RGB", (65, 40), "#304055").save(rgb, "PNG")
+        picture = slide.shapes.add_picture(rgb, Inches(4), Inches(1.2), Inches(1.3), Inches(0.8))
+        picture.name = "Source microscope image"
+        picture.crop_left = 0.1
+        picture.rotation = 12
+        prs.save(source)
     (artifacts / "slide-workorder.json").write_text(json.dumps(dict(mode="adapt", total_slides=3)), encoding="utf-8")
     (inp / "case.json").write_text(json.dumps(dict(case_id="native-media-fixture")), encoding="utf-8")
     cmd = [sys.executable, str(args.skill / "scripts/pslide.py"), "--input", str(inp),
            "--work", str(root / "work"), "--out", str(out), "prepare"]
     with (root / "prepare.log").open("w", encoding="utf-8") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True)
+    if args.template_integrity:
+        return verify_template_integrity(args.skill, root, source, template, out)
     src, adapted = Presentation(source), Presentation(out / "presentation.pptx")
     old = next(s.chart for s in src.slides[1].shapes if s.has_chart)
     new = next(s.chart for s in adapted.slides[1].shapes if s.has_chart)
@@ -190,6 +435,14 @@ def main():
             checks["nested_picture"] = (inner_pic.image.blob == original.shapes[-1].shapes[0].image.blob
                                         and inner_pic.crop_left == inner_pic.crop_right == 0.05)
             checks["diagram_aspect"] = abs(group.width / group.height - original.width / original.height) < 0.00001
+    sys.path.insert(0, str(args.skill/"scripts"))
+    import adapt
+    import audit
+    expected = adapt.read_source(source)
+    cell_a, cell_b = table.cell(2, 1), table.cell(2, 2)
+    cell_a.text, cell_b.text = cell_b.text, cell_a.text
+    altered = audit.content_preservation(expected, adapted)
+    checks["swapped_cells_detected"] = any("table cells" in message for message in altered["slides"][0]["missing"])
     print(json.dumps(dict(checks=checks, workbook_sha256=hashlib.sha256(original_book).hexdigest()), indent=2))
     return 0 if all(checks.values()) else 1
 

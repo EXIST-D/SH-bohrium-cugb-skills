@@ -185,12 +185,13 @@ def extract_constraints(case, workorder, taskmd):
             c[key] = val
             c["sources"][key] = src
     for src, p, v in leafs:
-        k = ".".join(p).lower()
         last = p[-1].lower() if p else ""
         if isinstance(v, bool):
             continue
-        if isinstance(v, (int, float)) and 3 <= v <= 80 and re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
-            setc("total_slides", int(v), "%s:%s" % (src, ".".join(p)))
+        if re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
+            count = int(v.strip()) if isinstance(v, str) and re.fullmatch(r"[0-9]{1,2}", v.strip()) else v
+            if isinstance(count, (int, float)) and 1 <= count <= 80 and count == int(count):
+                setc("total_slides", int(count), "%s:%s" % (src, ".".join(p)))
         if isinstance(v, (int, float)) and 1 <= v <= 240 and re.search(r"minute|duration|time_?limit|talk_?time|min$", last):
             setc("duration_min", v, "%s:%s" % (src, ".".join(p)))
         if isinstance(v, str) and v.strip():
@@ -207,9 +208,14 @@ def extract_constraints(case, workorder, taskmd):
         if isinstance(v, (int, float)) and re.search(r"max.*bullet|bullets?.*(max|limit)", last):
             setc("max_bullets", int(v), "%s:%s" % (src, ".".join(p)))
     text = taskmd or ""
-    m = re.search(r"(?:exactly|total of|no more than|at most|不超过|共|恰好|总计)\s*(\d{1,2})\s*(?:slides|pages|页|张|頁)", text, re.I) or re.search(r"(\d{1,2})\s*(?:slides|pages|页|张)\b", text, re.I)
-    if m and "total_slides" not in c and 3 <= int(m.group(1)) <= 80:
-        setc("total_slides", int(m.group(1)), "task.md text")
+    if "total_slides" not in c:
+        count = r"(?<![\d.+\-−])([0-9]{1,2})\s*(?:slides?\b|pages?\b|[页頁张張])"
+        qualifier = r"(?:\b(?:exactly|total of|no more than|at most)\b|不超过|共|恰好|总计)"
+        for pattern in (qualifier + r"\s*" + count, count):
+            match = next((m for m in re.finditer(pattern, text, re.I) if 1 <= int(m.group(1)) <= 80), None)
+            if match:
+                setc("total_slides", int(match.group(1)), "task.md text")
+                break
     m = re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?|分钟)", text, re.I)
     if m and "duration_min" not in c:
         setc("duration_min", int(m.group(1)), "task.md text")
@@ -380,6 +386,15 @@ def _ser_touched(touched):
     return {k: sorted((("__slide__" if x is None else x) for x in v), key=str) for k, v in touched.items()}
 
 
+def starting_snapshot(w):
+    path = os.path.join(w, "start_snapshot.json")
+    snapshot = jload(path)
+    if snapshot and snapshot.get("fingerprint_version") != 2:
+        snapshot = deck.inspect(os.path.join(edit_dir(w), "versions", "v000.pptx"))
+        jsave(path, snapshot)
+    return snapshot
+
+
 def render_before(w, out):
     import render
     vdir = os.path.join(w, "edit", "before")
@@ -492,7 +507,7 @@ def cmd_inspect(a):
         snap = edit_init(w, src)
         jsave(os.path.join(w, "mode.json"), {"mode": "edit", "reason": "starting deck inspected"})
     else:
-        snap = jload(os.path.join(w, "start_snapshot.json"))
+        snap = starting_snapshot(w)
     P("STARTING DECK %s: %d slides, %d master(s), layouts: %s" % (snap["file"], snap["n_slides"], snap["n_masters"], ", ".join(snap["layouts"][:12])))
     for ln in deck.outline_lines(snap):
         P(ln)
@@ -513,7 +528,7 @@ def cmd_edit(a):
         return 2
     ed = deck.Editor(cur, ids)
     ed.touched = {k: set(v) for k, v in touched.items()}
-    snap0 = jload(os.path.join(w, "start_snapshot.json"), {}) or {"slides": []}
+    snap0 = starting_snapshot(w) or {"slides": []}
     KNOWN.clear()
     KNOWN.update({s["id"]: deck.slide_text_of(s) + " " + (s["notes"] or "") for s in snap0["slides"]})
     done, failed, rejected, nerr, nwarn = [], [], [], 0, 0
@@ -521,7 +536,14 @@ def cmd_edit(a):
         op = parse_edit_block(b)
         snap = ed.snapshot()
         try:
+            before = deck.inspect_prs(ed.prs, os.path.basename(cur), ed.ids) if op["op"] == "delete_slide" else None
             recs = apply_edit_op(ed, op, inp, w, ix, pdf)
+            if before is not None:
+                after = deck.inspect_prs(ed.prs, os.path.basename(cur), ed.ids)
+                violations = deck.source_preservation(before, after, {}, {op["slide"]})["violations"]
+                if violations:
+                    recs[0]["issues"].append({"level": "error", "code": "SOURCE_DEPENDENCY",
+                                             "msg": "deletion also changes retained source content: " + " | ".join(violations[:3])})
         except Exception as e:  # noqa: BLE001
             ed.restore(snap)
             msg = "%s on %s: %s" % (op["op"] or "?", op["slide"] or "?", str(e)[:200])
@@ -570,7 +592,7 @@ def cmd_edit(a):
 def cmd_diff(a):
     inp, w, out = dirs(a)
     cur, ids, touched, deleted, vs = edit_state(w)
-    start = jload(os.path.join(w, "start_snapshot.json"))
+    start = starting_snapshot(w)
     now_snap = deck.inspect(cur, ids)
     rows = deck.text_diff(start, now_snap)
     for r in rows:
@@ -632,7 +654,7 @@ def make_edit(a, quiet=False):
     case = jload(inputs.get("case_path")) if inputs.get("case_path") else None
     ev = jload(os.path.join(w, "evidence.json")) or {"units": [], "sections": [], "figures": [], "tables": [], "formulas": [], "cues": [], "pages": 0}
     ix = evid.Index(ev)
-    start = jload(os.path.join(w, "start_snapshot.json"))
+    start = starting_snapshot(w)
     now_snap = deck.inspect(pptx, ids)
     edit_log = [r for v in vs for r in v.get("ops", [])]
     res, rows = editfinal.finalize_edit(w, out, case, cons, ev, ix, start, now_snap, touched, deleted, edit_log, vs, rep, before, load_state(w))
@@ -750,7 +772,7 @@ def prepare_adapt(a, inp, w, out, d, cons, env):
             P("  template note:", n)
     P("\nNext: look at `mapping` above; change a slide's layout with `map`; fix overflow or wording with `edit` blocks (same ops as edit mode); `audit` shows inheritance / consistency / content / export checks; `make` delivers. " + elapsed_note(w))
     P("\n-- early save: the adapted deck is delivered now --")
-    make_adapt(a, quiet=True)
+    make_adapt(a, quiet=True, establish_baseline=True)
     return 0
 
 
@@ -777,7 +799,7 @@ def render_before_src(w, out):
     return pv
 
 
-def make_adapt(a, quiet=False):
+def make_adapt(a, quiet=False, establish_baseline=False):
     inp, w, out = dirs(a)
     import adaptfinal
     from pptx import Presentation
@@ -786,7 +808,18 @@ def make_adapt(a, quiet=False):
     cur, ids, touched, deleted, vs = edit_state(w)
     pptx = os.path.join(out, "presentation.pptx")
     shutil.copy(cur, pptx)
-    rep = do_render(w, out, quiet=quiet, allowed=None)  # every slide was rebuilt in the template: any of them may need a fit repair
+    allowed = None if establish_baseline else {i for i, sid in enumerate(ids, 1) if sid in touched}
+    rep = do_render(w, out, quiet=quiet, allowed=allowed)
+    baseline_log = os.path.join(w, "adapt_baseline_fit.json")
+    if establish_baseline:
+        # The deck users see after prepare/map is version zero for subsequent edits.
+        shutil.copyfile(pptx, cur)
+        shutil.copyfile(pptx, os.path.join(edit_dir(w), "versions", "v000.pptx"))
+        jsave(os.path.join(w, "start_snapshot.json"), deck.inspect(pptx, ids))
+        jsave(baseline_log, rep.get("fit_repairs") or [])
+    else:
+        baseline_repairs = jload(baseline_log, []) or []
+        rep["fit_repairs"] = baseline_repairs + (rep.get("fit_repairs") or [])
     before = render_before_src(w, out)
     ai = jload(os.path.join(w, "adapt_inputs.json"), {})
     cons = jload(os.path.join(w, "constraints.json"), {})
@@ -794,7 +827,7 @@ def make_adapt(a, quiet=False):
     case = jload(inputs.get("case_path")) if inputs.get("case_path") else None
     ev = jload(os.path.join(w, "evidence.json")) or {"units": [], "sections": [], "figures": [], "tables": [], "formulas": [], "cues": [], "pages": 0}
     ix = evid.Index(ev)
-    start = jload(os.path.join(w, "start_snapshot.json"))
+    start = starting_snapshot(w)
     now_snap = deck.inspect(pptx, ids)
     edit_log = [r for v in vs for r in v.get("ops", [])]
     src_model = adapt.read_source(ai["source"])
@@ -815,7 +848,7 @@ def make_adapt(a, quiet=False):
 
 
 def cmd_map(a):
-    """=== map blocks: slide: sN, layout: title|section|content|two|title_only  -> the adaptation is rebuilt with those layouts (edits made after the last adaptation are discarded)"""
+    """Apply layout or prototype selection blocks, then rebuild the adaptation."""
     inp, w, out = dirs(a)
     d = jload(os.path.join(w, "inputs.json"), {}) or {}
     if get_mode(w) != "adapt":
@@ -823,20 +856,48 @@ def cmd_map(a):
     ov = _overrides(w)
     blocks = [b for b in planlib.parse_blocks(sys.stdin.read()) if b["kind"] == "map"]
     if not blocks:
-        P("no `=== map` blocks (fields: slide, layout, reason)")
+        P("no `=== map` blocks (fields: slide, layout, prototype, keep_shapes, reason)")
         return 2
+    from pptx import Presentation
+    import template as tpl
+    prs = Presentation(d["template"])
+    tm = tpl.analyze_prs(prs)
+    src_ids = {row["id"] for row in (jload(os.path.join(w, "adapt_report.json"), {}) or {}).get("slides", [])}
     for b in blocks:
         f = {k: v.strip() for k, v in b["fields"]}
-        if f.get("slide") and f.get("layout"):
-            ov[f["slide"]] = {"layout": f["layout"].lower(), "reason": f.get("reason", "")}
-            P("map %s -> %s%s" % (f["slide"], f["layout"], (" (" + f["reason"] + ")") if f.get("reason") else ""))
-    jsave(os.path.join(w, "overrides.json"), ov)
+        sid = f.get("slide")
+        if sid not in src_ids or not (f.get("layout") or f.get("prototype")):
+            P("map block requires a valid source slide and layout or prototype")
+            return 2
+        item = {"reason": f.get("reason", "")}
+        if f.get("layout"):
+            item["layout"] = f["layout"].lower()
+        try:
+            if "prototype" in f:
+                item["prototype"] = int(f["prototype"])
+                if "keep_shapes" in f:
+                    item["keep_shapes"] = [int(v) for v in re.split(r"[\s,]+", f["keep_shapes"]) if v]
+                layout, _ = tpl.prototype_design(prs, item["prototype"], item.get("keep_shapes"))
+                if "layout" in item:
+                    role = tm["roles"].get(item["layout"])
+                    if role is None or tpl.layout_obj(prs, role).part is not layout.part:
+                        raise ValueError("selected prototype does not use the requested layout")
+            elif "keep_shapes" in f:
+                raise ValueError("keep_shapes requires a prototype page")
+        except ValueError as error:
+            P("map %s: %s" % (sid, error))
+            return 2
+        ov[sid] = item
+        P("map %s -> %s%s" % (sid, ("prototype %d" % item["prototype"] if "prototype" in item else item["layout"]),
+                              (" (" + item["reason"] + ")") if item["reason"] else ""))
     env = jload(os.path.join(w, "env.json"), {})
     rep, src = build_adapted(w, out, d, ov, env)
+    jsave(os.path.join(w, "overrides.json"), ov)
     _print_mapping(rep)
-    log(w, "layout overrides applied and the deck rebuilt: %s" % ", ".join("%s=%s" % (k, v["layout"]) for k, v in ov.items()))
+    log(w, "layout overrides applied and the deck rebuilt: %s" %
+        ", ".join("%s=%s" % (k, v.get("prototype", v.get("layout"))) for k, v in ov.items()))
     P("rebuilt; earlier edits were discarded. " + elapsed_note(w))
-    return make_adapt(a, quiet=True)
+    return make_adapt(a, quiet=True, establish_baseline=True)
 
 
 def cmd_audit(a):
@@ -847,10 +908,20 @@ def cmd_audit(a):
     tm = tpl.analyze(ai["template"])
     cur, ids, touched, deleted, vs = edit_state(w)
     prs = Presentation(cur)
-    inh = audit.inheritance_audit(prs, tm)
+    mapping = (jload(os.path.join(w, "adapt_report.json"), {}) or {}).get("slides")
+    inh = audit.inheritance_audit(prs, tm, mapping, ids)
     t = inh["totals"]
     P("INHERITANCE: %d/%d slides use a layout of the template | %d/%d text shapes are placeholders | %d placeholder geometry override(s) | explicit runs: fonts %d, colours %d, sizes %d" % (
         t["slides_with_layout_from_template"], t["slides"], t["placeholder_text_shapes"], t["text_shapes"], t["placeholder_geometry_overrides"], t["explicit_font_runs"], t["explicit_color_runs"], t["explicit_size_runs"]))
+    for row in inh["per_slide"]:
+        if row["lineage_differences"]:
+            P("  %s assigned inheritance differs: %s" % (row["id"], ", ".join(row["lineage_differences"])))
+        bad_slots = row["missing_required_placeholders"] + row["unmatched_layout_placeholders"]
+        if bad_slots:
+            P("  %s required placeholders missing or unmatched: %s" %
+              (row["id"], ", ".join("%s #%s" % (ph["type"], ph["idx"]) for ph in bad_slots)))
+        if row["missing_sample_design"]:
+            P("  %s sample design missing or changed: %s" % (row["id"], ", ".join(row["missing_sample_design"])))
     con = audit.consistency_audit(prs, tm)
     for g in con["groups"]:
         P("  layout %-20s slides %s | title sizes %s | body sizes %s | title positions %d" % (g["layout"], g["slides"], g["title_sizes_pt"], g["body_sizes_pt"], g["title_positions"]))
@@ -858,10 +929,16 @@ def cmd_audit(a):
         P("  %s %s%s: %s" % (i["level"].upper(), i["code"], (" slide %s" % i["slide"]) if i.get("slide") else "", i["msg"]))
     src = adapt.read_source(ai["source"])
     import adaptfinal
-    waived, removed = adaptfinal.waived_from_log([r for v in vs for r in v.get("ops", [])])
-    pres = audit.content_preservation(src, prs, waived)
+    edit_log = [r for v in vs for r in v.get("ops", [])]
+    waived, removed = adaptfinal.waived_from_log(edit_log)
+    deliberate_deletions = {r["slide"] for r in edit_log if
+                            r.get("op") == "delete_slide" and r.get("reason") and not r.get("rejected")} & deleted
+    pres = audit.content_preservation(src, prs, waived, ids=ids, deleted=deliberate_deletions)
     P("CONTENT: %d missing item(s); %d removed on purpose by edits with a reason%s" % (pres["missing_items"], len(removed), "".join("\n  %s: %s" % (r["id"], "; ".join(r["missing"])) for r in pres["slides"] if r["missing"])))
     P(elapsed_note(w))
+    return int(bool(t["slides_with_expected_layout"] != t["slides"] or t["missing_required_placeholders"]
+                    or t["unmatched_layout_placeholders"] or t["missing_sample_design"] or pres["missing_items"]
+                    or any(issue["level"] == "error" for issue in con["issues"])))
 
 
 def cmd_prepare(a):
@@ -1309,6 +1386,8 @@ def make(a, quiet=False):
 
 def cmd_build(a):
     inp, w, out = dirs(a)
+    if get_mode(w) in ("adapt", "edit"):
+        return make(a)
     os.makedirs(out, exist_ok=True)
     do_build(w, out)
     return 0
@@ -1316,12 +1395,16 @@ def cmd_build(a):
 
 def cmd_render(a):
     inp, w, out = dirs(a)
+    if get_mode(w) in ("adapt", "edit"):
+        return make(a)
     do_render(w, out)
     return 0
 
 
 def cmd_finalize(a):
     inp, w, out = dirs(a)
+    if get_mode(w) in ("adapt", "edit"):
+        return make(a)
     do_finalize(w, out)
     return 0
 

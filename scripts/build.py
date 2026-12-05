@@ -528,7 +528,8 @@ def build_deck(plan, ev, pdf_path, template_path, out_path, env=None, crops_dir=
         sl = prs.slides.add_slide(layout)
         n_geo = fix_inherited_geometry(sl, layout)
         rec = {"id": s["id"], "n": idx, "role": role, "layout": layout.name, "adjust": [], "overflow_risk": [], "notes_chars": 0, "pictures": [], "tables": [], "fallbacks": []}
-        rec["template_sample_design"] = tpl.apply_sample_design(sl, designs)
+        design = designs.get(layout.part.partname, ([], []))
+        rec["template_sample_design"] = tpl.apply_sample_design(sl, design)
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
         if n_geo:
             report.setdefault("template_notes_geo", 0)

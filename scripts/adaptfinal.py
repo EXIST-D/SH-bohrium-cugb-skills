@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import audit  # noqa: E402
 import editfinal  # noqa: E402
+import finalize as fin  # noqa: E402
 
 
 def _w(path, txt):
@@ -32,24 +33,40 @@ def _j(path, obj):
 
 def waived_from_log(edit_log):
     """text removed by an applied edit that has a reason is a documented decision, not a loss"""
-    waived, removed = set(), []
+    waived, removed = {}, []
     for r in edit_log:
-        if r.get("rejected") or r.get("op") not in ("set_text", "set_bullets", "set_title", "rewrite_slide", "set_notes") or not r.get("reason"):
+        op = r.get("op")
+        if r.get("rejected") or not r.get("reason"):
             continue
-        a_lines = set((r.get("after") or "").split("\n"))
-        for line in (r.get("before") or "").split("\n"):
-            if line.strip() and line not in a_lines:
+        before, after = r.get("before") or "", r.get("after") or ""
+        if op == "replace_picture" and before.startswith("image "):
+            waived.setdefault(r["slide"], {}).setdefault("pictures", set()).add((r["shape"], before[6:18]))
+            removed.append("%s: replaced source picture %s" % (r["slide"], r["shape"]))
+            continue
+        if op not in ("set_text", "set_bullets", "set_title", "rewrite_slide", "set_notes"):
+            continue
+        category = "notes" if op == "set_notes" else "visible"
+        old_items = [before] if category == "notes" else before.split("\n")
+        current = {tuple(audit._norm_tokens(line)) for line in
+                   ([after] if category == "notes" else after.split("\n"))}
+        for line in old_items:
+            tokens = tuple(audit._norm_tokens(line))
+            if tokens and tokens not in current:
                 removed.append("%s: %s" % (r["slide"], line[:70]))
-                waived.update(audit._norm_tokens(line))
+                waived.setdefault(r["slide"], {}).setdefault(category, set()).add(tokens)
     return waived, removed
 
 
 def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, touched, deleted, edit_log, versions, render_rep, before_dir, state, adapt_report, src_model, tm, prs_now, pptx, pdf, src_file, tpl_file):
-    res, rows = editfinal.finalize_edit(w, out_dir, case, constraints, ev, ix, start_adapted, now, touched, deleted, edit_log, versions, render_rep, before_dir, state, require_ops=False)
-    inh = audit.inheritance_audit(prs_now, tm)
+    res, rows = editfinal.finalize_edit(w, out_dir, case, constraints, ev, ix, start_adapted, now, touched, deleted, edit_log, versions, render_rep, before_dir, state, require_ops=False, apply_output_contract=False)
+    ids = [slide["id"] for slide in now["slides"]]
+    inh = audit.inheritance_audit(prs_now, tm, adapt_report["slides"], ids)
     con = audit.consistency_audit(prs_now, tm)
     waived, removed_items = waived_from_log(edit_log)
-    pres = audit.content_preservation(src_model, prs_now, waived)
+    deliberate_deletions = {r["slide"] for r in edit_log if
+                            r.get("op") == "delete_slide" and r.get("reason") and not r.get("rejected")} & deleted
+    removed_items += ["%s: deleted source slide by request" % sid for sid in sorted(deliberate_deletions)]
+    pres = audit.content_preservation(src_model, prs_now, waived, ids=ids, deleted=deliberate_deletions)
     pres["waived_by_edits"] = removed_items
     par = audit.export_parity(pptx, pdf)
     # ---- records
@@ -62,9 +79,9 @@ def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, to
         lines.append("| %s (#%d) | %s | %s | %s | %s | %s | %s |" % (r["id"], r["source_n"], r["kind"], r["source_layout"], r["layout"], med.replace("|", "/"), "; ".join(f["kept_as"] for f in r["free_shapes"]) or "-", ("; ".join(r["fallbacks"])[:90]) if r["fallbacks"] else ""))
     _w(os.path.join(out_dir, "mapping.md"), "\n".join(lines) + "\n")
     dev = []
-    inh_by = {s["n"]: s for s in inh["per_slide"]}
+    inh_by = {s["id"]: s for s in inh["per_slide"]}
     for r in adapt_report["slides"]:
-        i = inh_by.get(r["source_n"], {})
+        i = inh_by.get(r["id"], {})
         dev.append({"slide": r["source_n"], "id": r["id"], "layout": r["layout"], "fallbacks": r["fallbacks"], "geometry_overrides": r["geometry_overrides"] + i.get("geometry_overrides", []), "font_steps": r["adjust"],
                     "overflow_risks": r["overflow_risk"], "explicit_fonts": i.get("explicit_fonts", []), "explicit_sizes": i.get("explicit_sizes", 0), "explicit_colors": i.get("explicit_colors", 0),
                     "converted": [m for m in r["media"] if m.get("editable") is False], "dropped_source_formatting": "fonts, sizes and colours of the source were not carried over (theme inheritance)"})
@@ -95,8 +112,26 @@ def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, to
     def add(name, status, detail=""):
         checks.append({"check": name, "status": status, "detail": detail})
     t = inh["totals"]
-    add("template_layouts_really_used", "pass" if t["slides_with_layout_from_template"] == t["slides"] and t["slides"] else "fail", "%d of %d slides use a layout of the target template (%s)" % (t["slides_with_layout_from_template"], t["slides"], ", ".join(sorted(adapt_report["layout_use"]))))
-    add("placeholders_inherited", "pass" if t["placeholder_geometry_overrides"] == 0 else "substituted", "%d of %d text shapes are placeholders; %d placeholder geometry override(s)" % (t["placeholder_text_shapes"], t["text_shapes"], t["placeholder_geometry_overrides"]))
+    add("template_layouts_really_used",
+        "pass" if t["slides_with_expected_layout"] == t["slides"] and t["slides"] else "fail",
+        "%d of %d slides match their assigned template layout, master and theme" %
+        (t["slides_with_expected_layout"], t["slides"]))
+    missing_ph = t["missing_required_placeholders"] + t["unmatched_layout_placeholders"]
+    add("placeholders_inherited", "fail" if missing_ph else
+        ("substituted" if t["placeholder_geometry_overrides"] else "pass"),
+        "%d of %d text shapes are placeholders, %d geometry override(s), %d required placeholder mismatch(es)" %
+        (t["placeholder_text_shapes"], t["text_shapes"], t["placeholder_geometry_overrides"], missing_ph))
+    add("template_sample_design_retained", "fail" if t["missing_sample_design"] else "pass",
+        "%d missing or changed template sample design object(s)" % t["missing_sample_design"])
+    for row in inh["per_slide"]:
+        if row["lineage_differences"]:
+            res["exceptions"].append("[template] %s: inherited %s differs from its assigned template" %
+                                     (row["id"], ", ".join(row["lineage_differences"])))
+        if row["missing_required_placeholders"] or row["unmatched_layout_placeholders"]:
+            res["exceptions"].append("[template] %s: required placeholder is missing or no longer inherits its layout" % row["id"])
+        if row["missing_sample_design"]:
+            res["exceptions"].append("[template] %s: missing or changed sample design object(s): %s" %
+                                     (row["id"], ", ".join(row["missing_sample_design"])))
     add("no_hardcoded_fonts_or_colours", "pass" if t["explicit_font_runs"] == 0 and t["explicit_color_runs"] == 0 else "substituted", "%d run(s) with an explicit font%s, %d with an explicit colour, %d with an explicit size (sizes are the fit steps)" % (
         t["explicit_font_runs"], (" (%s)" % ", ".join(sorted(t["fonts_off_theme"]))) if t["fonts_off_theme"] else "", t["explicit_color_runs"], t["explicit_size_runs"]))
     cerr = [i for i in con["issues"] if i["level"] == "error"]
@@ -128,5 +163,7 @@ def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, to
     res["_meta"]["mode"] = "adapt"
     res["_meta"]["records"].update({"mapping": os.path.join(out_dir, "mapping.md"), "deviations": os.path.join(out_dir, "deviations.md"), "inheritance_audit": os.path.join(out_dir, "inheritance_audit.json"),
                                      "consistency": os.path.join(out_dir, "consistency.md"), "content_preservation": os.path.join(out_dir, "content_preservation.md"), "export_parity": os.path.join(out_dir, "export_parity.md")})
+    res, unfilled = fin.apply_contract(case, res)
+    res["_meta"]["unfilled_fields"] = unfilled
     _j(os.path.join(out_dir, "result.json"), res)
     return res

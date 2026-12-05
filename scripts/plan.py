@@ -316,11 +316,14 @@ def check_plan(plan, ix, constraints, limits):
         add("error", "SLIDE_COUNT", "workorder asks for %s slides, the plan has %d (%d main + %d backup)" % (total, len(slides), len(n_main), len(slides) - len(n_main)))
     roles = [x["role"] for x in slides]
     need = ["problem", "method", "result", "conclusion"] + (["limitation"] if not total or total >= 6 else [])
-    for r in need:
-        if r not in roles and not (r == "problem" and "context" in roles):
-            add("error", "MISSING_ROLE", "no '%s' slide: a talk about a paper needs problem, method, result, limitation and conclusion pages" % r)
-    if "limitation" in need and "limitation" not in roles:
-        pass
+    if total and total < len(need):
+        # Compact decks can cover multiple parts of the story on one page or in its notes.
+        if not set(roles).intersection((*MAIN_ROLES, "context")):
+            add("error", "MISSING_ROLE", "a compact deck needs at least one slide about the research")
+    else:
+        for r in need:
+            if r not in roles and not (r == "problem" and "context" in roles):
+                add("error", "MISSING_ROLE", "no '%s' slide: cover the complete research story" % r)
     ordered = order_slides(slides)
     for k, x in enumerate(ordered[:-1]):
         if x["role"] in MAIN_ROLES and not (x.get("transition") or "").strip():
