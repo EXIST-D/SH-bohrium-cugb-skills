@@ -4,6 +4,8 @@ import re
 
 import numpy as np
 
+from domain_evidence import CLAUSES, _UNKNOWN_VALUE, transfer_order
+from nlib import split_sentences
 from svg_plan import evidence, require, style, tag
 
 
@@ -89,6 +91,78 @@ def local_markers(line):
     return list(markers.values())
 
 
+_FORWARD = re.compile(r"\s*(?:→|->|=>|流向|送往|接至)\s*")
+_ORIGIN = re.compile(r"(?:\bfrom\s+(?:(?:the|an?)\s+)?|从|由)\s*$", re.I)
+_DESTINATION = re.compile(r"\s*(?:\bto\b|into|至|向)\s*(?:(?:the|an?)\s+)?", re.I)
+_UNCONFIRMED = re.compile(r"\b(?:no|not|never|neither|cannot|may|might|could|possibly|whether|unknown|unconfirmed|undetermined)\b|"
+                         r"n['’]t\b|并未|未向|未送|未传|没有|可能|或许|未知|尚不明确|待确认|未报告", re.I)
+
+
+def direction_claims(text, quote, names):
+    """Read the assertion around the quoted text, including signs before the quote."""
+    patterns = [re.compile(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", re.I)
+                for name in names]
+    sentences = [sentence for line in text.splitlines() for sentence in split_sentences(line)
+                 if quote in sentence]
+    states = set()
+    for sentence in sentences:
+        for clause in CLAUSES.split(sentence):
+            for origin in patterns[0].finditer(clause):
+                for dest in patterns[1].finditer(clause):
+                    left, right = sorted((origin, dest), key=lambda match: match.start())
+                    if left.end() > right.start():
+                        continue
+                    between = clause[left.end():right.start()]
+                    before = clause[:left.start()]
+                    explicit = _FORWARD.fullmatch(between) or (
+                        _ORIGIN.search(before) and _DESTINATION.fullmatch(between))
+                    sender_first = True if explicit else transfer_order(clause, left, right)
+                    if sender_first is None:
+                        continue
+                    without_names = before + " " + between + " " + clause[right.end():]
+                    if _UNCONFIRMED.search(_UNKNOWN_VALUE.sub(" ", without_names)):
+                        states.add("unconfirmed")
+                    elif (origin.start() < dest.start()) == sender_first:
+                        states.add("reported")
+                    else:
+                        states.add("reverse")
+    return states
+
+
+def text_fields(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for field in value.values():
+            yield from text_fields(field)
+    elif isinstance(value, list):
+        for field in value:
+            yield from text_fields(field)
+
+
+def route_direction(value, citation, names, arrow):
+    """Agree with the authoritative port pair and the requested visible direction."""
+    if isinstance(value, dict):
+        require(tuple(value.get(side) for side in ("from", "to")) == names,
+                "Port pair conflicts with cited row")
+        direction = value.get("direction")
+        if arrow is None:
+            require(direction == "unknown", "An unmarked route needs a cited row with direction=unknown")
+            return "unknown"
+        require(direction in (None, "reported"), "Source row does not confirm a directed port pair")
+        require(value.get("state", "active") == "active", "Source row does not mark the directed transfer active")
+        # Also catch a denial or a reverse transfer when the cited value is a note.
+        quote = citation["quote"].strip()
+        claims = {claim for field in text_fields(value) if quote in field
+                  for claim in direction_claims(field, quote, names)}
+        require(not (claims - {"reported"}), "The quoted transfer is denied, tentative or reversed")
+    else:
+        require(arrow is not None, "An unmarked route needs a cited row with direction=unknown")
+        require(direction_claims(value, citation["quote"].strip(), names) == {"reported"},
+                "Directed port pair is not supported by one confirmed forward transfer")
+    return "reported"
+
+
 def reconnect(tree, ids, route, inp, claimed):
     target = route["id"]
     line = ids[target]
@@ -99,17 +173,14 @@ def reconnect(tree, ids, route, inp, claimed):
     evidence_row, citation = evidence(inp, route["citation"])
     src, dst = route["from"], route["to"]
     require(src["id"] != dst["id"], "Select distinct endpoints")
-    if isinstance(evidence_row,dict):
-        require(evidence_row.get("from") == src.get("name",src["id"]) and evidence_row.get("to") == dst.get("name",dst["id"]),
-                "Directed port pair conflicts with cited row")
-    else:
-        sender, receiver = (re.escape(r.get("name",r["id"])) for r in (src,dst))
-        quote = citation["quote"]
-        gap = r"[^.;。；\n]{0,120}?"
-        forward = sender + gap + r"(?:\bto\b|→|->|送往|流向|送入|接至|传至|至)" + gap + receiver
-        backward = receiver + gap + r"(?:\bfrom\b|来自|接收自)" + gap + sender
-        require(re.search(forward,quote,re.I) or re.search(backward,quote,re.I), "Directed port pair is not supported by the quoted transfer")
-    require(tag(ids[route["arrow"]]) == "marker" and re.fullmatch(r"[\w.-]+",route["arrow"]), "Invalid arrow marker")
+    arrow = route["arrow"]
+    names = tuple(ref.get("name", ref["id"]) for ref in (src, dst))
+    require(all(isinstance(name, str) and name.strip() for name in names) and
+            names[0].casefold() != names[1].casefold(), "Use distinct source port names")
+    direction = route_direction(evidence_row, citation, names, arrow)
+    if arrow is not None:
+        require(isinstance(arrow, str) and re.fullmatch(r"[\w.-]+", arrow) and
+                tag(ids[arrow]) == "marker", "Invalid arrow marker")
     import svg_browser
     try:
         observed = svg_browser.measure(tree, route)
@@ -131,6 +202,8 @@ def reconnect(tree, ids, route, inp, claimed):
         ends = [port(src,ids),port(dst,ids)]
         m = root_matrix(line)
     world = [ends[0], *[point(v) for v in route.get("via",[])], ends[1]]
+    require(all(np.linalg.norm(b - a) > 1e-6 for a, b in zip(world, world[1:])),
+            "Adjacent route points must be distinct")
     require(abs(np.linalg.det(m))>1e-12, "Connection transform is singular")
     inv = np.linalg.inv(m)
     pairs = [(inv @ p)[:2] for p in world]
@@ -138,14 +211,15 @@ def reconnect(tree, ids, route, inp, claimed):
     path = " ".join(("M" if i==0 else "L")+" ".join(map(str,v)) for i,v in enumerate(xy))
     line.set("d",path)
     for side in ("start","mid","end"):
-        style(line,"marker-"+side,"url(#"+route["arrow"]+")" if side=="end" else "none")
+        style(line,"marker-"+side,"url(#"+arrow+")" if side=="end" and arrow is not None else "none")
     if observed:
         final = svg_browser.measure(tree,route)
         errors = [math.dist(p,q) for p,q in zip(final["ports"],final["points"])]
-        require(final["markers"] == [None,None,route["arrow"]], "Computed arrows disagree with direction")
+        require(final["markers"] == [None, None, arrow], "Computed arrows disagree with direction")
     else:
         errors = [float(np.linalg.norm((m @ point(xy[i]) - world[i])[:2])) for i in (0,-1)]
     require(max(errors)<0.001,"Endpoint round-trip error exceeds 0.001 SVG units")
     return dict(op="reconnect",target=target,source=citation,from_port=src["id"],to_port=dst["id"],
                 before=old,after=path,world_endpoints=[world[i][:2].tolist() for i in (0,-1)],
-                endpoint_errors=errors,arrow_end=route["arrow"],geometry_check="browser" if observed else "affine")
+                endpoint_errors=errors,arrow_end=arrow,direction=direction,
+                geometry_check="browser" if observed else "affine")

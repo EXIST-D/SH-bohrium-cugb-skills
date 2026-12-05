@@ -31,7 +31,7 @@ description: 从设备清单、方法段或工单生成可编辑的装置与技�
   "citation":{"file":"order.json","pointer":"/readout","quote":"Reading goes from OUT to B."}}]}
 ```
 
-运行 `python /skills/weekly-skill/scripts/figctl.py bind /app/work/plan.json`。结构化引用行的 from、to 要与端口名吻合。材料名称不同于 SVG id 时，在端口对象里加 name。也可引用文本中的唯一原句。圆形与矩形端口默认取中心，其他形状可用 at 指定端口自身坐标，via 使用根 viewBox 坐标。工具将端点换算为线路自己的坐标，对照原 d、原箭头与受保护对象，重设起点、中段、终点箭头。`make` 重放修订。打开 `edit_proof.json`，用其中的实际端点、误差、箭头及证据核对原稿。对物料、信号和工况分支逐条核查。复杂 CSS 和嵌套视口可安装 Playwright 与 Chromium 读取浏览器几何；普通 SVG 仿射变换另有离线核验。
+运行 `python /skills/weekly-skill/scripts/figctl.py bind /app/work/plan.json`。结构化引用行的 from、to 要与端口名吻合。材料名称不同于 SVG id 时，在端口对象里加 name。也可引用文本中的唯一原句，工具会同时读取该句的完整语境。原文否定、方向反向或仅表述可能性时拒绝新增方向箭头。若结构化来源明确给出两端口和 `direction: unknown`，可用 `"arrow": null` 改正端点并清除方向标记。圆形与矩形端口默认取中心，其他形状可用 at 指定端口自身坐标，via 使用根 viewBox 坐标。工具将端点换算为线路自己的坐标，对照原 d、原箭头与受保护对象，重设起点、中段、终点箭头。`make` 重放修订。打开 `edit_proof.json`，用其中的实际端点、误差、箭头及证据核对原稿。对物料、信号和工况分支逐条核查。复杂 CSS 和嵌套视口可安装 Playwright 与 Chromium 读取浏览器几何；普通 SVG 仿射变换另有离线核验。
 
 ## 交付
 
