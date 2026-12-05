@@ -291,7 +291,7 @@ def _format_preserved(source, candidate):
 def content_preservation(src, prs_new, waived=None, ids=None, deleted=None):
     """src = adapt.read_source() result, prs_new = Presentation of the adapted deck -> per slide missing items"""
     rows, miss_total = [], 0
-    from adapt import _runs, group_fingerprint, merged_cells, picture_content
+    from adapt import _runs, endpoint_keys, group_fingerprint, merged_cells, picture_content
 
     slides = dict(zip(ids if ids is not None else ("s%d" % i for i in range(1, len(prs_new.slides) + 1)),
                       prs_new.slides))
@@ -348,16 +348,17 @@ def content_preservation(src, prs_new, waived=None, ids=None, deleted=None):
         npic = len(pictures)
         nch = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "chart")
         ntb = sum(1 for sh in nsl.shapes if deck.shape_kind(sh) == "table")
+        src_endpoints, dst_endpoints = endpoint_keys(s["src"]), endpoint_keys(nsl)
         groups = Counter()
         for shape in nsl.shapes:
             if deck.shape_kind(shape) == "group":
                 try:
-                    groups[group_fingerprint(shape)] += 1
+                    groups[group_fingerprint(shape, dst_endpoints)] += 1
                 except (ValueError, KeyError):
                     missing.append("unresolved references in output diagram: " + shape.name)
         for item in s.get("groups", []):
             try:
-                signature = group_fingerprint(item["shape"])
+                signature = group_fingerprint(item["shape"], src_endpoints)
             except (ValueError, KeyError):
                 signature = None
             if not groups[signature]:

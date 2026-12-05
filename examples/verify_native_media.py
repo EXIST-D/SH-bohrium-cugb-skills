@@ -416,25 +416,22 @@ def main():
                 max(abs(a-b) for a,b in zip(page.get_pixmap().pixel(8, y), rgb)) < 4
                 for page in pdf for y, rgb in [(8, (242, 246, 243)), (int(page.rect.height)-5, (215, 234, 226))])
     groups = [sh for sh in adapted.slides[2].shapes if sh.shape_type == MSO_SHAPE_TYPE.GROUP]
-    if args.external_endpoint:
-        checks["cross_group_reference_reported"] = (
-            not groups and any(m.get("picture") and m["editable"] is False for m in media)
-            and report["status"] == "partial")
-    else:
-        checks["editable_group"] = len(groups) == 1 and report["content_map"]["content_preservation"]["missing_items"] == 0
-        checks["rendered_labels"] = all(label in text[2] for label in ("Probe", "Monitor"))
-        if groups:
-            group = groups[0]
-            ids = {s.name: str(s.shape_id) for s in group.shapes}
-            checks["attached_endpoints"] = (group._element.xpath(".//a:stCxn/@id") == [ids["Probe"]]
-                                           and group._element.xpath(".//a:endCxn/@id") == [ids["Monitor"]])
-            all_ids = adapted.slides[2].shapes._spTree.xpath(".//p:cNvPr/@id")
-            checks["unique_ids"] = len(all_ids) == len(set(all_ids))
-            original = next(s for s in src.slides[2].shapes if s.shape_type == MSO_SHAPE_TYPE.GROUP)
-            inner_pic = group.shapes[-1].shapes[0]
-            checks["nested_picture"] = (inner_pic.image.blob == original.shapes[-1].shapes[0].image.blob
-                                        and inner_pic.crop_left == inner_pic.crop_right == 0.05)
-            checks["diagram_aspect"] = abs(group.width / group.height - original.width / original.height) < 0.00001
+    checks["editable_group"] = (len(groups) == 1 and any(m.get("editable") for m in media) and
+                                report["content_map"]["content_preservation"]["missing_items"] == 0)
+    checks["rendered_labels"] = all(label in text[2] for label in ("Probe", "Monitor"))
+    if groups:
+        group = groups[0]
+        ids = {s.name: str(s.shape_id) for s in group.shapes}
+        end = str(adapted.slides[2].shapes.title.shape_id) if args.external_endpoint else ids["Monitor"]
+        checks["attached_endpoints"] = (group._element.xpath(".//a:stCxn/@id") == [ids["Probe"]]
+                                       and group._element.xpath(".//a:endCxn/@id") == [end])
+        all_ids = adapted.slides[2].shapes._spTree.xpath(".//p:cNvPr/@id")
+        checks["unique_ids"] = len(all_ids) == len(set(all_ids))
+        original = next(s for s in src.slides[2].shapes if s.shape_type == MSO_SHAPE_TYPE.GROUP)
+        inner_pic = group.shapes[-1].shapes[0]
+        checks["nested_picture"] = (inner_pic.image.blob == original.shapes[-1].shapes[0].image.blob
+                                    and inner_pic.crop_left == inner_pic.crop_right == 0.05)
+        checks["diagram_aspect"] = abs(group.width / group.height - original.width / original.height) < 0.00001
     sys.path.insert(0, str(args.skill/"scripts"))
     import adapt
     import audit

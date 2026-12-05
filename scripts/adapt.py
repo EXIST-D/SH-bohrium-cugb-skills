@@ -94,9 +94,11 @@ def read_source(path):
             if k == "title":
                 d["title"] = shp.text_frame.text.strip()
                 d["title_paras"] = _paragraphs(shp.text_frame)
+                d["title_id"] = shp.shape_id
             elif k == "subtitle":
                 d["subtitle"] = shp.text_frame.text.strip()
                 d["subtitle_paras"] = _paragraphs(shp.text_frame)
+                d["subtitle_id"] = shp.shape_id
             elif k == "body":
                 d["paras"].extend(p for p in _paragraphs(shp.text_frame) if p["text"].strip())
             elif k == "picture":
@@ -104,7 +106,7 @@ def read_source(path):
                     continue
                 try:
                     item = picture_content(shp)
-                    item.update(blob=shp.image.blob, name=shp.name, geom=geom)
+                    item.update(blob=shp.image.blob, name=shp.name, geom=geom, shape_id=shp.shape_id)
                     d["pictures"].append(item)
                 except (AttributeError, KeyError, ValueError, IndexError):
                     d["free"].append({"name": shp.name, "text": "", "geom": geom, "kind": "picture-unreadable"})
@@ -114,14 +116,15 @@ def read_source(path):
                                     "cell_paras": [[_paragraphs(c.text_frame) for c in r.cells] for r in tbl.rows],
                                     "merges": merged_cells(tbl), "widths": [col.width for col in tbl.columns],
                                     "first_row": tbl.first_row, "first_col": tbl.first_col,
-                                    "geom": geom, "name": shp.name})
+                                    "geom": geom, "name": shp.name, "shape_id": shp.shape_id})
             elif k == "chart":
-                d["charts"].append({"shape": shp, "geom": geom, "name": shp.name})
+                d["charts"].append({"shape": shp, "geom": geom, "name": shp.name, "shape_id": shp.shape_id})
             elif k == "footer":
                 continue
             elif k in ("text",) and shp.has_text_frame and shp.text_frame.text.strip():
                 d["free"].append({"name": shp.name, "text": shp.text_frame.text.strip(),
-                                  "paras": _paragraphs(shp.text_frame), "geom": geom, "kind": "text"})
+                                  "paras": _paragraphs(shp.text_frame), "geom": geom, "kind": "text",
+                                  "shape_id": shp.shape_id})
             elif k == "group":
                 d["groups"].append({"name": shp.name, "shape": shp, "geom": geom})
             elif k == "other":
@@ -215,7 +218,7 @@ def _grid(box, n):
     return [[L + (i % cols) * (w + gap), T + (i // cols) * (h + gap), w, h] for i in range(n)]
 
 
-def _group_ids(element, start):
+def _group_ids(element, start, external=None):
     """Allocate IDs in source stacking order, including the outer and nested groups."""
     mapping = {}
     for offset, pr in enumerate(element.xpath(".//p:cNvPr")):
@@ -226,9 +229,10 @@ def _group_ids(element, start):
         pr.set("id", mapping[old])
     for node in element.xpath(".//a:stCxn | .//a:endCxn"):
         old = node.get("id")
-        if old not in mapping:
-            raise ValueError("connector endpoint %s is outside the group" % old)
-        node.set("id", mapping[old])
+        target = mapping.get(old) or (external or {}).get(old)
+        if target is None:
+            raise ValueError("connector endpoint %s has no matching retained object" % old)
+        node.set("id", target)
     return mapping
 
 
@@ -239,11 +243,28 @@ def _group_links(element):
                 yield node, attr, value
 
 
-def group_fingerprint(shape):
+def endpoint_keys(slide):
+    """Identify top-level endpoints across the source and the adapted PPTX."""
+    from collections import Counter
+    keys = {}
+    for shape in slide.shapes:
+        kind = deck.shape_kind(shape)
+        if kind in ("title", "subtitle"):
+            key = kind
+        elif shape.name in ("Title (no placeholder)", "Body (no placeholder)"):
+            key = "title" if shape.name.startswith("Title") else "body"
+        else:
+            key = shape.name
+        keys[str(shape.shape_id)] = key
+    frequency = Counter(keys.values())
+    return {sid: "outside:" + key for sid, key in keys.items() if frequency[key] == 1}
+
+
+def group_fingerprint(shape, external=None):
     """A read-back check invariant to page IDs, package rIds and target-box placement."""
     from lxml import etree
     element = copy.deepcopy(shape._element)
-    _group_ids(element, 1)
+    _group_ids(element, 1, external)
     for node in element.xpath("./p:grpSpPr/a:xfrm/a:off | ./p:grpSpPr/a:xfrm/a:ext"):
         node.getparent().remove(node)
     for node, attr, rid in _group_links(element):
@@ -253,13 +274,13 @@ def group_fingerprint(shape):
     return hashlib.sha256(etree.tostring(element, method="c14n", exclusive=True)).hexdigest()
 
 
-def place_group(src_shape, dst_slide, box):
+def place_group(src_shape, dst_slide, box, endpoints=None):
     """Copy one native diagram, rebind images and hyperlinks and retain its child coordinate system."""
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     if not src_shape.width or not src_shape.height:
         raise ValueError("group has zero width or height")
     element = copy.deepcopy(src_shape._element)
-    mapping = _group_ids(element, dst_slide.shapes._next_shape_id)
+    mapping = _group_ids(element, dst_slide.shapes._next_shape_id, endpoints)
     if element.xpath(".//p:oleObj | .//p:graphicFrame | .//p:ph"):
         raise ValueError("group contains an embedded frame or a layout-dependent placeholder")
     links = list(_group_links(element))
@@ -382,6 +403,11 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         report["layout_use"][layout.name] = report["layout_use"].get(layout.name, 0) + 1
         sl = prs.slides.add_slide(layout)
         slide_parts[s["src"].part] = sl.part
+        endpoint_ids = {}
+
+        def mark_endpoint(source_id, dest):
+            if source_id is not None:
+                endpoint_ids[str(source_id)] = str(dest.shape_id)
         design = prototype_design or designs.get(layout.part.partname, ([], []))
         rec["template_sample_design"] = tpl.apply_sample_design(sl, design)
         if build.fix_inherited_geometry(sl, layout):
@@ -401,6 +427,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         if title_ph is not None and title_paras:
             size, ok = _fit(title_paras, title_ph.width, title_ph.height, base_t, max(20.0, base_t * 0.6), 0.0)
             write_paras(title_ph.text_frame, title_paras, size if size < base_t else None, ea_font, slide_links)
+            mark_endpoint(s.get("title_id"), title_ph)
             if size < base_t:
                 rec["adjust"].append("title %.0f->%.0fpt" % (base_t, size))
             if not ok:
@@ -410,6 +437,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
             title_box = sl.shapes.add_textbox(int(0.5 * EMU), int(0.3 * EMU), sw - EMU, EMU)
             title_box.name = "Title (no placeholder)"
             write_paras(title_box.text_frame, title_paras, 28, ea_font, slide_links)
+            mark_endpoint(s.get("title_id"), title_box)
         # ---- text
         if s["subtitle"]:
             paras = s.get("subtitle_paras", []) + paras
@@ -475,6 +503,8 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                          if i["type"] in ("BODY", "OBJECT", "SUBTITLE")), 24.0)
             size, ok = _fit(paras, text_target.width, text_target.height, base, max(14.0, base * 0.6))
             write_paras(text_target.text_frame, paras, size if size < base else None, ea_font, slide_links)
+            if not s["paras"]:
+                mark_endpoint(s.get("subtitle_id"), text_target)
             if size < base:
                 rec["adjust"].append("body %.0f->%.0fpt" % (base, size))
             if not ok:
@@ -493,6 +523,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
             except Exception:
                 pass
         # ---- media
+        pending_groups = []
         if media_items and media_box:
             cells = _grid(media_box, len(media_items))
             for (mk, item), cell in zip(media_items, cells):
@@ -519,36 +550,18 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                         pic._element.nvPicPr.cNvPr.attrib.pop("descr", None)
                     if item["title"]:
                         pic._element.nvPicPr.cNvPr.set("title", item["title"])
+                    mark_endpoint(item["shape_id"], pic)
                     rec["media"].append({"kind": "picture", "name": item["name"], "scaled_to": [round(w / EMU, 2), round(h / EMU, 2)], "from": [round(g[2] / EMU, 2), round(g[3] / EMU, 2)]})
                 elif mk == "group":
-                    try:
-                        ids = place_group(item["shape"], sl, cell)
-                        rec["media"].append({"kind": "group", "name": item["name"], "editable": True, "shape_ids": ids})
-                    except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
-                        reason = "diagram '%s' could not be transferred as a group (%s)" % (item["name"], exc)
-                        rec["fallbacks"].append(reason)
-                        report["fallbacks"].append("%s: %s" % (s["id"], reason))
-                        rendered = False
-                        if before_pdf:
-                            x, y, w, h = item["geom"]
-                            theta = math.radians(item["shape"].rotation or 0)
-                            cos, sin = abs(math.cos(theta)), abs(math.sin(theta))
-                            crop_w, crop_h = w * cos + h * sin, h * cos + w * sin
-                            cx, cy = x + w / 2, y + h / 2
-                            bbox = [v * 72.0 / EMU for v in (cx - crop_w / 2, cy - crop_h / 2,
-                                                             cx + crop_w / 2, cy + crop_h / 2)]
-                            path = os.path.join(crops_dir or ".", "diagram-%s-%s.png" % (s["id"], item["shape"].shape_id))
-                            crop = build.crop_png(before_pdf, s["n"], bbox, path, dpi=200, pad=0)
-                            if crop:
-                                build._picture_in_box(sl, crop["png"], L, T, W, H, item["name"], "Source diagram preview")
-                                rendered = True
-                        rec["media"].append({"kind": "group", "name": item["name"], "editable": False, "picture": rendered})
+                    pending_groups.append((item, cell))
                 elif mk == "table":
                     rows = item["rows"]
                     size = 14.0
                     while size > 9 and len(rows) * size * 1.9 > H / 12700.0:
                         size -= 1
-                    table = build._native_table(sl, rows, L, T, W, min(H, int(len(rows) * size * 1.9 * 12700)), size, item["name"], ea_font).table
+                    frame = build._native_table(sl, rows, L, T, W, min(H, int(len(rows) * size * 1.9 * 12700)), size, item["name"], ea_font)
+                    mark_endpoint(item["shape_id"], frame)
+                    table = frame.table
                     total = sum(item["widths"])
                     if total:
                         for col, width in zip(table.columns, item["widths"]):
@@ -568,6 +581,7 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 else:
                     try:
                         gf = clone_chart(item["shape"], sl, [L, T, W, H])
+                        mark_endpoint(item["shape_id"], gf)
                         rec["media"].append({"kind": "chart", "name": item["name"], "editable": True})
                     except Exception as e:  # noqa: BLE001
                         rec["fallbacks"].append("chart '%s' could not be cloned (%s): replaced by a picture of the old slide region (not editable)" % (item["name"], str(e)[:60]))
@@ -593,10 +607,34 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 callout = sl.shapes.add_textbox(L, T, W, H)
                 callout.name = fr["name"]
                 write_paras(callout.text_frame, fr["paras"], 10 if moved else 14, ea_font, slide_links)
+                mark_endpoint(fr["shape_id"], callout)
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "caption or source line below its content" if moved else "text box at the scaled position"})
             else:
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "NOT carried over (%s)" % fr["kind"]})
                 rec["fallbacks"].append("free shape '%s' (%s) could not be carried over" % (fr["name"], fr["kind"]))
+        # Resolve outside endpoints only after the other slide objects exist.
+        for item, box in pending_groups:
+            try:
+                ids = place_group(item["shape"], sl, box, endpoint_ids)
+                rec["media"].append({"kind": "group", "name": item["name"], "editable": True, "shape_ids": ids})
+            except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
+                reason = "diagram '%s' could not be transferred as a group (%s)" % (item["name"], exc)
+                rec["fallbacks"].append(reason)
+                report["fallbacks"].append("%s: %s" % (s["id"], reason))
+                crop = None
+                if before_pdf:
+                    x, y, w, h = item["geom"]
+                    theta = math.radians(item["shape"].rotation or 0)
+                    cos, sin = abs(math.cos(theta)), abs(math.sin(theta))
+                    crop_w, crop_h = w * cos + h * sin, h * cos + w * sin
+                    cx, cy = x + w / 2, y + h / 2
+                    bbox = [v * 72.0 / EMU for v in (cx - crop_w / 2, cy - crop_h / 2,
+                                                     cx + crop_w / 2, cy + crop_h / 2)]
+                    path = os.path.join(crops_dir or ".", "diagram-%s-%s.png" % (s["id"], item["shape"].shape_id))
+                    crop = build.crop_png(before_pdf, s["n"], bbox, path, dpi=200, pad=0)
+                    if crop:
+                        build._picture_in_box(sl, crop["png"], *box, item["name"], "Source diagram preview")
+                rec["media"].append({"kind": "group", "name": item["name"], "editable": False, "picture": bool(crop)})
         # ---- notes, footer
         if s["notes"].strip():
             sl.notes_slide.notes_text_frame.text = s["notes"]
