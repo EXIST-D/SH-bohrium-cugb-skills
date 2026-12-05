@@ -14,7 +14,7 @@ Biological mechanism / signalling pathway figure with a source ledger. Input: th
 
 ### Correct one connection and the corresponding legend on an existing SVG
 
-Run inventory first. Locate the connection ID, its legend sample and the two existing marker definitions. Give figctl edit one block with `op: set_marker`, `target: edge-A`, `legend_target: key-A`, `end: end`, `old: arrow`, `new: bar`, `source: @E001.1`, an exact `quote:` from that source and a `reason:`. The two marker attributes are updated together after checking the old values. Review the rendered figure and changed IDs in edit_record.json. A refused attempt is recorded; correct the inputs before delivery.
+Run inventory first. Locate the connection ID, its legend sample and the two existing marker definitions. Give figctl edit one block with `op: set_marker`, `target: edge-A`, `legend_target: key-A`, `end: end`, `old: arrow`, `new: bar`, `source: @E001.1`, an exact `quote:` from that source and a `reason:`. The two markers are updated together after checking their effective old values, including local inline CSS. Shared definitions stay intact. List any locked elements by ID in the workorder's protected_ids array. Review the rendered figure and changed IDs in edit_record.json. A refused attempt is recorded; correct the inputs before delivery.
 
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |

@@ -67,6 +67,20 @@ def inventory(tree):
     return rows
 
 
+def protected_hashes(tree, ids):
+    """Snapshot protected elements, including ancestor styles and nearby SVG rules."""
+    sheets = [h(el) for el in tree.getroot().iter() if local(el) in ("defs", "style")]
+    hashes = {}
+    for sid in ids:
+        matches = tree.xpath("//*[@id=$sid]", sid=sid)
+        if len(matches) != 1:
+            raise ValueError("protected SVG object '%s' is missing or its ID is ambiguous" % sid)
+        node = matches[0]
+        parents = [(el.tag, sorted(el.attrib.items())) for el in node.iterancestors()]
+        hashes[sid] = (h(node), parents, sheets)
+    return hashes
+
+
 def stats(tree):
     inv = inventory(tree)
     texts = [r for r in inv if r["tag"] == "text"]
@@ -113,6 +127,34 @@ def facts_check(old, new, anchors, index):
             ev |= set(nlib.numbers_ev(r["text"]))
     new_nums = [nlib.norm_num(m.group(0)) for m in re.finditer(r"(?<![A-Za-z0-9_.\-])\d+(?:[.,]\d+)?(?![A-Za-z0-9_\-])", new)]
     return [n for n in new_nums if n not in ev]
+
+
+LOCAL_MARKER = re.compile(r"""^url\(\s*(['"]?)#([\w.:-]+)\1\s*\)$""", re.I)
+
+
+def marker_changes(node, key, old, new):
+    """Plan one local marker change, respecting the SVG inline CSS cascade."""
+    style = node.get("style", "")
+    if any(c in style for c in ("/*", "\\")) or re.search(r"(?:^|;)\s*marker\s*:", style, re.I):
+        raise ValueError("resolve shorthand or complex CSS marker declarations first")
+    rule = re.compile(r"(?:^|;)\s*" + key + r"\s*:\s*([^;!]+?)(\s*!important)?\s*(?=;|$)", re.I)
+    rules = list(rule.finditer(style))
+    quoted = None
+    changes = {}
+    attr = LOCAL_MARKER.fullmatch((node.get(key) or "").strip())
+    if rules:
+        effective = ([m for m in rules if m[2]] or rules)[-1]
+        match = LOCAL_MARKER.fullmatch(effective[1].strip())
+        if match is None or match[2] != old:
+            raise ValueError("effective inline marker does not match the requested old marker")
+        quoted = match[1]
+        start, end = effective.span(1)
+        changes["style"] = style[:start] + "url(" + quoted + "#" + new + quoted + ")" + style[end:]
+    elif attr is None or attr[2] != old:
+        raise ValueError("existing marker attribute does not match the requested old marker")
+    if attr is not None and attr[2] == old:
+        changes[key] = "url(#%s)" % new
+    return changes
 
 
 def apply_op(tree, op, index=None):
@@ -198,7 +240,8 @@ def apply_op(tree, op, index=None):
             return False, "refused: quote the exact source clause authorizing this endpoint change"
         end = op.get("end", "end")
         old, new = (op.get(k, "").removeprefix("#") for k in ("old", "new"))
-        if end not in ("start", "end") or old == new:
+        if (end not in ("start", "end") or old == new
+                or not all(re.fullmatch(r"[\w.:-]+", marker) for marker in (old, new))):
             return False, "refused: identify the changed end and two different marker IDs"
         for label in (old, new):
             defs = tree.xpath("//*[@id=$label]", label=label)
@@ -218,11 +261,14 @@ def apply_op(tree, op, index=None):
             node = matches[0]
             if any(local(parent) in ("defs", "symbol", "marker", "clipPath", "mask", "pattern") for parent in node.iterancestors()) or tree.xpath("//*[@*[local-name()='href']=$ref]", ref="#" + label):
                 return False, "refused: modifying a shared definition would change other uses"
-            if "marker" in node.get("style", "").lower() or node.get(key, "").strip() != "url(#%s)" % old:
-                return False, "refused: existing marker on %s does not match the requested local attribute" % label
-            elements_to_edit.append(node)
-        for node in elements_to_edit:
-            node.set(key, "url(#%s)" % new)
+            try:
+                changes = marker_changes(node, key, old, new)
+            except ValueError as exc:
+                return False, "refused: %s: %s" % (label, exc)
+            elements_to_edit.append((node, changes))
+        for node, changes in elements_to_edit:
+            for field, value in changes.items():
+                node.set(field, value)
         return True, "%s and legend %s: %s %s -> %s; evidence: %s" % (*pair, key, old, new, quote)
     if kind == "replace_text":
         if local(el) != "text" or any(local(c) != "tspan" for c in el.iterdescendants()):

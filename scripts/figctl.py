@@ -1061,10 +1061,32 @@ def cmd_edit(a):
         return 1
     tree = svgedit.load(p)
     before = copy.deepcopy(tree)
+    case = jload(info["case"]) if info["case"] else {}
+    order = jload(info["workorder"]) if info["workorder"] else {}
+    protected = []
+    for record in (case, order):
+        values = (record or {}).get("protected_ids", [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+            P("REFUSED: protected_ids must list explicit SVG element IDs")
+            return 1
+        protected.extend(values)
+    try:
+        baseline = svgedit.protected_hashes(svgedit.load(src), protected)
+    except ValueError as exc:
+        P("REFUSED: " + str(exc))
+        return 1
     done, refused = [], []
     for op in ops:
         trial = copy.deepcopy(tree)
         ok, msg = svgedit.apply_op(trial, op, idx)
+        if ok and protected:
+            try:
+                fingerprints = svgedit.protected_hashes(trial, protected)
+                changed = [sid for sid in baseline if baseline[sid] != fingerprints[sid]]
+                if changed:
+                    raise ValueError("protected SVG object(s) would change: " + ", ".join(changed))
+            except ValueError as exc:
+                ok, msg = False, "refused: " + str(exc)
         if ok:
             tree = trial
             done.append({"id": op["id"], "op": op.get("op"), "target": op.get("target"), "reason": op.get("reason"), "source": op.get("source"), "message": msg})
