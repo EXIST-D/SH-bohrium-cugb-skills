@@ -94,6 +94,8 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     for r in edit_log:
         cited.setdefault(r["slide"], set()).update(r.get("anchors", []))
     chart_updates = {(r["slide"], r["shape_id"]): r["chart_data"] for r in edit_log if r.get("chart_data")}
+    picture_updates = {(r["slide"], r["shape_id"]): r.get("panel_source")
+                       for r in edit_log if r["op"] == "replace_picture" and r.get("shape_id")}
     chart_matches = []
     status_of = {}
     for r in diff:
@@ -102,7 +104,9 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     for s in now["slides"]:
         rows.append({"slide": s["n"], "id": s["id"], "status": status_of.get(s["id"], "unchanged"), "title": s["title"], "layout": s["layout"], "sources_cited_by_edits": sorted(cited.get(s["id"], [])),
                      "evidence": [fin.locate(ix, a) for a in sorted(cited.get(s["id"], []))] if ix else [], "notes_in_file": bool(s["notes"]),
-                     "chart_data": [data for (sid, _), data in chart_updates.items() if sid == s["id"]]})
+                     "chart_data": [data for (sid, _), data in chart_updates.items() if sid == s["id"]],
+                     "paper_panels": [{"shape_id": shape_id, **source} for (sid, shape_id), source in picture_updates.items()
+                                      if sid == s["id"] and source]})
         by_shape = {sh["id"]: sh for sh in s["shapes"]}
         for data in rows[-1]["chart_data"]:
             current = by_shape.get(data["shape_id"], {})
@@ -115,6 +119,14 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         fh.write("# Delivered deck: status of every slide and the sources the edits relied on\n\n| # | id | status | title | sources cited by edits |\n|-|-|-|-|-|\n")
         for r in rows:
             fh.write("| %d | %s | %s | %s | %s |\n" % (r["slide"], r["id"], r["status"], r["title"][:60].replace("|", "/"), ", ".join(r["sources_cited_by_edits"]) or "-"))
+        panels = [(r["id"], panel) for r in rows for panel in r["paper_panels"]]
+        if panels:
+            fh.write("\n## Paper panels\n\n")
+        for sid, panel in panels:
+            fh.write("- Slide %s, picture #%s: %s, page %d, box %s pt.\n" % (
+                sid, panel["shape_id"], panel["file"], panel["pdf_page"], panel["box_pt"]))
+            fh.write("  - Caption: %s\n  - Labels in the crop: %s\n" % (
+                panel["quote"], ", ".join(panel["inside"])))
     tp = time_plan(now, constraints) if have else {}
     with open(os.path.join(out_dir, "time_plan.json"), "w", encoding="utf-8") as fh:
         json.dump(tp, fh, ensure_ascii=False, indent=1)

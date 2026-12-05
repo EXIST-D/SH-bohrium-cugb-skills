@@ -15,7 +15,7 @@ Nothing calls a model or the network. Not for: deciding the science, polishing p
 
 After an edit, check the printed slide IDs flagged for intersecting text. If the workorder permits reflowing the contents of an affected slide, send one `restore_layout` block for its stable ID. The operation uses the actual layout’s body rectangle to separate the body, one optional native table or picture, caption and source. The following export shows the result. If only one object is authorized, address its ID with `place_shape` instead. A content-only workorder can leave an inherited layout problem to be recorded in the exceptions. See the runnable example under **Restore a template body** in `references/edit-ops.md`.
 
-Duplicating a slide keeps its layout, background, links and speaker notes. Supported charts and embedded workbooks are copied independently. Check the exported copy before editing it further. When a workorder supplies a CSV for an existing simple chart, use `replace_chart_data` to update the native chart and independent workbook and record the input rows. For a paper figure, use `replace_picture` with a verified crop of the cited figure and check the final figure, caption and notes together.
+Duplicating a slide keeps its layout, background, links and speaker notes. Supported charts and embedded workbooks are copied independently. Check the exported copy before editing it further. When a workorder supplies a CSV for an existing simple chart, use `replace_chart_data` to update the native chart and independent workbook and record the input rows. When the workorder names a specific paper panel, use `replace_picture` with the physical `pdf_page`, its `box_pt`, the required `inside` labels and a source `quote`. See the exact panel example in `references/edit-ops.md` and check the final figure, caption and notes together.
 
 Each generate-mode `ingest` saves the current plan, rebuilds the deck and refreshes the deliverables. Use `ingest --no-make` to defer a render. Once your slides cover the core roles or meet the requested count, leftover automatic slides are removed. Figure-panel references such as Figure 2c resolve to the parent figure when available. Edits and rollbacks refresh the delivered deck and its records immediately. After export, inspect the render checks and any font-fit repairs recorded in `result.json`.
 
@@ -67,7 +67,7 @@ Other commands: `inspect`, `versions`, `rollback --to v001`, `mode edit|generate
 | `set_title` / `set_text` / `set_bullets` / `set_notes` | slide, shape (`title`, `body`, a shape name or `#id`), text or bullets | one piece of text; formatting copied from the existing paragraph |
 | `delete_slide` / `move_slide` (`to:` or `after:`) / `duplicate_slide` | slide | structure |
 | `insert_slide` | at (position or `sN` to insert after), layout (`content` / `two` / `title_only`), title, bullets, figure `fig:3` or table `tab:1`, notes, source | new slide from the deck's layouts; the figure is cropped from the paper's PDF |
-| `replace_picture` | slide, shape, `file:` path or `figure: fig:3` | fits the complete new image in the existing box and can update alt text |
+| `replace_picture` | slide, shape, file path, figure anchor, or exact PDF panel | fits the complete new image in the existing box and can update alt text |
 | `replace_chart_data` | slide, exact shape ID, CSV file, category column, series-to-column mapping, current fingerprint, reason | keeps the native chart style and updates its data and editable workbook |
 | `abandon` | slide, reason | withdraws a refused edit on purpose |
 

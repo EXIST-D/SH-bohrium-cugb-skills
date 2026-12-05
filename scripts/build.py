@@ -225,6 +225,49 @@ def crop_png(pdf_path, page_no, bbox, out_png, dpi=200, pad=1.0):
         return None
 
 
+def checked_panel_crop(pdf_path, page_no, bbox, labels, quote, output_dir):
+    """Crop an exact physical PDF rectangle after verifying its visible source."""
+    from hashlib import sha256
+    from pathlib import Path
+
+    mu = _pymupdf()
+    if mu is None or not pdf_path:
+        raise ValueError("exact panel replacement needs the source PDF and PyMuPDF")
+    if (type(page_no) is not int or page_no < 1 or not isinstance(bbox, list) or len(bbox) != 4
+            or not all(type(v) in (int, float) and math.isfinite(v) for v in bbox)):
+        raise ValueError("use a physical 1-based pdf_page and four finite box_pt coordinates")
+    if not isinstance(labels, list) or not labels or not all(isinstance(x, str) and x.strip() for x in labels):
+        raise ValueError("inside must be a JSON list of the labels, units or legend text visible in the panel")
+    if not quote.strip():
+        raise ValueError("quote the source caption on the requested PDF page")
+    path = Path(pdf_path)
+    pdf_bytes = path.read_bytes()
+    digest = sha256(pdf_bytes).hexdigest()
+    with mu.open(stream=pdf_bytes, filetype="pdf") as doc:
+        if page_no > len(doc):
+            raise ValueError("pdf_page is outside the source document")
+        page = doc[page_no - 1]
+        box = mu.Rect(bbox)
+        if page.rotation or not box.is_valid or box.width < 8 or box.height < 8 or not page.rect.contains(box):
+            raise ValueError("box_pt must be inside one unrotated PDF page and at least 8 pt wide and high")
+        text = nlib.norm(page.get_text(clip=box))
+        for label in labels:
+            token = re.escape(nlib.norm(label))
+            if not re.search(r"(?<![A-Za-z0-9_])" + token + r"(?![A-Za-z0-9_]|[.]\d)", text):
+                raise ValueError("required panel label is outside the crop: %s" % label)
+        if nlib.norm(quote) not in nlib.norm(page.get_text()):
+            raise ValueError("the quoted caption does not occur on the selected PDF page")
+        scale = min(240 / 72, 2400 / max(box.width, box.height))
+        pix = page.get_pixmap(matrix=mu.Matrix(scale, scale), clip=box, colorspace=mu.csRGB, alpha=False)
+        png = pix.tobytes("png")
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    output = directory / ("panel-" + sha256(png).hexdigest()[:20] + ".png")
+    output.write_bytes(png)
+    return str(output), {"file": path.name, "pdf_sha256": digest, "pdf_page": page_no,
+                         "box_pt": bbox, "inside": labels, "quote": quote}
+
+
 # ------------------------------------------------------------------------------------------------ source line / notes
 def anchor_label(ix, a):
     r = ix.resolve(a)

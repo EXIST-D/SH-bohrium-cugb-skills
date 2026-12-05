@@ -490,6 +490,8 @@ def parse_edit_block(b):
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
     if op["op"] == "replace_chart_data":
         op.update(category=f.get("category", ""), series=f.get("series", ""), expect=f.get("expect", ""))
+    if op["op"] in ("replace_picture", "swap_picture") and any(k in f for k in ("box_pt", "pdf_page", "inside")):
+        op["panel"] = {key: f.get(key, "") for key in ("box_pt", "pdf_page", "inside", "quote", "expect")}
     return op
 
 
@@ -542,6 +544,26 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
         recs.append(ed.insert_slide(op, ix=ix, pdf_path=pdf, crops_dir=os.path.join(w, "crops")))
     elif kind in ("replace_picture", "swap_picture"):
         path = op["file"]
+        panel = op.get("panel")
+        provenance = None
+        if panel is not None:
+            if path or op["figure"] or not re.fullmatch(r"#\d+", op["shape"]) or not op["alt"] or not op["reason"]:
+                raise ValueError("an exact panel needs one picture shape ID, alt and reason, using only the PDF source")
+            slide = ed.slide(sid)
+            matches = [shape for shape in slide.shapes if str(shape.shape_id) == op["shape"][1:]]
+            if len(matches) != 1:
+                raise ValueError("picture ID must identify one top-level picture")
+            shape = matches[0]
+            if (not shape._element.xpath("./p:nvPicPr") or shape.rotation
+                    or shape._element.xpath(".//a:blip[@r:link] | .//a:xfrm[@flipH='1' or @flipV='1' or @flipH='true' or @flipV='true']")):
+                raise ValueError("an exact panel needs an unrotated, unmirrored embedded picture shape")
+            native = deck.NativeFingerprints({sl.part: sid for sl, sid in zip(ed.prs.slides, ed.ids)})
+            shape_fp = native.element(shape._element, slide.part)
+            if panel["expect"] != shape_fp:
+                raise ValueError("picture fingerprint differs; inspect the current deck and refresh expect")
+            import build
+            path, provenance = build.checked_panel_crop(pdf, int(panel["pdf_page"]), json.loads(panel["box_pt"]),
+                                                         json.loads(panel["inside"]), panel["quote"], os.path.join(w, "crops"))
         if path and not os.path.isabs(path):
             path = os.path.join(inp, path)
         if not path and op["figure"] and ix is not None and ix.figs.get(op["figure"]) and pdf:
@@ -552,7 +574,10 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
             path = c["png"] if c else None
         if not path or not os.path.exists(path):
             raise FileNotFoundError("replace_picture needs file: <path> or a figure: anchor that can be cropped (got %r)" % op["file"])
-        recs.append(ed.replace_picture(sid, op["shape"] or "picture", path, op))
+        rec = ed.replace_picture(sid, op["shape"] or "picture", path, op)
+        if provenance:
+            rec["panel_source"] = provenance
+        recs.append(rec)
     elif kind == "replace_chart_data":
         path = op["file"]
         if not path.lower().endswith(".csv"):
@@ -747,6 +772,7 @@ def make_edit(a, quiet=False):
     ev = jload(os.path.join(w, "evidence.json")) or {"units": [], "sections": [], "figures": [], "tables": [], "formulas": [], "cues": [], "pages": 0}
     ix = evid.Index(ev)
     now_snap = deck.inspect(pptx, ids)
+    jsave(os.path.join(w, "current_snapshot.json"), deck.inspect(cur, ids))
     # Relative order can change in permitted structural edits. Compare the
     # corresponding source page, and report dynamic-number pixels separately.
     delivered = {s["id"]: s["n"] for s in now_snap["slides"]}

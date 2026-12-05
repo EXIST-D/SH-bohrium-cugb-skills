@@ -80,6 +80,26 @@ reason: Apply the measurements supplied in this workorder.
 
 This operation supports simple column, bar and line category charts. The tool refuses stale fingerprints, absent headers, duplicate categories, nonfinite values and unsupported chart types or overrides. Read the updated figure, axis units, caption and notes against the CSV. The evidence map records source rows, series columns and hashes for the CSV and embedded workbook. Run the native chart and shared-workbook check with `python examples/check-phrase-edit.py --chart-data`.
 
+### Replace with an exact paper panel
+
+Use the source PDF's physical page number and a rectangle in points, measured from the unrotated page's top-left corner. The source quote must occur on the same page. Every required label in `inside` must appear within the crop. Copy the current picture fingerprint from the matching shape in `start_snapshot.json` or `current_snapshot.json`.
+
+```text
+=== edit panel
+op: replace_picture
+slide: s2
+shape: #4
+expect: <current native shape fingerprint>
+pdf_page: 3
+box_pt: [42, 82, 490, 338]
+inside: ["Panel B", "Drift (nm)"]
+quote: Figure 2B. Drift over repeated sessions.
+alt: Drift panel from the paper
+reason: Use the exact source panel with both labels.
+```
+
+Review the rendered slide's caption and speaker notes alongside the picture. The evidence map includes the source PDF's checksum, physical page, exact rectangle and text checks. A separate text edit can update the figure caption or notes in the same batch.
+
 ### Protect original pages
 
 Workorders can supply `locked_pages: [2]` to freeze source page two including its position, and `editable_pages: [1, 3]` to allow edits to source pages one and three. Locks take precedence. The tool enforces both constraints even after insertion or reordering. A deletion that breaks a retained slide's internal link is refused. A copy has its own new ID and may use an existing source as a read-only input. Read the workorder prose before authorizing changes with no structured page list.
