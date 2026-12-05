@@ -24,7 +24,7 @@ Source slides are paired by stable ID after slide moves. The audit checks visibl
 Text removals, scoped picture replacements and source-slide deletions made by applied edits with a `reason:` are listed under `removed on purpose`.
 
 ## Export parity (`export_parity.md`, check `export_matches_pptx_text`)
-For each slide: share of the .pptx words found on the rendered PDF page (>= 0.90 required); the missing words are listed (usually text clipped or replaced by the renderer).
+Page counts must match. Each PDF page's visible canvas must match the native slide size within 0.5 pt to allow for export rounding. Each page must contain at least 90% of the text occurrences and every numeric occurrence from its corresponding slide. The audit reports the actual page dimensions and lists missing words and values by page. A percentage that appears twice in the deck must appear twice in the PDF. Inspect the actual page for misleading placement or altered chart labels.
 
 ## Mapping and deviations (`mapping.md|json`, `deviations.md|json`)
 Mapping: source slide -> kind (title / section / text / mixed / media) -> layout used, media placed with sizes (inches, from -> to), free shapes kept or not.

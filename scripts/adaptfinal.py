@@ -100,9 +100,14 @@ def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, to
     if removed_items:
         pl += ["", "Removed on purpose (edit with a reason):"] + ["- " + x for x in removed_items]
     _w(os.path.join(out_dir, "content_preservation.md"), "\n".join(pl) + "\n")
-    el = ["# Export parity (.pptx words vs rendered PDF page)", ""]
+    el = ["# Export parity (PPTX slide vs rendered PDF page)", ""]
     if par.get("ok"):
-        el += ["| slide | share of pptx words found on the page | not found |", "|-|-|-|"] + ["| %d | %.2f | %s |" % (r["n"], r["ratio"], ", ".join(r["missing"]) or "-") for r in par["slides"]]
+        el += ["Expected slide size: %g × %g pt" % tuple(par["pptx_canvas_pt"]), ""]
+        el += ["| slide | rendered page size (pt) | canvas matches | share of PPTX text occurrences found | missing words or values | missing numeric values |",
+               "|-|-|-|-|-|-|"]
+        el += ["| %d | %g × %g | %s | %.2f | %s | %s |" % (r["n"], *r["pdf_canvas_pt"],
+               "yes" if r["canvas_matches"] else "no", r["ratio"], ", ".join(r["missing"]) or "-",
+               ", ".join(r["missing_numbers"]) or "-") for r in par["slides"]]
     else:
         el.append("not checked: %s" % par.get("error"))
     _w(os.path.join(out_dir, "export_parity.md"), "\n".join(el) + "\n")
@@ -138,7 +143,19 @@ def finalize_adapt(w, out_dir, case, constraints, ev, ix, start_adapted, now, to
     cwarn = [i for i in con["issues"] if i["level"] == "warn"]
     add("batch_consistency", "fail" if cerr else ("substituted" if cwarn else "pass"), "; ".join("%s%s" % (i["code"], (" s%s" % i["slide"]) if i.get("slide") else "") for i in (cerr + cwarn)[:6]))
     add("content_preserved_from_source", "pass" if pres["missing_items"] == 0 else "fail", "%d missing item(s)%s" % (pres["missing_items"], (": " + "; ".join("%s %s" % (r["id"], m) for r in pres["slides"] for m in r["missing"][:1])[:200]) if pres["missing_items"] else ""))
-    add("export_matches_pptx_text", ("pass" if par.get("min_ratio", 0) >= 0.9 else "fail") if par.get("ok") else "unverified", "min share %.2f" % par.get("min_ratio", 0) if par.get("ok") else par.get("error", ""))
+    if par.get("ok"):
+        number_pages = [str(row["n"]) for row in par["slides"] if row["missing_numbers"]]
+        wrong_canvas = [row for row in par["slides"] if not row["canvas_matches"]]
+        detail = "min share %.2f" % par["min_ratio"]
+        if number_pages:
+            detail += "; missing numeric values on slide(s) " + ", ".join(number_pages)
+        if wrong_canvas:
+            detail += "; PDF canvas differs on page(s) " + ", ".join(str(row["n"]) for row in wrong_canvas)
+        add("export_matches_pptx_text", "pass" if par["matches"] else "fail", detail)
+    else:
+        add("export_matches_pptx_text", "fail" if par.get("matches") is False else "unverified", par["error"])
+    if checks[-1]["status"] == "fail":
+        res["exceptions"].append("[export] " + checks[-1]["detail"])
     for r in adapt_report["slides"]:
         for f in r["fallbacks"]:
             res["exceptions"].append("[adapt] slide %s: %s" % (r["id"], f))

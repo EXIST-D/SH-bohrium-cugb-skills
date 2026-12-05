@@ -21,6 +21,9 @@ import template as tpl  # noqa: E402
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+NUMBER_TOKEN = r"[-+]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?%?"
+EMU_PER_POINT = 12_700
+PAGE_SIZE_TOLERANCE_PT = 0.5
 
 
 def _eff_size(shape, layout_default):
@@ -33,7 +36,8 @@ def _eff_size(shape, layout_default):
 
 def _norm_tokens(text):
     t = nlib.norm(text).lower()
-    return re.findall(r"[-+]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?%?|[^\W\d_]+|%", t)
+    t = re.sub(r"(?<=\d)\s+%", "%", t)
+    return re.findall(NUMBER_TOKEN + r"|[^\W\d_]+|%", t)
 
 
 def inheritance_audit(prs, tm, mapping=None, ids=None):
@@ -422,29 +426,51 @@ def content_preservation(src, prs_new, waived=None, ids=None, deleted=None):
 
 
 def export_parity(pptx_path, pdf_path):
-    """per slide: share of the .pptx words found on the rendered PDF page, and PDF words that are in the page but not in the .pptx (besides footer / numbers)"""
+    """Compare page dimensions and visible text with the native slides."""
     from pptx import Presentation
     import render
     mu = render._mu()
     if mu is None or not pdf_path or not os.path.exists(pdf_path):
         return {"ok": False, "slides": [], "error": "no rendered PDF"}
     prs = Presentation(pptx_path)
-    doc = mu.open(pdf_path)
     rows = []
-    for i, sl in enumerate(prs.slides):
-        if i >= len(doc):
-            break
-        words = set(_norm_tokens(doc[i].get_text("text")))
-        text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and deck.shape_kind(sh) != "footer")
-        for sh in sl.shapes:
-            if deck.shape_kind(sh) == "group":
-                text += " " + " ".join(sh._element.xpath(".//a:t/text()"))
-            if getattr(sh, "has_table", False) and sh.has_table:
-                text += " " + " ".join(c.text for r in sh.table.rows for c in r.cells)
-        toks = _norm_tokens(text)
-        if not toks:
-            rows.append({"n": i + 1, "ratio": 1.0, "missing": []})
-            continue
-        lost = [t for t in toks if t not in words]
-        rows.append({"n": i + 1, "ratio": round(1 - len(lost) / len(toks), 3), "missing": sorted(set(lost))[:8]})
-    return {"ok": True, "slides": rows, "min_ratio": min([r["ratio"] for r in rows] or [1.0])}
+    slides = len(prs.slides)
+    canvas = (prs.slide_width / EMU_PER_POINT, prs.slide_height / EMU_PER_POINT)
+    try:
+        with mu.open(pdf_path) as doc:
+            if len(doc) != slides:
+                return {"ok": False, "matches": False, "slides": [], "pdf_pages": len(doc),
+                        "pptx_slides": slides, "error": "PDF has %d pages for %d slides" % (len(doc), slides)}
+            for i, slide in enumerate(prs.slides):
+                page = doc[i]
+                page_canvas = (page.rect.width, page.rect.height)
+                canvas_matches = all(abs(actual - target) <= PAGE_SIZE_TOLERANCE_PT
+                                     for actual, target in zip(page_canvas, canvas))
+                observed = Counter(_norm_tokens(page.get_text("text")))
+                expected = Counter()
+                for shape in slide.shapes:
+                    kind = deck.shape_kind(shape)
+                    if shape.has_text_frame and kind not in ("footer", "sldnum"):
+                        expected.update(_norm_tokens(shape.text_frame.text))
+                    elif kind == "group":
+                        paragraphs = shape._element.xpath(".//a:p")
+                        for paragraph in paragraphs:
+                            # DrawingML runs can split words, superscripts and units.
+                            expected.update(_norm_tokens("".join(paragraph.xpath(".//a:t/text()"))))
+                    elif shape.has_table:
+                        for cell in shape.table.iter_cells():
+                            if not cell.is_spanned:
+                                expected.update(_norm_tokens(cell.text))
+                total = sum(expected.values())
+                missing = expected - observed
+                ratio = 1 - sum(missing.values()) / total if total else 1.0
+                missing_numbers = [t for t in sorted(missing) if re.fullmatch(NUMBER_TOKEN, t)]
+                rows.append({"n": i + 1, "ratio": round(ratio, 3), "missing": sorted(missing)[:8],
+                             "missing_numbers": missing_numbers, "canvas_matches": canvas_matches,
+                             "pdf_canvas_pt": [round(value, 2) for value in page_canvas],
+                             "matches": canvas_matches and ratio >= 0.9 and not missing_numbers})
+    except (OSError, RuntimeError, ValueError) as exc:
+        return {"ok": False, "matches": False, "slides": rows, "error": "PDF cannot be read: %s" % exc}
+    return {"ok": True, "matches": all(row["matches"] for row in rows), "slides": rows,
+            "pptx_canvas_pt": [round(value, 2) for value in canvas],
+            "min_ratio": min((row["ratio"] for row in rows), default=1.0)}
