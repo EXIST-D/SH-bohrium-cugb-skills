@@ -294,14 +294,27 @@ def source_map(spec, index, res, issues):
         for m in dm:
             rows.append({"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
                          "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")})
+    scene = res.get("scene")
+    rendered_ids = {element["id"] for element in scene.walk()} if scene is not None else set()
     for p in spec["panels"]:
-        for it in p.get("bullets", []):
+        if p.get("source_image"):
+            record = (res.get("info") or {}).get("source_images", {}).get(p["id"], {})
+            ident = "source-image-" + p["id"]
+            rows.append({"type": "source_image", "id": ident, "panel": p["id"], "source_file": p["source_image"],
+                         "rendered": ident in rendered_ids, **record})
+        for ordinal, it in enumerate(p.get("bullets", [])):
             pi = PN.parse_item(it)
+            ident = "card-%s-%d" % (p["id"], ordinal)
+            diagnostics = PN.verify_item(pi, "panel " + p["id"], index)
+            verified = not any(i["level"] == "error" for i in diagnostics)
+            row = {"type": "comparison" if "compare" in pi else "claim", "id": ident, "panel": p["id"],
+                   "text": pi["text"], "value": pi.get("value") if verified else None, "unit": pi.get("unit"),
+                   "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"]),
+                   "verified": verified, "rendered": ident in rendered_ids,
+                   "flags": [i["code"] for i in diagnostics]}
             if "compare" in pi:
-                problems = PN.verify_item(pi, "panel " + p["id"], index)
-                rows.append({"type": "comparison", "panel": p["id"], "calculation": pi["compare"], "caption": pi.get("caption"), "value": pi.get("value") if not problems else None, "unit": pi.get("unit"), "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"]), "verified": not problems})
-                continue
-            rows.append({"type": "claim", "panel": p["id"], "text": pi["text"], "value": pi.get("value"), "unit": pi.get("unit"), "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"])})
+                row.update(calculation=pi["compare"], caption=pi.get("caption"), derivation=pi.get("derivation"))
+            rows.append(row)
     return rows
 
 

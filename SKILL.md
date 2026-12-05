@@ -16,6 +16,10 @@ Graphical abstract with every claim traced to its source. Input: the case's sour
 
 Inside a result panel, use a bullet such as `- Voltage change | compare: percent_change | group: Group | match: Time | source: @D:data#r1cVoltage @D:data#r2cVoltage`. Cite the baseline first. Choose the grouping column and name each required shared condition in `match` (semicolon-separated). The card prints both group names, both source values and their computed change. Use `difference` for changes in the original unit or percentage points. Rebuild after updating a measurement; the caption, displayed value and source_map.json are recomputed together.
 
+### Show an original measurement image
+
+Set `source_image: measurement.png` on the panel and give its path relative to the inputs. Use `crop: 20, 10, 100, 70` for a region in pixel coordinates, with left, top, right and bottom in that order. For a PDF, set its physical `image_page` and give the crop in points. Set `image_caption` for editable caption text. The source map records the original file hash, the crop and whether it rendered.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

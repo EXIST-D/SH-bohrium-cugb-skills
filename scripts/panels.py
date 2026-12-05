@@ -7,7 +7,13 @@ Every claim card is checked against its cited text: numbers and units, entity-li
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
+import math
+from pathlib import Path
 import re
+from decimal import Decimal, DecimalException, ROUND_HALF_UP, localcontext
 
 import fk_text as T
 import scene as S
@@ -69,7 +75,7 @@ def parse_item(raw):
     parts = [p.strip() for p in raw.split("|")]
     it = {"text": parts[0], "anchors": [], "value": None, "unit": None, "kind": None, "raw": raw}
     for p in parts[1:]:
-        m = re.match(r"^(source|src|value|unit|kind|label|context|compare|group|match)\s*:\s*(.*)$", p, re.I)
+        m = re.match(r"^(source|src|value|unit|kind|label|context|compare|group|match|ignore|places)\s*:\s*(.*)$", p, re.I)
         if not m:
             it["anchors"] += [a for a in re.findall(r"@([\w:.\-#]+)", p)]
             continue
@@ -90,13 +96,90 @@ def parse_item(raw):
             it["label"] = v.strip()
         elif k == "context":
             it["context"] = [field.strip() for field in v.split(";") if field.strip()]
-        elif k in ("compare", "group", "match"):
+        elif k in ("compare", "group", "match", "ignore", "places"):
             it[k] = v.strip()
     return it
 
 
 def content_words(s):
     return {w for w in re.findall(r"[A-Za-z][A-Za-z\-]{3,}", s.lower()) if w not in STOP}
+
+
+def comparison(it, where, index, cells):
+    """Derive an evidence card from two comparable measurements, preserving both records."""
+    def reject(message):
+        return [issue("error", "COMPARISON_INVALID", where, message)]
+
+    method = it["compare"]
+    if method not in ("difference", "percent_change") or it.get("value") is not None or it.get("unit"):
+        return reject("derive the value and unit from two cells using difference or percent_change")
+    if nlib.numbers(it["text"], drop_refs=False):
+        return reject("give the comparison a descriptive label without a manually supplied number")
+    if len(cells) != 2 or len(it["anchors"]) != 2:
+        return reject("cite the baseline and comparison cells in that order")
+    before, after = cells
+    if any(before.get(k) != after.get(k) for k in ("table", "header", "unit")) or before["row"] == after["row"]:
+        return reject("comparison requires distinct rows from one measurement column")
+    table = index.table(before["table"])
+    headers = table["header"]
+    if len(headers) != len(set(headers)):
+        return reject("duplicate column names make the source measurements ambiguous")
+    left, right = [dict(zip(headers, table["rows"][c["row"] - 1])) for c in cells]
+    group = it.get("group")
+    column = before["header"]
+    if not left.get(group) or not right.get(group) or left[group] == right[group] or group == column:
+        return reject("name a grouping column with different nonempty values")
+    match = [col.strip() for col in it.get("match", "").split(";") if col.strip()]
+    ignored = [col.strip() for col in it.get("ignore", "").split(";") if col.strip()]
+    other = set(headers) - {column, group}
+    if set(match) & set(ignored) or (set(match) | set(ignored)) - other:
+        return reject("match and ignore must name distinct source columns other than the measurement and group")
+    if any(not left[col] or not right[col] or left[col] != right[col] for col in match):
+        return reject("matched conditions differ or are missing")
+    comparable = set(match)
+    differing = [col for col in headers if col in other - comparable - set(ignored) and left[col] != right[col]]
+    if differing:
+        return reject("unexplained differing columns: %s. Match all conditions; explicitly ignore only non-condition columns such as uncertainty or record IDs" %
+                      ", ".join(differing))
+    places = it.get("places")
+    if places is not None and not re.fullmatch(r"[0-6]", places):
+        return reject("places must be an integer from 0 to 6")
+    raw_unit = before.get("unit") or ""
+    same_conditions = {col: left[col] for col in headers if col in other - set(ignored) and left[col] and left[col] == right[col]}
+    try:
+        a, b = [Decimal(c["text"].strip().replace("−", "-")) for c in cells]
+        if not a.is_finite() or not b.is_finite() or (method == "percent_change" and a <= 0):
+            return reject("measurements must be finite and relative change requires a positive baseline")
+        with localcontext() as ctx:
+            ctx.rounding = ROUND_HALF_UP
+            ctx.prec = max(36, len(a.as_tuple().digits) + 8, len(b.as_tuple().digits) + 8)
+            delta = b-a
+            unit = "pp" if raw_unit == "%" else raw_unit
+            formula = "target - baseline"
+            if method == "percent_change":
+                delta, unit = (delta/a)*100, "%"
+                formula = "100 × (target - baseline) / baseline"
+            value = format(delta, ".5g") if places is None else format(delta, ".%df" % int(places))
+    except (DecimalException, ValueError):
+        return reject("measurement cells and the computed comparison must be usable decimal numbers")
+    if len(value) > 40 or any(len(str(v)) > 40 for v in (a, b)):
+        return reject("comparison formatting is too long for a numeric card")
+    it["value"], it["unit"] = value, unit
+    it["caption"] = "%s, %s: %s %s%s → %s %s%s" % (column, method.replace("_", " "), left[group], a,
+                                                        " "+raw_unit if raw_unit else "", right[group], b,
+                                                        " "+raw_unit if raw_unit else "")
+    if same_conditions:
+        it["caption"] += " · " + ", ".join(k+"="+v for k, v in same_conditions.items())
+    def operand(cell, record, value):
+        return {"anchor": cell["anchor"], "table": cell["table"], "file": table.get("file"),
+                "row": cell["row"], "column": column, "group": record[group],
+                "value": str(value), "unit": raw_unit}
+    it["derivation"] = {"operation": method, "formula": formula,
+                        "baseline": operand(before, left, a), "target": operand(after, right, b),
+                        "exact": str(delta), "display": value + (" " + unit if unit else ""),
+                        "places": int(places) if places is not None else None, "matched": same_conditions,
+                        "ignored": {col: [left[col], right[col]] for col in ignored}}
+    return []
 
 
 def verify_item(it, where, index):
@@ -116,44 +199,12 @@ def verify_item(it, where, index):
     for a in bad:
         out.append(issue("error", "BAD_ANCHOR", where, "anchor '%s' does not exist in the sources" % a))
     if "compare" in it:
-        from decimal import Decimal, InvalidOperation
-        def reject(message):
-            return out + [issue("error", "COMPARISON_INVALID", where, message)]
-        if it["compare"] not in ("difference", "percent_change") or it.get("value") or it.get("unit"):
-            return reject("derive the value and unit from two cells using difference or percent_change")
-        if len(cells) != 2 or len(it["anchors"]) != 2:
-            return reject("cite the baseline and comparison cells in that order")
-        before, after = cells
-        if any(before.get(k) != after.get(k) for k in ("table", "header", "unit")) or before["row"] == after["row"]:
-            return reject("comparison requires distinct rows from one measurement column")
-        table = index.table(before["table"])
-        left, right = [dict(zip(table["header"], table["rows"][c["row"]-1])) for c in cells]
-        group = it.get("group")
-        if not left.get(group) or not right.get(group) or left[group] == right[group] or group == before["header"]:
-            return reject("name a grouping column with different nonempty values")
-        matched = [s.strip() for s in it.get("match", "").split(";") if s.strip()]
-        if any(not left.get(k) or left[k] != right[k] for k in matched):
-            return reject("matched conditions differ or are missing")
-        try:
-            a, b = [Decimal(c["text"].strip().replace("−", "-")) for c in cells]
-        except InvalidOperation:
-            return reject("both measurement cells must contain decimal numbers")
-        if not a.is_finite() or not b.is_finite() or (it["compare"] == "percent_change" and a <= 0):
-            return reject("measurements must be finite and relative change requires a positive baseline")
-        raw_unit = before.get("unit") or ""
-        delta = b-a
-        unit = "pp" if raw_unit == "%" else raw_unit
-        if it["compare"] == "percent_change":
-            delta, unit = (delta/a)*100, "%"
-        it["value"] = format(delta, ".5g")
-        it["unit"] = unit
-        it["caption"] = "%s, %s: %s %s%s → %s %s%s" % (before["header"], it["compare"].replace("_", " "), left[group], a, " "+raw_unit if raw_unit else "", right[group], b, " "+raw_unit if raw_unit else "")
-        if matched:
-            it["caption"] += " · " + ", ".join(k+"="+left[k] for k in matched)
-        return out
+        return out + comparison(it, where, index, cells)
     if not it["anchors"]:
-        if it.get("kind") != "generic":
-            out.append(issue("error", "ITEM_NO_SOURCE", where, "'%s' has no source: cite it, or mark `kind: generic` for wording that is yours" % it["text"][:60]))
+        if (it.get("kind") != "generic" or it.get("value") is not None
+                or it.get("unit") or nlib.numbers(it["text"], drop_refs=False)):
+            out.append(issue("error", "ITEM_NO_SOURCE", where,
+                             "cite measurements and numeric claims; generic cards may contain only unquantified labels"))
         return out
     if not txt:
         return out
@@ -210,6 +261,68 @@ def verify_item(it, where, index):
     return out
 
 
+def source_image(panel, index):
+    """Embed a declared image crop without altering its measurement pixels."""
+    from PIL import Image, ImageOps
+
+    name = panel["source_image"]
+    path = getattr(index, "assets", {}).get(name)
+    if path is None:
+        raise ValueError("name an actual PNG, JPEG or PDF relative to the input directory")
+    original = Path(path).read_bytes()
+    is_pdf = Path(path).suffix.lower() == ".pdf"
+    page = panel.get("image_page", "")
+    crop_text = panel.get("crop")
+    crop = None
+    if crop_text:
+        parts = re.split(r"[;,\s]+", crop_text.strip())
+        if len(parts) != 4:
+            raise ValueError("crop needs left, top, right, bottom")
+        crop = [float(part) for part in parts]
+        if not all(math.isfinite(v) for v in crop) or not 0 <= crop[0] < crop[2] or not 0 <= crop[1] < crop[3]:
+            raise ValueError("crop bounds must be finite, increasing and nonnegative")
+    if is_pdf:
+        import pymupdf
+        if not re.fullmatch(r"[1-9]\d*", page):
+            raise ValueError("select the PDF's one-based image_page")
+        with pymupdf.open(stream=original, filetype="pdf") as document:
+            number = int(page)
+            if number > len(document):
+                raise ValueError("image_page exceeds the PDF page count")
+            source = document[number - 1]
+            rectangle = pymupdf.Rect(crop) if crop else source.rect
+            if not source.rect.contains(rectangle):
+                raise ValueError("crop lies outside the visible PDF page")
+            crop = list(rectangle)
+            if rectangle.width * rectangle.height > 2_000_000:
+                raise ValueError("PDF crop is too large for the 180 dpi preview")
+            pixmap = source.get_pixmap(clip=rectangle, dpi=180, alpha=False)
+            png = pixmap.tobytes("png")
+            size = [pixmap.width, pixmap.height]
+    else:
+        if page:
+            raise ValueError("image_page is used only with PDFs")
+        with Image.open(io.BytesIO(original)) as file:
+            if file.width * file.height > 20_000_000:
+                raise ValueError("source image has more than 20 million pixels")
+            image = ImageOps.exif_transpose(file)
+            if crop and (not all(v == int(v) for v in crop) or crop[2] > image.width or crop[3] > image.height):
+                raise ValueError("PNG or JPEG crop must have integer pixel bounds inside the source image")
+            crop = [int(v) for v in crop] if crop else [0, 0, image.width, image.height]
+            retained = image.crop(crop)
+            retained = retained.convert("RGBA" if "A" in retained.getbands() or "transparency" in retained.info else "RGB")
+            buf = io.BytesIO()
+            retained.save(buf, format="PNG")
+            png = buf.getvalue()
+            size = list(retained.size)
+    if not all(size):
+        raise ValueError("the selected crop has no readable pixels")
+    return {"record": {"source_file": name, "sha256": hashlib.sha256(original).hexdigest(),
+                       "crop": crop, "crop_unit": "pt" if is_pdf else "px", "page": int(page) if page else None,
+                       "pixels": size, "pixel_sha256": hashlib.sha256(png).hexdigest()},
+            "png_b64": base64.b64encode(png).decode("ascii")}
+
+
 def abstract(spec, index, fig, cfgs):
     """-> dict(scene, issues, info, datamaps)"""
     issues = []
@@ -228,6 +341,7 @@ def abstract(spec, index, fig, cfgs):
     cells = []
     datamaps = {}
     all_nodes, all_edges = [], []
+    image_records = {}
     for k, p in enumerate(panels):
         role = (p.get("role") or p.get("kind") or "other").lower()
         role = role if role in ROLE_FILL else "other"
@@ -253,6 +367,21 @@ def abstract(spec, index, fig, cfgs):
                 if len(lines) > 7:
                     issues.append(issue("warn", "ITEM_LONG", where, "needs %d lines: shorten it (a graphical abstract is read in seconds)" % len(lines)))
                 body.append(("text", it, len(lines) * fs * 1.3 + 18, lines))
+        if p.get("source_image"):
+            try:
+                asset = source_image(p, index)
+            except (ValueError, OSError, RuntimeError) as exc:
+                issues.append(issue("error", "SOURCE_IMAGE_INVALID", "panel " + p["id"], str(exc)))
+            else:
+                record = asset["record"]
+                caption = p.get("image_caption") or "Source image"
+                record["caption"] = caption
+                lines = T.wrap(caption, inner - 20, fs)
+                iw, ih = record["pixels"]
+                ratio = min((inner - 20) / iw, min(320, inner) / ih)
+                asset.update(w=iw * ratio, h=ih * ratio)
+                body.append(("source_image", asset, ih * ratio + len(lines) * fs * 1.3 + 14, lines))
+                image_records[p["id"]] = record
         if p.get("chart"):
             cid = p["chart"].strip()
             if cid not in cfgs:
@@ -322,6 +451,15 @@ def abstract(spec, index, fig, cfgs):
                     g = S.group("card-%s-%d" % (p["id"], it["_i"]), bx, src=" ".join(it["anchors"]) or None, label=vtxt, role="key-value")
                     g["val"], g["unit"] = it["value"], it.get("unit")
                     sc.add("cards", g)
+                elif kind == "source_image":
+                    image = payload
+                    record = image["record"]
+                    ident = "source-image-" + p["id"]
+                    loc = record["source_file"] + (("#page=%d" % record["page"]) if record["page"] else "")
+                    sc.add("source-images", S.image(ident, x + (pw - image["w"]) / 2, yy, image["w"], image["h"],
+                                                   image["png_b64"], loc, record["caption"]))
+                    sc.add("cards", S.text(ident + "-caption", x + pw / 2, yy + image["h"] + fs + 4,
+                                           record["caption"], size=fs, fill="#222", lines=lines, src=loc))
                 elif kind == "chart":
                     cid, rb = payload
                     S.place(sc, rb["scene"], x + (pw - rb["scene"].w) / 2.0, yy, "p%s-" % cid)
@@ -342,7 +480,7 @@ def abstract(spec, index, fig, cfgs):
             poly = [(x + 6, ym - 14), (x + gap - 6, ym), (x + 6, ym + 14)]
             sc.add("flow", S.polygon("flow-%d-%d" % (j + 1, j + 2), poly, fill="#555555", role="reading-order"))
     # legend for diagram nodes/edges
-    info = {"canvas": [W, H], "panels": pos, "legend_items": []}
+    info = {"canvas": [W, H], "panels": pos, "legend_items": [], "source_images": image_records}
     if all_nodes or all_edges:
         kinds, types = FD.used_legend(all_nodes, all_edges)
         items = [("node", k, FD.KIND_LABEL[k], FD.NODE_STYLE.get(k, FD.DEFAULT_NODE)) for k in kinds] + [("edge", t, FD.EDGE_LABEL[t], FD.EDGE_STYLE[t]) for t in types]

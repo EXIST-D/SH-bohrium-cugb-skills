@@ -10,6 +10,7 @@ Standard library + Pillow (+ pymupdf for PDF). Nothing here calls a model.
 """
 from __future__ import annotations
 
+import base64
 import io
 import os
 import re
@@ -100,6 +101,11 @@ def text(id, x, y, label, size=14, fill="#111", anchor="middle", weight="normal"
     return {"t": "text", "id": id, "x": x, "y": y, "label": label, "lines": lines or [label], "size": size, "fill": fill, "anchor": anchor, "weight": weight, "italic": italic, "lh": lh, "src": src, "role": role, "bg": bg}
 
 
+def image(id, x, y, w, h, png_b64, src, label=None):
+    return {"t": "image", "id": id, "x": x, "y": y, "w": w, "h": h, "png_b64": png_b64,
+            "src": src, "label": label, "role": "source-image"}
+
+
 def group(id, kids, src=None, label=None, role=None):
     return {"t": "g", "id": id, "kids": kids, "src": src, "label": label, "role": role}
 
@@ -124,7 +130,7 @@ def text_box(el):
 
 def bbox(el):
     t = el["t"]
-    if t == "rect":
+    if t in ("rect", "image"):
         return (el["x"], el["y"], el["x"] + el["w"], el["y"] + el["h"])
     if t == "line":
         return (min(el["x1"], el["x2"]), min(el["y1"], el["y2"]), max(el["x1"], el["x2"]), max(el["y1"], el["y2"]))
@@ -197,6 +203,9 @@ def _svg_el(e, ind, fam):
     if t == "rect":
         op = ' opacity="%s"' % e["opacity"] if e.get("opacity", 1) != 1 else ""
         return '%s<rect id="%s" x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="%s"%s%s%s/>\n' % (sp, esc(e["id"]), e["x"], e["y"], e["w"], e["h"], e.get("rx", 0), e["fill"], _stroke_attrs(e), op, _attrs(e))
+    if t == "image":
+        return ('%s<image id="%s" x="%.2f" y="%.2f" width="%.2f" height="%.2f" xlink:href="data:image/png;base64,%s"%s><title>%s</title></image>\n'
+                % (sp, esc(e["id"]), e["x"], e["y"], e["w"], e["h"], e["png_b64"], _attrs(e), esc(e.get("label") or "")))
     if t == "line":
         return '%s<line id="%s" x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f"%s%s/>\n' % (sp, esc(e["id"]), e["x1"], e["y1"], e["x2"], e["y2"], _stroke_attrs(e), _attrs(e))
     if t == "poly":
@@ -326,6 +335,10 @@ def to_png(scene, dpi=300, ss=2, width_mm=None):
         elif t == "circle":
             box = [(e["cx"] - e["r"]) * k, (e["cy"] - e["r"]) * k, (e["cx"] + e["r"]) * k, (e["cy"] + e["r"]) * k]
             d.ellipse(box, fill=fill, outline=stroke, width=sw if stroke else 0)
+        elif t == "image":
+            with Image.open(io.BytesIO(base64.b64decode(e["png_b64"]))) as source:
+                pixels = source.convert("RGBA").resize((max(1, round(e["w"] * k)), max(1, round(e["h"] * k))), Image.LANCZOS)
+                im.paste(pixels, (round(e["x"] * k), round(e["y"] * k)), pixels)
         elif t == "text":
             for (x, y, s, size, style, color, weight, rot) in text_runs_layout(e):
                 xx, yy = x, y
@@ -402,6 +415,10 @@ def to_pdf(scene, path, width_mm=None):
         elif t == "circle":
             sh.draw_circle(pymupdf.Point(e["cx"] * px, e["cy"] * px), e["r"] * px)
             sh.finish(color=stroke, fill=fill, width=w if stroke else 0, dashes=dashes(e.get("dash")))
+        elif t == "image":
+            box = pymupdf.Rect(e["x"] * px, e["y"] * px, (e["x"] + e["w"]) * px, (e["y"] + e["h"]) * px)
+            page.insert_image(box, stream=base64.b64decode(e["png_b64"]), keep_proportion=True)
+            continue
         elif t == "text":
             for (x, y, s, size, style, color, weight, rot) in text_runs_layout(e):
                 xx, yy = x, y
@@ -461,7 +478,7 @@ def shift(el, dx, dy, prefix=""):
     if "id" in e:
         e["id"] = prefix + e["id"]
     t = e["t"]
-    if t == "rect" or t == "text":
+    if t in ("rect", "text", "image"):
         e["x"] += dx
         e["y"] += dy
     elif t == "line":

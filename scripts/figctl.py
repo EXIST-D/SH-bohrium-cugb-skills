@@ -200,6 +200,7 @@ def build_index(a, refresh_pdf=False):
     stamp = os.path.join(w, "indexed_sources.json")
     ev = jload(cache) if not refresh_pdf and jload(stamp) == inputs else None
     errs = []
+    assets = {os.path.relpath(path, inp).replace(os.sep, "/"): path for path in info["images"] + info["pdfs"]}
     if ev is None:
         def pp(pdf, work):
             parsed, err = parse_pdf(pdf, work)
@@ -211,11 +212,13 @@ def build_index(a, refresh_pdf=False):
         jsave(cache, idx.ev)
         jsave(stamp, inputs)
         jsave(os.path.join(w, "index_notes.json"), notes)
+        idx.assets = assets
         return idx, info, notes
     idx0, n2 = fsrc.build_index(dict(info, pdfs=[]), w, None)
     tabs = dict(idx0.tables)
     tabs.update(fsrc.pdf_tables(ev))
     idx = fsrc.Index(ev, tabs, idx0.texts)
+    idx.assets = assets
     return idx, info, (jload(os.path.join(w, "index_notes.json"), []) or [])
 
 
@@ -320,11 +323,12 @@ def autodraft(idx, kind, task_kind):
 # ------------------------------------------------------------------------------------------------ issues, acknowledgements
 CHECK_GROUPS = [
     ("source_grounding", {"NODE_NO_SOURCE", "NODE_NOT_IN_SOURCE", "EDGE_NO_SOURCE", "EDGE_NOT_IN_SOURCE", "BAD_ANCHOR", "ITEM_NO_SOURCE", "ENTITY_NOT_IN_SOURCE", "QUOTE_NOT_VERBATIM", "TABLE_MISSING", "COLUMN_MISSING", "CLAIM_WEAK_SUPPORT",
-                          "EDGE_ENDPOINTS_SPLIT", "NODE_BAD_GROUP", "EDGE_BAD_ENDPOINT", "GROUP_BAD_PARENT", "NO_NODES", "NO_PANELS", "PANEL_CHART_UNKNOWN"}),
+                          "EDGE_ENDPOINTS_SPLIT", "NODE_BAD_GROUP", "EDGE_BAD_ENDPOINT", "GROUP_BAD_PARENT", "NO_NODES", "NO_PANELS", "PANEL_CHART_UNKNOWN", "SOURCE_IMAGE_INVALID"}),
     ("relation_type_and_direction", {"RELATION_TYPE_MISMATCH", "DIRECTION_CHECK", "RELATION_NOT_STATED", "UPSTREAM_BELOW", "LOCATION_CHECK", "STEP_NUMBERING", "STEP_ORDER", "STEP_BADGE", "STEP_VS_SOURCE_ORDER", "FLOW_ISOLATED", "FLOW_NO_START_OR_END",
                                     "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED",
                                     "GENE_SYMBOL_CASE", "PROTEIN_ITALIC", "GENE_TO_GENE", "PART_OF_SAME_GROUP", "ORPHAN_NODE", "SELF_LOOP", "DUPLICATE_EDGE", "DUPLICATE_NODE"}),
-    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
+    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE",
+                                  "COMPARISON_INVALID", "CALLOUT_CELL_MISMATCH", "CALLOUT_ROW_AMBIGUOUS", "CALLOUT_CONTEXT_MISMATCH"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
                                "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES"}),
     ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
@@ -440,7 +444,7 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
             print_issues(issues)
         return res, issues
     issues += FB.scene_checks(sc)
-    print_width = width_mm_of(spec, constraints) if spec["figure"].get("kind") in ("pathway", "apparatus", "route", "flow") else None
+    print_width = width_mm_of(spec, constraints)
     exp = FB.export_all(sc, spec, out, width_mm=print_width)
     ex_issues, facts = FB.export_checks(sc, spec, exp, width_mm_of(spec, constraints))
     issues += ex_issues
@@ -583,7 +587,7 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
         exceptions.append("[input] " + str(n))
     for n in more_notes or []:
         exceptions.append("[export] " + n)
-    has_src = bool(idx.ev["units"] or idx.tables)
+    has_src = bool(idx.ev["units"] or idx.tables or getattr(idx, "assets", {}))
     errs = [i for i in issues if i["level"] == "error"]
     if sc is None:
         status = "cannot_determine" if not has_src else "failed"
