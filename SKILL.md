@@ -18,7 +18,7 @@ If a source reports lower and upper limits, set `low: Lower`, `high: Upper` and 
 
 ### Comparing series with different sampling schedules
 
-If the inputs specify planned measurement times, set `schedule: D:planned` on a line chart. Use `schedule_x: Time` and, for a long table, `schedule_series: Group` to resolve differing column names. A scheduled missing observation breaks its own series and appears in a separate no-reading track with the plan's cell in `datamap.json`. Each series follows its own schedule. Correct observations outside the plan before rebuilding.
+If the inputs specify planned measurement times, set `schedule: D:planned` on a line chart. Use `schedule_x: Time` and, for a long table, `schedule_series: Group` to resolve differing column names. A scheduled missing observation breaks its own series and appears in a separate no-reading track with the plan's cell in `datamap.json`. Each series follows its own schedule. Correct observations outside the plan before rebuilding. For a source-defined code such as `ND` meaning no measurement, use `missing_codes: ND` and `missing_source: @E012.1 || "ND means not sampled."` with the actual anchor and quote. A square marks a missing reading reported in the observations. A circle marks a planned slot with no source row. The map keeps the distinction, the original code, and both source locators. A code for a below-detection-limit observation needs separate treatment.
 
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |

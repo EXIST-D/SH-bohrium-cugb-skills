@@ -547,7 +547,12 @@ def write_source_map(out, rows):
                 head += " (omitted from figure)"
             if r["type"] == "mark":
                 head += "  %s / %s = %s %s%s" % (r.get("series"), r.get("category"), r.get("value"), r.get("unit") or "", (" +- " + str(r["error"]) + " (" + str(r.get("error_kind")) + ")") if r.get("error") else "")
+            elif r["type"] == "scheduled_missing":
+                head += "  %s / %s: %s" % (r["series"], r["category"], r["missing_reason"].replace("_", " "))
             fh.write("- **%s**%s\n" % (head, "  FLAGS: " + ", ".join(r["flags"]) if r.get("flags") else ""))
+            definition = r.get("missing_definition")
+            if definition:
+                fh.write("  - definition in %s: %s\n" % (definition["anchor"], definition["quote"]))
             for s in r.get("sources") or []:
                 fh.write("  - `%s` (p.%s): %s\n" % (s["anchor"], s.get("page"), s.get("text", "(anchor not found)")))
             if not r.get("sources") and r.get("anchors"):

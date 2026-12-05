@@ -292,8 +292,15 @@ def source_map(spec, index, res, issues):
             row["rendered"] = row["id"] in layout.get(row["type"] + "s", {})
     for cid, dm in (res.get("datamap") or {}).items():
         for m in dm:
-            rows.append({"type": "scheduled_missing" if m.get("observation_status") == "scheduled_missing" else "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
-                         "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")})
+            row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
+                   "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")}
+            if m.get("observation_status") == "scheduled_missing":
+                row.update(type="scheduled_missing", missing_reason=m["missing_reason"], missing_codes=m["missing_codes"],
+                           observed_cells=m["observed_cells"], missing_definition=m["missing_definition"])
+                row["anchors"].extend(m["observed_cells"])
+                if m["missing_definition"]:
+                    row["anchors"].append(m["missing_definition"]["anchor"])
+            rows.append(row)
     for p in spec["panels"]:
         for it in p.get("bullets", []):
             pi = PN.parse_item(it)
@@ -308,6 +315,7 @@ def write_datamap(out_dir, datamap):
             rows.append({"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
                          "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
                          "observation_status": m.get("observation_status", "measured"), "observed_cells": m.get("observed_cells"),
+                         "missing_reason": m.get("missing_reason"), "missing_codes": m.get("missing_codes"), "missing_definition": m.get("missing_definition"),
                          "sample_rows": m.get("sample_rows"), "endpoint_cells": m.get("limit_cells"), "source_bounds": m.get("limits"), "bounds_read_back_from_stem": m.get("read_limits")})
     if not rows:
         return None

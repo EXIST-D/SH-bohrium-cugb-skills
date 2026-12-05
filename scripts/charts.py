@@ -13,6 +13,8 @@ import re
 import fk_text as T
 import scene as S
 import fsrc
+from fspec import split_source
+from nlib import norm
 
 OKABE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#555555"]
 SHAPES = ["circle", "square", "triangle", "diamond", "circle", "square", "triangle", "diamond"]
@@ -20,6 +22,32 @@ VIRIDIS = [(68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231,
 ERR_WORDS = {"sd": r"\bSD\b|standard deviation|s\.d\.", "sem": r"\bSEM\b|standard error|s\.e\.m", "ci95": r"95\s*%?\s*(?:CI|confidence)|confidence interval", "range": r"\brange\b|min.{0,6}max"}
 NUMERIC_TOKEN = re.compile(r"^[-+−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+−]?\d+)?$")
 MISSING_VALUES = {"", "na", "n/a", "nan", "null", "—"}
+
+
+def declared_missing_codes(cfg, index):
+    """Accept explicit, source-verified aliases for a missing observation."""
+    raw = cfg.get("missing_codes", "")
+    source = cfg.get("missing_source", "")
+    if not (raw or source):
+        return set(), None
+    codes = [label.strip() for label in re.split(r"[,;，；]", raw)]
+    anchors, quote = split_source(source)
+    ref = index.resolve(anchors[0]) if len(anchors) == 1 else None
+    boundary = r"[.;。；!?！？]"
+    phrase = re.escape(norm(quote).rstrip(".;。；!?！？"))
+    if (cfg["type"] != "line" or not cfg.get("schedule") or not ref or not quote
+            or not re.search(r"(?:^|" + boundary + r"\s*)" + phrase + r"(?=$|" + boundary + ")", norm(ref["text"]))
+            or not all(re.fullmatch(r"[\w-]+", code) and num(code) is None for code in codes)):
+        raise ValueError("missing_codes requires a scheduled line and one exact code-definition quote")
+    clauses = re.split(r"[;；。!?！？]|\.\s+", norm(quote))
+    english = r"\s*(?::|=|means|denotes|indicates)\s*(?:not (?:sampled|measured|collected|recorded|acquired)|no (?:reading|measurement|observation)|missing(?: observation| data| reading)?)"
+    chinese = r"\s*(?::|=|表示|代表|指|为)\s*(?:未采样|未采集|未测量|未记录|无读数|缺测)"
+    for code in codes:
+        token = re.escape(code)
+        if not any(re.fullmatch(token + "(?:" + english + "|" + chinese + r")[.。]?",
+                                clause.strip(), re.IGNORECASE) for clause in clauses):
+            raise ValueError("quote the explicit missing definition for '%s'; censored or qualified values need separate treatment" % code)
+    return {code.casefold() for code in codes}, {"anchor": anchors[0], "quote": quote}
 
 
 def sq(s):
@@ -136,6 +164,11 @@ def load(cfg, index, issues, cid):
     if t is None:
         issues.append(issue("error", "TABLE_MISSING", "chart " + cid, "data table '%s' not found (tables: %s)" % (name, ", ".join(index.tables) or "none")))
         return None
+    try:
+        missing_codes, missing_definition = declared_missing_codes(cfg, index)
+    except ValueError as exc:
+        issues.append(issue("error", "MISSING_CODE_SOURCE_INVALID", "chart " + cid, str(exc)))
+        return None
     ycols = [c.strip() for c in re.split(r"[;,，]", cfg.get("y", "")) if c.strip()]
     xcol = cfg.get("x")
     if cfg.get("type") == "heat":
@@ -193,6 +226,8 @@ def load(cfg, index, issues, cid):
         for yc, yi in zip(ycols, yindices):
             sname = row[si] if si is not None else (yc if len(ycols) > 1 else "")
             raw = row[yi]
+            custom_missing = raw.strip().casefold() in missing_codes
+            missing = custom_missing or raw.strip().casefold() in MISSING_VALUES
             if cfg.get("type") == "line" and xv not in cats:
                 cats.append(xv)
             p = {"row": r, "series": sname, "x_raw": xv, "x": num(xv) if NUMERIC_TOKEN.match(xv.strip()) else None, "y_raw": raw, "y": num(raw) if NUMERIC_TOKEN.match(raw.strip()) else None,
@@ -214,15 +249,18 @@ def load(cfg, index, issues, cid):
                     issues.append(issue("error", "SCHEDULE_OBSERVATION_INVALID", "chart " + cid,
                                         "row %d needs a finite sampling time and a nonblank series" % r))
                     return None
-                if p["y"] is None and raw.strip().casefold() not in MISSING_VALUES:
+                if p["y"] is None and not missing:
                     issues.append(issue("error", "SCHEDULE_OBSERVATION_INVALID", "chart " + cid,
                                         "row %d has an unexplained nonnumeric measurement" % r))
                     return None
+                if custom_missing:
+                    p["missing_definition"] = missing_definition
                 observations.setdefault(key, []).append(p)
             if cfg.get("type") == "line" and p["y"] is None:
                 gaps.setdefault(sname, set()).add(xv)
-            if raw.strip().casefold() in MISSING_VALUES:
-                issues.append(issue("warn", "EMPTY_VALUE", "chart %s %s" % (cid, p["anchors"][0]), "empty cell: nothing is drawn for %s / %s" % (sname or yc, xv)))
+            if missing:
+                issues.append(issue("info" if custom_missing else "warn", "EMPTY_VALUE", "chart %s %s" % (cid, p["anchors"][0]),
+                                    "missing measurement: nothing is drawn on the value axis for %s / %s" % (sname or yc, xv)))
                 continue
             if p["y"] is None:
                 issues.append(issue("warn", "VALUE_NOT_NUMERIC", "chart %s %s" % (cid, p["anchors"][0]), "'%s' is not a number: not drawn (listed in exceptions)" % raw))
@@ -292,13 +330,17 @@ def apply_schedule(cfg, index, data, observations, issues, cid):
     data["scheduled_missing"] = {}
     for (series, instant), planned in plan.items():
         label = planned["category"]
-        for observation in observations.get((series, instant), []):
+        readings = observations.get((series, instant), [])
+        for observation in readings:
             observation["x_label"] = observation["x_raw"]
             observation["x_raw"] = label
         if series not in data["series"]:
             data["series"].append(series)
-        if not any(p["y"] is not None for p in observations.get((series, instant), [])):
-            missing = dict(planned, observed=[a for p in observations.get((series, instant), []) for a in p["anchors"]])
+        if not any(p["y"] is not None for p in readings):
+            missing = dict(planned, observed=[a for p in readings for a in p["anchors"]],
+                           reason="reported_missing" if readings else "planned_absence",
+                           codes=list(dict.fromkeys(p["y_raw"] for p in readings)),
+                           definition=next((p["missing_definition"] for p in readings if "missing_definition" in p), None))
             data["scheduled_missing"].setdefault(series, {})[label] = missing
     data["cats"] = list(dict.fromkeys(record["category"] for record in plan.values()))
     data["gaps"] = {series: set(slots) for series, slots in data["scheduled_missing"].items()}
@@ -448,11 +490,13 @@ def build(cid, cfg, index, fig=None):
         return blocked
     scheduled = d.get("scheduled_missing", {})
     track_labels = {s: ("%s: no reading" % s if s else "No reading") for s in scheduled}
-    track_height = 19 * len(track_labels) + (6 if track_labels else 0)
+    missing_kinds = {slot["reason"] for slots in scheduled.values() for slot in slots.values()}
+    explain_missing = "reported_missing" in missing_kinds
+    track_height = 19 * len(track_labels) + (6 if track_labels else 0) + (20 if explain_missing else 0)
     horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
     left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64 + track_height
     if track_labels:
-        left = max(left, math.ceil(max(T.width(t, fs - 1) for t in track_labels.values())) + 20)
+        left = max(left, math.ceil(max(T.width(t, fs) for t in track_labels.values())) + 20)
     legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
     leg_rows = 0
     if ns > 1 and not legend_bottom:
@@ -706,14 +750,32 @@ def build(cid, cfg, index, fig=None):
         for row, (s, slots) in enumerate(scheduled.items()):
             y = H - 32 - leg_rows * 22 - track_height + 20 + row * 19
             tracks.append(S.text("missing-label-%d" % row, left - 10, y + 4, track_labels[s],
-                                 size=fs - 1, fill="#222", anchor="end"))
+                                 size=fs, fill="#222", anchor="end"))
             for ordinal, (label, slot) in enumerate(sorted(slots.items(), key=lambda item: num(item[0]))):
                 x = ax_c.f(num(label))
                 eid = "missing-%s-%d-%d" % (cid, row, ordinal)
-                tracks.append(S.circle(eid, x, y, 3.5, fill="#fff", stroke=color[s],
-                                       sw=1.6, src=slot["planned"], role="scheduled-missing"))
+                src = " ".join([slot["planned"], *slot["observed"]])
+                if slot["reason"] == "reported_missing":
+                    mark = S.rect(eid, x - 3.5, y - 3.5, 7, 7, fill="#fff", stroke=color[s],
+                                  sw=1.6, src=src, role="scheduled-missing")
+                else:
+                    mark = S.circle(eid, x, y, 3.5, fill="#fff", stroke=color[s],
+                                    sw=1.6, src=src, role="scheduled-missing")
+                tracks.append(mark)
                 datamap.append({"element": eid, "anchor": slot["planned"], "series": s, "category": label,
-                                "observation_status": "scheduled_missing", "observed_cells": slot["observed"]})
+                                "observation_status": "scheduled_missing", "observed_cells": slot["observed"],
+                                "missing_reason": slot["reason"], "missing_codes": slot["codes"],
+                                "missing_definition": slot["definition"]})
+        if explain_missing:
+            legend_y = H - 22 - leg_rows * 22
+            tracks.append(S.rect("key-reported-missing", left, legend_y - 7, 7, 7, fill="#fff", stroke="#222", sw=1.2))
+            tracks.append(S.text("key-reported-missing-text", left + 12, legend_y, "Reported missing",
+                                 size=fs, anchor="start"))
+            if "planned_absence" in missing_kinds:
+                key_x = left + 28 + T.width("Reported missing", fs)
+                tracks.append(S.circle("key-planned-absence", key_x, legend_y - 3.5, 3.5, fill="#fff", stroke="#222", sw=1.2))
+                tracks.append(S.text("key-planned-absence-text", key_x + 9, legend_y, "No record",
+                                     size=fs, anchor="start"))
         sc.add("missing-observations", S.group("missing-observations", tracks, role="missing-observations"))
     info["n_marks"] = len(marks)
     info["n_points"] = len(pts)
