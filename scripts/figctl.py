@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1074,6 +1075,14 @@ def cmd_inventory(a):
     return 0
 
 
+def edit_protection(inp, original, plan=None):
+    _, case, workorder, _ = read_task_files(inp)
+    ids = svgedit.protected_ids(case, workorder)
+    if plan and "protected" in plan:
+        ids = list(dict.fromkeys(ids + svgedit.protected_ids({"protected_ids": plan["protected"]})))
+    return svgedit.protected_hashes(svgedit.load(original), ids) if ids else {}
+
+
 def cmd_edit(a):
     inp, w, out = dirs(a)
     p = os.path.join(w, "edit", "current.svg")
@@ -1090,9 +1099,19 @@ def cmd_edit(a):
     tree = svgedit.load(p)
     before = copy.deepcopy(tree)
     done, refused = [], []
+    try:
+        baseline = edit_protection(inp, src, jload(os.path.join(w, "edit", "plan.json")))
+    except ValueError as error:
+        P("REFUSED: %s" % error)
+        return 2
     for op in ops:
         trial = copy.deepcopy(tree)
         ok, msg = svgedit.apply_op(trial, op, idx)
+        if ok:
+            try:
+                svgedit.check_protected(trial, baseline)
+            except ValueError as error:
+                ok, msg = False, str(error)
         if ok:
             tree = trial
             done.append({"id": op["id"], "op": op.get("op"), "target": op.get("target"), "reason": op.get("reason"), "source": op.get("source"), "message": msg})
@@ -1101,13 +1120,16 @@ def cmd_edit(a):
             refused.append({"id": op["id"], "message": msg})
             P("  REFUSED  %s: %s" % (op["id"], msg))
     if done or refused:
-        svgedit.save(tree, p)
-        vn = len(glob.glob(os.path.join(w, "edit", "v*.svg"))) + 1
-        shutil.copy(p, os.path.join(w, "edit", "v%03d.svg" % vn))
+        version = "no change"
+        if done:
+            svgedit.save(tree, p)
+            vn = len(glob.glob(os.path.join(w, "edit", "v*.svg"))) + 1
+            version = "v%03d" % vn
+            shutil.copy(p, os.path.join(w, "edit", version + ".svg"))
         d = svgedit.diff(before, tree)
         log(w, "edit: %d op(s) applied, %d refused" % (len(done), len(refused)))
         recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
-        recs.append({"version": "v%03d" % vn, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
+        recs.append({"version": version, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
         jsave(os.path.join(w, "edit", "ops.json"), recs)
         P("  element diff: %d changed, %d added, %d removed; leaf elements untouched: %d of %d (%.0f%%)" % (len(d["changed"]), len(d["added"]), len(d["removed"]), d["leaf_unchanged"], d["leaf_total_before"], 100 * d["preserved_fraction"]))
     st = load_state(w)
@@ -1116,7 +1138,7 @@ def cmd_edit(a):
     status_code = make_edit(a, quiet=True)
     P("  (deliverable updated in %s)" % out)
     P(elapsed_note(w))
-    return status_code
+    return status_code or (2 if refused and not done else 0)
 
 
 def evaluate_plan(plan, tree, inp, w):
@@ -1126,13 +1148,11 @@ def evaluate_plan(plan, tree, inp, w):
     selected = load_state(w).get("source_svg")
     if selected and FB.sha(os.path.join(inp, selected)) != digest:
         raise ValueError("Selected SVG changed since prepare; inspect the revised source before binding")
-    if plan.get("protected"):
-        source_ids = svg_plan.unique_ids(svgedit.load(original))
-        current_ids = svg_plan.unique_ids(tree)
-        for key in plan["protected"]:
-            if svgedit.h(source_ids[key]) != svgedit.h(current_ids[key]):
-                raise ValueError("Protected object differs from original: " + key)
-    return svg_plan.apply(tree, plan, inp, digest)
+    baseline = edit_protection(inp, original, plan)
+    svgedit.check_protected(tree, baseline)
+    proof = svg_plan.apply(tree, dict(plan, protected=list(baseline)), inp, digest)
+    svgedit.check_protected(tree, baseline)
+    return proof
 
 
 def cmd_bind(a):
@@ -1163,9 +1183,17 @@ def make_edit(a, quiet=False):
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
     plan = jload(os.path.join(w, "edit", "plan.json"))
-    proof, plan_error = None, None
+    proof, plan_error, protection_error = None, None, None
+    baseline = {}
+    try:
+        baseline = edit_protection(inp, src, plan)
+        svgedit.check_protected(svgedit.load(p), baseline)
+    except ValueError as error:
+        protection_error = str(error)
     if plan:
         try:
+            if protection_error:
+                raise ValueError(protection_error)
             trial = svgedit.load(p)
             proof = evaluate_plan(plan, trial, inp, w)
             svgedit.save(trial, final_svg)
@@ -1173,7 +1201,7 @@ def make_edit(a, quiet=False):
             plan_error = str(error)
             proof = None
     if proof is None:
-        shutil.copy(p, final_svg)
+        shutil.copy(src if protection_error else p, final_svg)
     if plan:
         jsave(os.path.join(out, "figure.plan.json"), plan)
         jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error})
@@ -1184,6 +1212,9 @@ def make_edit(a, quiet=False):
                 os.unlink(artifact)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    if protection_error:
+        issues.append(FB.issue("error", "SVG_PROTECTION_FAILED", "svg",
+                               "The unchanged source was delivered because protection could not be verified: " + protection_error))
     if plan_error:
         issues.append(FB.issue("error", "SVG_PLAN_REJECTED", "plan", plan_error))
     dpi = int((st.get("constraints") or {}).get("dpi") or 300)
@@ -1191,8 +1222,17 @@ def make_edit(a, quiet=False):
     marker_artwork = svgedit.uses_markers(t_cur)
     css_paint = svgedit.uses_css_paint(t_cur)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof) or marker_artwork or css_paint)
+        with TemporaryDirectory(prefix="svg-preview-", dir=out) as tmp:
+            trial_pdf, trial_png = (os.path.join(tmp, name) for name in ("figure.pdf", "figure.png"))
+            preview = svgedit.export(final_svg, trial_pdf, trial_png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"),
+                                     browser=bool(proof) or marker_artwork or css_paint)
+            os.replace(trial_pdf, pdf)
+            os.replace(trial_png, png)
+            facts["export"] = preview
     except Exception as e:  # noqa: BLE001
+        for path in (pdf, png):
+            if os.path.isfile(path):
+                os.unlink(path)
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
     marker_preview_unverified = marker_artwork and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
     css_preview_unverified = css_paint and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
@@ -1202,7 +1242,7 @@ def make_edit(a, quiet=False):
         issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG markers in both PDF and PNG. Inspect arrowheads or rerender with Chromium, Inkscape or librsvg."))
     d = svgedit.diff(t_src, t_cur)
     facts["stats_before"], facts["stats_after"], facts["diff_vs_source"] = svgedit.stats(t_src), svgedit.stats(t_cur), {k: (v[:40] if isinstance(v, list) else v) for k, v in d.items()}
-    if os.path.exists(png):
+    if facts.get("export"):
         from PIL import Image
         im = Image.open(png).convert("RGB")
         import numpy as np
@@ -1256,13 +1296,16 @@ def make_edit(a, quiet=False):
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
               {"check": "edits_reasoned", "status": "pass", "detail": "%d applied, %d refused (every edit has a reason; numbers must come from the old text or a cited source)" % (sum(len(v["applied"]) for v in recs), len(refused))},
               {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if export_warning else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+    if baseline or protection_error:
+        checks.append({"check": "protected_objects", "status": "fail" if protection_error else "pass",
+                       "detail": protection_error or "Protected SVG objects preserved: " + ", ".join(baseline)})
     if proof:
         checks.append({"check": "outside_plan_selection", "status": "pass",
                        "detail": "%d unselected elements retained across plan replay" % proof["unchanged_outside_selection"]})
     fields = FB.contract_fields(case)
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
               "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": final_hash, "edit_record": os.path.join(out, "edit_record.md")},
-              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
+              "export_artifact": {"png": png if facts.get("export") else None, "pdf": pdf if facts.get("export") else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
               "compliance_checks": checks, "exceptions": exceptions}
     if plan:
@@ -1287,7 +1330,7 @@ def make_edit(a, quiet=False):
             P("  [%s] %s: %s" % (c["status"], c["check"], c["detail"][:140]))
         for e in exceptions[:10]:
             P("  - " + e[:200])
-    return 2 if plan_error else 0
+    return 2 if plan_error or protection_error else 0
 
 
 def cmd_format(a):

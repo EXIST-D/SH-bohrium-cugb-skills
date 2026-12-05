@@ -91,6 +91,71 @@ def h(el):
     return hashlib.sha1(etree.tostring(el, method="c14n")).hexdigest()[:12]
 
 
+def protected_ids(*records):
+    """Combine stable IDs protected by the case and the SVG workorder."""
+    ids = []
+    for record in records:
+        if not isinstance(record, dict) or "protected_ids" not in record:
+            continue
+        values = record["protected_ids"]
+        if not isinstance(values, list) or not all(isinstance(value, str) and value.strip() for value in values):
+            raise ValueError("protected_ids must list explicit SVG element IDs")
+        ids.extend(values)
+    return list(dict.fromkeys(ids))
+
+
+LOCAL_REFERENCE = re.compile(r"""url\(\s*['"]?#([^\s'"()]+)['"]?\s*\)""")
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+
+
+def protected_hashes(tree, ids):
+    """Snapshot protected subtrees, inherited attributes, and local SVG references."""
+    def describe(node):
+        ancestors = tuple((el.tag, tuple(sorted(el.attrib.items()))) for el in node.iterancestors())
+        return h(node), ancestors
+
+    if not ids:
+        return {}
+    by_id = {}
+    styles = []
+    for node in tree.getroot().iter():
+        if node.get("id"):
+            by_id.setdefault(node.get("id"), []).append(node)
+        if local(node) in ("style", "defs"):
+            styles.append(h(node))
+    shared = tuple(styles)
+    protected = {}
+    for key in ids:
+        matches = by_id.get(key, [])
+        if len(matches) != 1:
+            raise ValueError("protected SVG object '%s' is missing or its ID is ambiguous" % key)
+        root = matches[0]
+        dependencies = {}
+        pending = [root]
+        while pending:
+            node = pending.pop()
+            for child in (*node.iter(), *node.iterancestors()):
+                ref = child.get("href") or child.get(XLINK_HREF) or ""
+                targets = [ref[1:]] if ref.startswith("#") else []
+                for value in child.attrib.values():
+                    targets.extend(LOCAL_REFERENCE.findall(value))
+                for target in targets:
+                    if target in dependencies:
+                        continue
+                    linked = by_id.get(target, [])
+                    dependencies[target] = tuple(describe(el) for el in linked)
+                    pending.extend(linked)
+        protected[key] = describe(root), shared, dependencies
+    return protected
+
+
+def check_protected(tree, baseline):
+    after = protected_hashes(tree, baseline)
+    changed = [key for key in baseline if baseline[key] != after[key]]
+    if changed:
+        raise ValueError("protected SVG object(s) would change: " + ", ".join(changed))
+
+
 def inventory(tree):
     rows = []
     for loc, el in elements(tree):

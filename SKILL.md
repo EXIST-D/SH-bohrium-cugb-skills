@@ -21,6 +21,8 @@ description: 根据科研材料生成含层级、包含或方向关系的可编�
 
 用 `prepare --source-svg <输入目录内的相对路径>` 选中原图，运行 `inventory` 读取对象 ID。在工作目录写 `=== edit 修改名`，给出 `target`、`op` 和 `reason`。局部改字用 `replace_text`、`old`、`text`。局部改色用 `recolor`、`target`、`from`、`to`。编辑数字时附材料锚点。将文件送入 `edit` 的标准输入，然后运行 `make`。从最终 SVG 和预览逐项核对指定修改、应保留对象、箭头及图例。数据表更新后，重新核对已有 SVG 的文字与颜色绑定。
 
+案例与工单顶层的 `protected_ids` 收集需保留的 SVG ID，直接编辑和 `bind` 均会核对。绑定计划中的 `protected` 可补充受保护对象。检查涵盖目标子树、祖先的变换和样式属性、共享定义与本地引用。打开 PNG 或 PDF 检查局部渲染，尤其是复杂 CSS 和外部资源。
+
 **表格驱动的原图修订。** 当工单要求按数据着色、更新阈值分类或同步放大图时，把 CSV 行、各处元素 ID 与图例绑定一次。先运行 `prepare --source-svg original.svg`、`inventory --geometry`，从实际文件核对条件、单位、色标与每个重复视图。在工作目录写如下 JSON，根据工单替换示例字段。
 
 ```json
