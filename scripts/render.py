@@ -212,6 +212,10 @@ def check(pptx, pdf, outdir, dpi=80):
             if bottom > page.rect.height - 1 or right > page.rect.width - 1:
                 add("error", "OFF_PAGE", sid, "text of '%s' leaves the page" % sh.name, shape=sh.name)
         rep["slides"].append({"n": sid, "png": png, "ink": None if ink_frac is None else round(ink_frac, 4), "words": len(words), "images": nimg})
+    current_previews = {Path(record["png"]).name for record in rep["slides"]}
+    for old_preview in Path(pv).glob("slide-*.png"):
+        if old_preview.name not in current_previews and re.fullmatch(r"slide-[0-9]{2,}\.png", old_preview.name) and old_preview.is_file():
+            old_preview.unlink(missing_ok=True)
     rep["fonts_rendered"] = sorted({re.sub(r"^[A-Z]{6}\+", "", f) for f in rendered_fonts})
     req = set()
     try:

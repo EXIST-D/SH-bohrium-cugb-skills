@@ -118,12 +118,13 @@ def verify_talk_slide(s, ix, brief, limits):
     if role == "limitation" and st not in ("", "none", "weak"):
         add("warn", "LIMITATION_STRENGTH", "a limitation slide should not claim strength")
     sec = s.get("seconds")
-    if sec is not None:
-        zh = nlib.cjk_ratio(s["notes"]) > 0.3
-        cap = sec / 60.0 * (CPM_ZH if zh else WPM_EN)
-        n = len(re.sub(r"\s+", "", s["notes"])) if zh else len(s["notes"].split())
-        if cap and n > cap * 1.25:
-            add("warn", "NOTES_LONGER_THAN_TIME", "notes have %d %s but %d s allow about %d: shorten the talk track or give the slide more time" % (n, "characters" if zh else "words", sec, cap))
+    if "invalid_seconds" in s:
+        add("error", "INVALID_SECONDS", "%r is not a valid time slot. Use seconds, minutes or m:ss. Main slides need a positive slot." % s["invalid_seconds"])
+    if sec:
+        estimate = voice_seconds(s)
+        if estimate > sec * 1.25:
+            add("warn" if role == "backup" else "error", "NOTES_LONGER_THAN_TIME",
+                "notes, definitions and transition take an estimated %d s; the slide has %d s" % (estimate, sec))
         if sec > 300:
             add("warn", "LONG_SLIDE", "%d s on one slide: split it or cut it" % sec)
     return issues
@@ -137,6 +138,21 @@ def _main(slides):
     return [x for x in planlib.order_slides(slides) if x["role"] != "backup"]
 
 
+def voice_seconds(slide):
+    notes = " ".join(filter(None, [slide.get("notes"), slide.get("transition"),
+                                   *(g["plain"] for g in slide.get("gloss", []))]))
+    cjk = re.findall(r"[\u3400-\u9fff]", notes)
+    words = re.findall(r"\b[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*\b", notes)
+    return round(60 * (len(cjk) / CPM_ZH + len(words) / WPM_EN))
+
+
+def clock(plan, constraints):
+    minutes = (constraints or {}).get("duration_min") or (plan.get("brief") or {}).get("minutes")
+    budget = round(minutes * 60) if minutes else None
+    reserve = (constraints or {}).get("qa_seconds", 0)
+    return minutes, budget, reserve, budget - reserve if budget is not None else None
+
+
 def check_talk(plan, ix, constraints, limits):
     issues = []
 
@@ -145,8 +161,8 @@ def check_talk(plan, ix, constraints, limits):
     brief = plan.get("brief") or {}
     slides = plan["slides"]
     main = _main(slides)
-    minutes = (constraints or {}).get("duration_min") or brief.get("minutes")
-    if minutes and brief.get("minutes") and minutes != brief["minutes"]:
+    minutes, budget, reserve, main_budget = clock(plan, constraints)
+    if minutes and brief.get("minutes") and abs(minutes * 60 - brief["minutes"] * 60) >= 1:
         add("error", "BRIEF_DURATION_CONFLICT", "workorder allows %g min; correct the %g min brief and rehearse again" % (minutes, brief["minutes"]))
     miss = [k for k, v in (("goal", brief.get("goal")), ("audience", brief.get("audience")), ("expertise", brief.get("expertise")), ("minutes", minutes)) if not v]
     if miss:
@@ -159,19 +175,21 @@ def check_talk(plan, ix, constraints, limits):
         add("warn", "NO_SUCCESS_TEST", "add success_test: how you would check the goal was met (e.g. 'the panel can restate the novelty in one sentence')")
     # time budget
     secs = [(x["id"], x.get("seconds")) for x in main]
-    nos = [i for i, v in secs if v is None]
-    if nos:
-        add("warn", "NO_SECONDS", "no `seconds:` on slides %s: the time budget cannot be checked" % ", ".join(nos))
-    total_s = sum(v for _, v in secs if v)
-    reserve = (constraints or {}).get("qa_seconds", 0)
-    if minutes and reserve and total_s + reserve > minutes * 60:
-        add("error", "QA_RESERVE_OVERRUN", "main slides use %d s, with %d s reserved for discussion: cut %d s from the talk" % (total_s, reserve, total_s + reserve - minutes * 60))
-    if minutes and total_s:
-        r = total_s / (minutes * 60.0)
-        if r > 1.1 or r < 0.7:
-            add("error", "TIME_BUDGET", "slides add up to %d s but the talk is %.0f min (%.0f s): ratio %.2f" % (total_s, minutes, minutes * 60, r))
-        elif r > 1.05 or r < 0.85:
-            add("warn", "TIME_BUDGET", "slides add up to %d s of %.0f s (ratio %.2f): leave 5-15%% for questions and transitions" % (total_s, minutes * 60, r))
+    missing = [sid for sid, value in secs if not value]
+    if missing:
+        add("error", "NO_SECONDS", "main slides without a positive time slot: %s" % ", ".join(missing))
+    total_s = sum(value for _, value in secs if value)
+    if budget is not None and main_budget <= 0:
+        add("error", "QA_RESERVE_OVERRUN", "%d s reserved for discussion leaves no time in a %d s session" % (reserve, budget))
+    elif budget is not None and total_s > main_budget:
+        code = "QA_RESERVE_OVERRUN" if reserve else "TIME_BUDGET"
+        add("error", code, "main slides use %d s; %d s available after the %d s discussion reserve" % (total_s, main_budget, reserve))
+    elif main_budget and total_s and not missing:
+        ratio = total_s / main_budget
+        if ratio < 0.85:
+            add("error" if ratio < 0.7 else "warn", "TIME_BUDGET",
+                "main slides use %.0f%% of the %d s available after discussion; check for missing material"
+                % (ratio * 100, main_budget))
     # audience balance and jargon
     ex = brief.get("expertise")
     if ex and total_s:
@@ -223,6 +241,7 @@ def check_talk(plan, ix, constraints, limits):
     # Q&A bank
     qa = plan.get("qa") or []
     ids = {x["id"] for x in slides}
+    qa_links = {item["id"]: item for item in qa_records(plan, ix)}
     cats = {q["category"] for q in qa}
     for q in qa:
         if q["category"] not in QA_CATS:
@@ -244,6 +263,13 @@ def check_talk(plan, ix, constraints, limits):
             add("error", "QA_BAD_JUMP", "qa %s: jump slide '%s' does not exist" % (q["id"], q["jump"]))
         if not q["jump"]:
             add("warn", "QA_NO_JUMP", "qa %s: name the slide (main or backup) to jump to" % q["id"])
+        elif q["jump"] in ids and qa_links[q["id"]]["evidence_at_jump"] is False:
+            add("warn", "QA_JUMP_SOURCE", "qa %s: slide %s does not cite the answer's evidence; use the right page or cite the relevant source in its notes" % (q["id"], q["jump"]))
+        pool = "\n".join(ix.resolve(a)["text"] for a in q["anchors"] if ix.resolve(a))
+        source_units = planlib._norm_units(pool)
+        for number, unit in sorted(planlib._norm_units(q["a"])):
+            if (number, unit) not in source_units and any(n == number for n, _ in source_units):
+                add("error", "QA_UNIT_MISMATCH", "qa %s: %s %s conflicts with the cited unit" % (q["id"], number, unit))
     if not qa:
         add("error", "QA_MISSING", "no question bank: send `=== qa` blocks (mechanism, data, control, limitation)")
     else:
@@ -290,27 +316,32 @@ def slide_numbers(plan):
 
 
 def time_plan(plan, constraints):
-    brief = plan.get("brief") or {}
-    minutes = (constraints or {}).get("duration_min") or brief.get("minutes")
-    reserve = (constraints or {}).get("qa_seconds", 0)
-    nums = slide_numbers(plan)
-    rows, tot = [], 0
-    for x in planlib.order_slides(plan["slides"]):
-        sec = x.get("seconds")
-        if x["role"] != "backup" and sec:
-            tot += sec
-        notes = " ".join(filter(None, (x.get("notes"), x.get("transition"))))
-        cjk = re.findall(r"[\u3400-\u9fff]", notes)
-        words = re.findall(r"\b[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*\b", notes)
-        estimate = round(60 * (len(cjk) / CPM_ZH + len(words) / WPM_EN))
-        rows.append({"slide": nums[x["id"]], "id": x["id"], "role": x["role"], "seconds": sec, "estimated_voice_s": estimate, "main_end_s": tot if x["role"] != "backup" else None, "backup": x["role"] == "backup", "title": x["title"]})
-    return {"minutes": minutes, "budget_s": int(minutes * 60) if minutes else None, "discussion_s": reserve, "margin_s": round(minutes*60 - tot - reserve) if minutes else None, "planned_s": tot, "ratio": round(tot / (minutes * 60), 2) if minutes and tot else None, "slides": rows}
+    minutes, budget, reserve, main_budget = clock(plan, constraints)
+    rows, total, complete = [], 0, True
+    for index, slide in enumerate(planlib.order_slides(plan["slides"]), 1):
+        slot = slide.get("seconds")
+        backup = slide["role"] == "backup"
+        start = total if complete and not backup else None
+        if not backup:
+            complete &= bool(slot)
+            total += slot or 0
+        rows.append({"slide": index, "id": slide["id"], "role": slide["role"], "seconds": slot,
+                     "estimated_voice_s": voice_seconds(slide), "main_start_s": start,
+                     "main_end_s": total if complete and not backup else None, "backup": backup, "title": slide["title"]})
+    return {"minutes": minutes, "budget_s": budget, "discussion_s": reserve, "main_budget_s": main_budget,
+            "margin_s": main_budget - total if complete and main_budget is not None else None,
+            "planned_s": total, "plan_complete": complete and bool(rows),
+            "ratio": round(total / main_budget, 2) if complete and main_budget and main_budget > 0 else None, "slides": rows}
 
 
 def time_md(tp):
-    out = ["# Time plan", "", "Session %s min. Main slides %s s. Discussion %s s. Remaining %s s." % (tp["minutes"], tp["planned_s"], tp["discussion_s"], tp["margin_s"]), "", "Voice estimates use %g English words/min or %g Chinese characters/min. Rehearse visuals and pauses separately." % (WPM_EN, CPM_ZH), "", "| # | id | role | slot (s) | estimated voice (s) | cumulative main (s) | title |", "|-|-|-|-|-|-|-|"]
+    out = ["# Time plan", "", "Session %s min. Main allowance %s s. Allocated %s s. Discussion %s s. Remaining %s s."
+           % (tp["minutes"], tp["main_budget_s"], tp["planned_s"], tp["discussion_s"], tp["margin_s"]), "",
+           "Voice estimates use %g English words/min or %g Chinese characters/min. Rehearse visuals and pauses separately." % (WPM_EN, CPM_ZH),
+           "", "| # | id | role | slot (s) | estimated voice (s) | main start → end (s) | title |", "|-|-|-|-|-|-|-|"]
     for r in tp["slides"]:
-        out.append("| %d | %s | %s | %s | %s | %s | %s |" % (r["slide"], r["id"], r["role"], r["seconds"] if r["seconds"] is not None else "-", r["estimated_voice_s"], r["main_end_s"] if not r["backup"] else "-", r["title"].replace("|", "/")[:60]))
+        interval = ("%s → %s" % (r["main_start_s"], r["main_end_s"])) if r["main_end_s"] is not None else "-"
+        out.append("| %d | %s | %s | %s | %s | %s | %s |" % (r["slide"], r["id"], r["role"], r["seconds"] if r["seconds"] is not None else "-", r["estimated_voice_s"], interval, r["title"].replace("|", "/")[:60]))
     return "\n".join(out) + "\n"
 
 
@@ -326,12 +357,41 @@ def brief_md(plan, ev):
     return "\n".join(out) + "\n"
 
 
-def qa_md(plan, ix):
-    nums = slide_numbers(plan)
-    out = ["# Question bank (prepared answers, each tied to the paper and to a slide)", ""]
+def qa_records(plan, ix):
+    ordered = planlib.order_slides(plan["slides"])
+    destinations = {s["id"]: (n, s) for n, s in enumerate(ordered, 1)}
+    rows = []
     for q in plan.get("qa") or []:
-        ev = ", ".join(filter(None, (_label(ix, a) for a in q["anchors"])))
-        out += ["**[%s] %s**" % (q["category"], q["q"]), "", "Answer: %s" % q["a"], "", "Evidence: %s | Jump to: %s" % (ev or "-", ("slide %s (%s)" % (nums.get(q["jump"], "?"), q["jump"])) if q["jump"] else "-"), ""]
+        page, slide = destinations.get(q["jump"], (None, None))
+        checked = []
+        if slide is not None:
+            references = set(planlib.slide_anchors(slide))
+            for anchor in q["anchors"]:
+                resolved = ix.resolve(anchor)
+                if not resolved:
+                    continue
+                unit = anchor.split(".")[0]
+                # A paragraph reference supports its sentences. Merely being on
+                # the same page as a different paragraph does not establish a match.
+                if anchor in references or (anchor.startswith("E") and unit in references):
+                    checked.append(anchor)
+        source = [dict(anchor=a, page=ix.resolve(a)["page"], label=_label(ix, a))
+                  for a in q["anchors"] if ix.resolve(a)]
+        rows.append(dict(q, jump_page=page, jump_title=slide["title"] if slide else None,
+                         source=source, linked_anchors=checked,
+                         evidence_at_jump=bool(checked) if slide else None))
+    return rows
+
+
+def qa_md(rows):
+    out = ["# Question bank", ""]
+    for q in rows:
+        source = ", ".join(s["label"] for s in q["source"])
+        jump = "slide %d (%s)" % (q["jump_page"], q["jump_title"]) if q["jump_page"] else "-"
+        if q["evidence_at_jump"] is False:
+            jump += " — review evidence on destination"
+        out.extend(["**[%s] %s**" % (q["category"], q["q"]), "", "Answer: %s" % q["a"], "",
+                    "Evidence: %s | Jump to: %s" % (source or "-", jump), ""])
     return "\n".join(out) + "\n"
 
 

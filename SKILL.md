@@ -12,7 +12,7 @@ evidence can support, the **seconds** must add up to the talk, the **question ba
 Nothing calls a model or the network. Not for: reading the paper for you, polishing prose, drawing new figures.
 
 
-Before finalizing, read time_plan.md against the original workorder. Protect any explicit Q&A allocation. Rehearse the notes and transitions against each cumulative time, shorten the longest overruns, and re-ingest. Backup slides stay outside the main clock.
+Before finalizing, read `time_plan.md` against the original workorder. Subtract any explicit Q&A reserve from the session and schedule the main talk within the remaining allowance. Rehearse the notes, plain-language definitions and transitions against each cumulative time, shorten any overruns and re-ingest. Backup slides stay outside the main clock. Review `qa_bank.md` and make each jump point to the slide that cites the answer's evidence.
 
 ## Working with batches
 
@@ -99,7 +99,7 @@ Evidence checks (quotes, numbers+units, figure kind, notes not a copy, density, 
 
 ## Template, outputs, statuses
 Built inside the template's layouts (titles and bullets in placeholders, theme fonts/colours/footers inherited; text measured, size steps down to 60% at most; figures cropped from the PDF; small tables native; Source line + notes on every slide; backups last). `/app/output`:
-`presentation.pptx` (editable), `presentation.pdf`, `preview/slide-NN.png`, **`brief.md`, `time_plan.md|json`, `qa_bank.md`, `selection_log.md`**, `plan.json`, `slide_evidence_map.json|md` (read back from the .pptx, with seconds and strength),
+`presentation.pptx` (editable), `presentation.pdf`, `preview/slide-NN.png`, **`brief.md`, `time_plan.md|json`, `qa_bank.md|json`, `selection_log.md`**, `plan.json`, `slide_evidence_map.json|md` (read back from the PPTX, with seconds and strength),
 `change_log.md`, `result.json` (all `output_contract` fields + `case_id`; extra records listed in `_meta.records`). `status`: `success` only if every check passed and a real render exists; `partial` (reasons in `exceptions`);
 `failed` (no deck); `cannot_determine` (no readable paper). Never report success you did not verify.
 

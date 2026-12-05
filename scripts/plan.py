@@ -7,6 +7,7 @@ are not a copy of the slide, density is within limits.  Nothing here calls a mod
 """
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
 import os
 import re
 import sys
@@ -94,18 +95,18 @@ def parse_bullet(raw):
     return {"text": re.sub(r"\s+", " ", text).strip(" ;"), "anchors": anchors, "quote": quote, "derived": derived}
 
 
-def parse_seconds(v):
-    v = (v or "").strip().lower()
-    if not v:
+def parse_seconds(value, *, default_unit="seconds"):
+    """Read a complete duration. The returned unit is whole seconds."""
+    value = str(value or "").strip().lower()
+    clock = re.fullmatch(r"([0-9]{1,3}):([0-5][0-9])", value)
+    if clock:
+        return int(clock[1]) * 60 + int(clock[2])
+    number = re.fullmatch(r"([0-9]{1,5}(?:\.[0-9]{1,5})?)\s*(seconds?|secs?|s|秒|minutes?|mins?|m|分钟|分)?", value)
+    if not number:
         return None
-    m = re.fullmatch(r"(\d+):(\d{2})", v)
-    if m:
-        return int(m.group(1)) * 60 + int(m.group(2))
-    m = re.match(r"(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds|秒|m|min|mins|minutes|分钟|分)?", v)
-    if not m:
-        return None
-    n = float(m.group(1))
-    return int(n * 60) if m.group(2) in ("m", "min", "mins", "minutes", "分钟", "分") else int(n)
+    unit = number[2] or default_unit
+    seconds = Decimal(number[1]) * (60 if unit in {"m", "min", "mins", "minute", "minutes", "分钟", "分"} else 1)
+    return int(seconds.to_integral_value(rounding=ROUND_HALF_UP))
 
 
 def slide_from_block(b, auto_id):
@@ -127,6 +128,9 @@ def slide_from_block(b, auto_id):
          "seconds": parse_seconds(f.get("seconds", "")), "strength": (f.get("strength") or "").lower().split()[0] if f.get("strength") else "", "gloss": gl,
          "bullets": [parse_bullet(x) for x in b["bullets"]], "figure": None, "table": None, "layout": (f.get("layout") or "auto").lower(),
          "notes": f.get("notes", ""), "transition": f.get("transition", ""), "qa": qas, "status": "model"}
+    if "seconds" in f and (s["seconds"] is None or (s["seconds"] == 0 and s["role"] != "backup")):
+        s["invalid_seconds"] = f["seconds"]
+        s["seconds"] = None
     if f.get("figure"):
         parts = f["figure"].split()
         s["figure"] = {"anchor": parts[0].lstrip("@"), "kind": (parts[1].lower() if len(parts) > 1 else None)}
@@ -323,6 +327,21 @@ def limits_from(constraints):
     return lim
 
 
+def slide_count_check(total, main, constraints):
+    """Evaluate the supplied limit or fixed count against the slide roles."""
+    constraints = constraints or {}
+    target = constraints.get("total_slides")
+    actual = "%d slides (%d main + %d backup)" % (total, main, total - main)
+    if not target:
+        return None, actual + ". No slide count found in the workorder."
+    scope = constraints.get("slide_count_scope", "either")
+    counted = main if scope == "main" else total
+    description = "main slides" if scope == "main" else "slides"
+    if constraints.get("slide_count_is_max"):
+        return counted <= target, "%s. Workorder allows up to %d %s." % (actual, target, description)
+    return counted == target or (scope == "either" and main == target), "%s. Workorder asks for %d %s." % (actual, target, description)
+
+
 def check_plan(plan, ix, constraints, limits):
     """plan-level checks: required roles, slide count, duplicates, coverage of the paper's main evidence."""
     issues = []
@@ -331,16 +350,20 @@ def check_plan(plan, ix, constraints, limits):
         issues.append({"slide": slide, "level": level, "code": code, "msg": msg})
     slides = plan["slides"]
     total = (constraints or {}).get("total_slides")
-    n_main = [x for x in slides if x["role"] != "backup"]
-    if total and len([x for x in slides if x["role"] != "backup"]) != total and len(slides) != total:
-        add("error", "SLIDE_COUNT", "workorder asks for %s slides, the plan has %d (%d main + %d backup)" % (total, len(slides), len(n_main), len(slides) - len(n_main)))
+    n_main = sum(x["role"] != "backup" for x in slides)
+    count_ok, detail = slide_count_check(len(slides), n_main, constraints)
+    if count_ok is False:
+        add("error", "SLIDE_COUNT", detail)
     roles = [x["role"] for x in slides]
     need = ["problem", "method", "result", "conclusion"] + (["limitation"] if not total or total >= 6 else [])
-    for r in need:
-        if r not in roles and not (r == "problem" and "context" in roles):
-            add("error", "MISSING_ROLE", "no '%s' slide: a talk about a paper needs problem, method, result, limitation and conclusion pages" % r)
-    if "limitation" in need and "limitation" not in roles:
-        pass
+    if total and total < len(need):
+        # Compact decks can cover multiple parts of the story on one page or in its notes.
+        if not set(roles).intersection((*MAIN_ROLES, "context")):
+            add("error", "MISSING_ROLE", "a compact deck needs at least one slide about the research")
+    else:
+        for r in need:
+            if r not in roles and not (r == "problem" and "context" in roles):
+                add("error", "MISSING_ROLE", "no '%s' slide: cover the complete research story" % r)
     ordered = [x for x in order_slides(slides) if x["role"] != "backup"]
     for k, x in enumerate(ordered[:-1]):
         if x["role"] in MAIN_ROLES and not (x.get("transition") or "").strip():

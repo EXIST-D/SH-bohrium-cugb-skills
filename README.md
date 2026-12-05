@@ -24,7 +24,7 @@ python3 scripts/pslide.py ingest --drop-auto < talk.txt     # brief, story, slid
 python3 scripts/pslide.py make          # build + render + finalize
 ```
 Inputs (runtime layout): `/input/case.json` (`output_contract`), `/input/artifacts/slide-workorder.json`, the paper PDF, `target-template.pptx|potx`. Outputs in `/app/output`: `presentation.pptx|pdf`, `preview/slide-NN.png`,
-`brief.md`, `time_plan.md|json`, `qa_bank.md`, `selection_log.md`, `plan.json`, `slide_evidence_map.json|md`, `change_log.md`, `result.json`.
+`brief.md`, `time_plan.md|json`, `qa_bank.md|json`, `selection_log.md`, `plan.json`, `slide_evidence_map.json|md`, `change_log.md`, `result.json`.
 
 ## How it works
 | stage | module | what it does |

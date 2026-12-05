@@ -181,17 +181,36 @@ def extract_constraints(case, workorder, taskmd):
         if key not in c:
             c[key] = val
             c["sources"][key] = src
+
+    def set_slide_count(count, source, maximum, scope):
+        if "total_slides" not in c:
+            setc("total_slides", count, source)
+            c["slide_count_is_max"] = maximum
+            c["slide_count_scope"] = scope
+
     for src, p, v in leafs:
         k = ".".join(p).lower()
         last = p[-1].lower() if p else ""
         if isinstance(v, bool):
             continue
-        if last in ("qa_seconds", "q_and_a_seconds", "discussion_seconds", "qa_minutes", "discussion_minutes"):
-            if isinstance(v, (int, float)) and v >= 0:
-                setc("qa_seconds", round(v * (60 if last.endswith("minutes") else 1)), "%s:%s" % (src, ".".join(p)))
+        if re.fullmatch(r"(?:qa|q_and_a|discussion|questions)(?:_time)?_(?:seconds|minutes)", last):
+            val = planlib.parse_seconds(v, default_unit=last.rsplit("_", 1)[1])
+            if val is not None:
+                setc("qa_seconds", val, "%s:%s" % (src, ".".join(p)))
+            elif isinstance(v, (int, float)) and v == 0:
+                setc("qa_seconds", 0, "%s:%s" % (src, ".".join(p)))
             continue
-        if isinstance(v, (int, float)) and 3 <= v <= 80 and re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
-            setc("total_slides", int(v), "%s:%s" % (src, ".".join(p)))
+        if re.fullmatch(r"(?:total_|session_|talk_|presentation_)?(?:duration|time|budget|time_limit)_(?:seconds|minutes)", last):
+            val = planlib.parse_seconds(v, default_unit=last.rsplit("_", 1)[1])
+            if val is not None and 0 < val <= 240 * 60:
+                setc("duration_min", val / 60, "%s:%s" % (src, ".".join(p)))
+            continue
+        if re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
+            count = int(v.strip()) if isinstance(v, str) and re.fullmatch(r"[0-9]{1,2}", v.strip()) else v
+            if isinstance(count, (int, float)) and 1 <= count <= 80 and count == int(count):
+                maximum = bool(re.search(r"max|limit|budget", last))
+                scope = "main" if "main" in last else ("all" if maximum or "total" in last else "either")
+                set_slide_count(int(count), "%s:%s" % (src, ".".join(p)), maximum, scope)
         if isinstance(v, (int, float)) and 1 <= v <= 240 and re.search(r"minute|duration|time_?limit|talk_?time|min$", last):
             setc("duration_min", v, "%s:%s" % (src, ".".join(p)))
         if isinstance(v, str) and v.strip():
@@ -208,12 +227,31 @@ def extract_constraints(case, workorder, taskmd):
         if isinstance(v, (int, float)) and re.search(r"max.*bullet|bullets?.*(max|limit)", last):
             setc("max_bullets", int(v), "%s:%s" % (src, ".".join(p)))
     text = taskmd or ""
-    m = re.search(r"(?:exactly|total of|no more than|at most|不超过|共|恰好|总计)\s*(\d{1,2})\s*(?:slides|pages|页|张|頁)", text, re.I) or re.search(r"(\d{1,2})\s*(?:slides|pages|页|张)\b", text, re.I)
-    if m and "total_slides" not in c and 3 <= int(m.group(1)) <= 80:
-        setc("total_slides", int(m.group(1)), "task.md text")
-    m = re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?|分钟)", text, re.I)
+    if "total_slides" not in c:
+        count = r"(?<![\d.+\-−])([0-9]{1,2})\s*(main\s+)?(?:slides?\b|pages?\b|[页頁张張])"
+        maximum = r"(?:\b(?:no more than|at most|up to|maximum of)\b|不超过|最多)"
+        exact = r"(?:\b(?:exactly|total of)\b|共|恰好|总计)"
+        for pattern, capped in ((maximum + r"\s*" + count, True), (exact + r"\s*" + count, False), (count, False)):
+            match = next((m for m in re.finditer(pattern, text, re.I) if 1 <= int(m.group(1)) <= 80), None)
+            if match:
+                set_slide_count(int(match.group(1)), "task.md text", capped, "main" if match.group(2) else "all")
+                break
+    quantity = r"(?<![\d.+\-−])([0-9]{1,3}(?:\.[0-9]+)?\s*(?:minutes?\b|mins?\b|seconds?\b|secs?\b|分钟|秒))"
+    qa = r"(?:Q\s*&\s*A|questions|discussion|答疑|问答|讨论)"
+    reservation = (re.search(r"(?:reserve|allocate|leave|预留|留出)\s*" + quantity + r"\s*(?:for\s+)?" + qa, text, re.I)
+                   or re.search(qa + r"\s*(?:[:：]|预留|留出)\s*" + quantity, text, re.I))
+    if reservation:
+        seconds = planlib.parse_seconds(reservation[1])
+        if seconds is not None:
+            setc("qa_seconds", seconds, "task.md text")
+        text_for_duration = text[:reservation.start()] + " " + text[reservation.end():]
+    else:
+        text_for_duration = text
+    m = re.search(quantity, text_for_duration, re.I)
     if m and "duration_min" not in c:
-        setc("duration_min", int(m.group(1)), "task.md text")
+        seconds = planlib.parse_seconds(m[1])
+        if seconds and seconds <= 240 * 60:
+            setc("duration_min", seconds / 60, "task.md text")
     if "language" not in c:
         if re.search(r"中文|汉语|Chinese|zh\b", text):
             setc("language", "zh", "task.md text")
@@ -735,7 +773,10 @@ def do_render(w, out, quiet=False, repair=True, allowed=None):
     rep["fit_repairs"] = fixes
     if fixes:
         log(w, "fit repair after render: %d text box(es) shrunk" % len([f for f in fixes if "slide" in f]))
+    from finalize import sha
     rep["pdf"] = r["pdf"]
+    rep["pptx_sha256"] = sha(pptx)
+    rep["pdf_sha256"] = sha(r["pdf"])
     rep["version"] = r.get("version")
     rep["seconds"] = r.get("seconds")
     jsave(os.path.join(w, "render_report.json"), rep)
