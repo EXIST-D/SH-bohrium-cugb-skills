@@ -117,6 +117,13 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `SVG_FEW_LAYERS` - fewer than 2 layers
 - `SVG_INVALID` - SVG does not parse
 - `SVG_NO_TEXT` - SVG without <text>
+- `SVG_PROTECTED_CHANGED` - the delivered SVG changes a protected object or a referenced local instance target
+- `SVG_PROTECTED_INVALID` - the protection list or a protected ID or local instance target is missing, malformed, or ambiguous
+- `SVG_EDIT_REGIONS_FAILED` - invalid region plan, no visible change in a requested region, or changed pixels outside the union
+- `SVG_CURRENT_INVALID` - the working SVG is unreadable. The result preserves the working file for repair and delivers fresh exports of the original SVG as a partial result.
+- `SVG_EDIT_REGIONS_UNVERIFIED` - the original SVG changed after prepare, the canvases or renderers differ, or a current rendering could not be read
+
+In edit mode, the workorder's `edit_regions` takes precedence over the case's corresponding field. Each object names a unique region and sets the normalized upper-left and lower-right corners. For example, `[{"id":"caption","box":[0.04,0.66,0.70,0.91]}]`. If neither input file provides boxes, this same list can be saved locally and passed to `make --regions FILE`. The region report links separate before, after and difference crops and a whole-page outside-change mask. Bounds are rounded outwards to pixels. Every region is measured against the original SVG, rather than the preceding edit version. This check establishes the visual scope of a change in the chosen renderer. Use the source map and edit record to assess the accuracy of the edit.
 
 ## fonts
 - `CJK_FONT_MISSING` - CJK text but no CJK font

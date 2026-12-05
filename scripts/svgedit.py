@@ -1,7 +1,8 @@
 """svgedit - edit an existing SVG in place and prove everything else was left alone.
 
 An SVG that comes with the task is the *source*: it is never redrawn.  Operations change single elements; every other element keeps its exact markup (checked by hash).
-ops:  set_text | set_attr | recolor | move | delete | add_text            targets: an element id, or a locator like text[3] (3rd <text>, 1-based, document order)
+Ops include retarget_use for one instance, text, paint and attribute changes, and object moves or removal.
+Targets use element IDs or locators like text[3] (third <text> in document order).
 Numbers in new text must already be in the old text of that element or in a cited source anchor (an edit may not invent data).
 Export: PDF and PNG through pymupdf's SVG reader (dashes may be dropped and tspans misplaced by that renderer: it says so in the record).
 """
@@ -9,8 +10,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import math
 import os
 import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from lxml import etree
 
@@ -18,12 +22,24 @@ import nlib
 
 NS = {"svg": "http://www.w3.org/2000/svg"}
 SVGNS = "{http://www.w3.org/2000/svg}"
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 DRAWN = ("rect", "line", "polyline", "polygon", "circle", "ellipse", "path", "text", "image", "g", "use")
 
 
 def load(path):
     parser = etree.XMLParser(remove_blank_text=False, resolve_entities=False, huge_tree=False)
     return etree.parse(path, parser)
+
+
+def load_edit_svg(path):
+    """Read a saved edited document before replacing the deliverable."""
+    try:
+        tree = load(path)
+    except etree.XMLSyntaxError as exc:
+        raise ValueError("the working SVG cannot be parsed") from exc
+    if tree.getroot().tag != SVGNS + "svg":
+        raise ValueError("the working file does not have an SVG root")
+    return tree
 
 
 def local(el):
@@ -68,16 +84,37 @@ def inventory(tree):
 
 
 def protected_hashes(tree, ids):
-    """Snapshot protected elements, including ancestor styles and nearby SVG rules."""
+    """Snapshot locked subtrees and the local SVG instances they render."""
+    if not ids:
+        return {}
     sheets = [h(el) for el in tree.getroot().iter() if local(el) in ("defs", "style")]
-    hashes = {}
-    for sid in ids:
+
+    def unique(sid, label):
         matches = tree.xpath("//*[@id=$sid]", sid=sid)
         if len(matches) != 1:
-            raise ValueError("protected SVG object '%s' is missing or its ID is ambiguous" % sid)
-        node = matches[0]
+            raise ValueError("%s '%s' is missing or its ID is ambiguous" % (label, sid))
+        return matches[0]
+
+    def fingerprint(node):
         parents = [(el.tag, sorted(el.attrib.items())) for el in node.iterancestors()]
-        hashes[sid] = (h(node), parents, sheets)
+        return h(node), parents
+
+    hashes = {}
+    for sid in ids:
+        label = "protected SVG object '%s' references SVG object" % sid
+        pending = [(sid, unique(sid, "protected SVG object"))]
+        linked = {}
+        while pending:
+            current_id, node = pending.pop()
+            if current_id in linked:
+                continue
+            linked[current_id] = fingerprint(node)
+            for instance in node.iter(SVGNS + "use"):
+                # SVG 2 href takes precedence over the deprecated xlink:href.
+                href = instance.get("href", instance.get(XLINK_HREF, "")).strip()
+                if href.startswith("#") and len(href) > 1 and href[1:] not in linked:
+                    pending.append((href[1:], unique(href[1:], label)))
+        hashes[sid] = (linked, sheets)
     return hashes
 
 
@@ -157,6 +194,54 @@ def marker_changes(node, key, old, new):
     return changes
 
 
+def retarget_use(tree, instance, op):
+    """Change one visible SVG instance while preserving shared definitions."""
+    if instance.tag != SVGNS + "use" or not instance.get("id") or op.get("target") != instance.get("id"):
+        raise ValueError("retarget_use needs an exact id of an SVG <use> instance")
+    containers = {"defs", "symbol", "marker", "clipPath", "mask", "pattern"}
+    if any(local(node) in containers for node in instance.iterancestors()):
+        raise ValueError("select an instance in the drawing rather than editing a shared definition")
+    attrs = [name for name in ("href", XLINK_HREF) if name in instance.attrib]
+    old, new = (op.get(field, "").strip().removeprefix("#") for field in ("old", "new"))
+    if (len(attrs) != 1 or old == new or instance.get(attrs[0]) != "#" + old
+            or any(not re.fullmatch(r"[\w.:-]+", value) for value in (old, new))):
+        raise ValueError("supply distinct local old and new ids matching the current reference")
+
+    def object_for(identifier):
+        matches = tree.xpath("//*[@id=$ident]", ident=identifier)
+        if len(matches) != 1 or local(matches[0]) not in (*DRAWN, "symbol"):
+            raise ValueError("local SVG graphic '%s' is missing, invalid, or ambiguous" % identifier)
+        return matches[0]
+
+    if object_for(instance.get("id")) is not instance:
+        raise ValueError("the selected instance id is ambiguous")
+    object_for(old)
+    stack = [(object_for(new), frozenset())]
+    visited = set()
+    while stack:
+        definition, parents = stack.pop()
+        if definition in parents:
+            raise ValueError("the replacement contains a local reference cycle")
+        if definition in visited:
+            continue
+        visited.add(definition)
+        for nested in definition.iter(SVGNS + "use"):
+            if nested is instance:
+                raise ValueError("a local reference cycle would be created")
+            links = [nested.get(name) for name in ("href", XLINK_HREF) if name in nested.attrib]
+            if len(links) != 1 or not re.fullmatch(r"#[\w.:-]+", links[0]):
+                raise ValueError("replacement uses require one resolvable local reference")
+            stack.append((object_for(links[0][1:]), parents | {definition}))
+
+    instance_ancestors = {node.get("id") for node in (instance, *instance.iterancestors())}
+    if any(nested is not instance and any(nested.get(key, "").removeprefix("#") in instance_ancestors
+                                         for key in ("href", XLINK_HREF))
+           for nested in tree.getroot().iter(SVGNS + "use")):
+        raise ValueError("the selected instance is rendered by another <use>")
+    instance.set(attrs[0], "#" + new)
+    return "retargeted %s from #%s to #%s" % (op["target"], old, new)
+
+
 def apply_op(tree, op, index=None):
     """-> (ok, message).  Never leaves a half-applied change: the element is modified only after every check passed."""
     kind = (op.get("op") or "").lower()
@@ -234,6 +319,11 @@ def apply_op(tree, op, index=None):
     el = find(tree, op.get("target", ""))
     if el is None:
         return False, "refused: target '%s' not found (use `inventory` to list locators)" % op.get("target")
+    if kind == "retarget_use":
+        try:
+            return True, retarget_use(tree, el, op)
+        except ValueError as exc:
+            return False, "refused: " + str(exc)
     if kind == "set_marker":
         quote = op.get("quote", "").strip()
         if not quote or not index or not any(quote in (index.resolve(a) or {}).get("text", "") for a in anchors):
@@ -434,3 +524,76 @@ def export(svg_path, out_pdf, out_png, dpi=300, width_mm=None):
     return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height], "caveat": caveat,
             "width_mm": measured_width,
             "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}
+
+
+def region_pixel_boxes(regions, width, height):
+    if not isinstance(regions, list) or not regions:
+        raise ValueError("edit_regions must be a nonempty list of {id, box} objects")
+    names = set()
+    for region in regions:
+        if not isinstance(region, dict):
+            raise ValueError("each edit region needs an id and four normalized box coordinates")
+        name, box = region.get("id", region.get("target")), region.get("box")
+        if not isinstance(name, str) or not name.strip() or name != name.strip() or name in names:
+            raise ValueError("edit region ids must be nonempty and unique")
+        if (not isinstance(box, list) or len(box) != 4
+                or any(type(value) not in (int, float) or not 0 <= value <= 1 for value in box)):
+            raise ValueError("edit region %s needs four normalized box coordinates between 0 and 1" % name)
+        left, top, right, bottom = box
+        if not (left < right and top < bottom):
+            raise ValueError("edit region %s must have positive width and height" % name)
+        names.add(name)
+        yield name, box, (math.floor(left * width), math.floor(top * height),
+                          math.ceil(right * width), math.ceil(bottom * height))
+
+
+def compare_edit_regions(source, final_png, final_renderer, regions, constraints, work, output):
+    """Use the same export settings and engine as the actual delivered artwork."""
+    from PIL import Image
+
+    with TemporaryDirectory(prefix="region-baseline-", dir=work) as tmp:
+        before = Path(tmp) / "before.png"
+        baseline = export(source, str(Path(tmp) / "before.pdf"), str(before),
+                          int(constraints.get("dpi") or 300), width_mm=constraints.get("width_mm"))
+        if baseline["renderer"] != final_renderer:
+            raise ValueError("source and delivered SVG used different renderers")
+        with Image.open(before) as baseline_image, Image.open(final_png) as final_image:
+            return compare_region_images(baseline_image.convert("RGB"), final_image.convert("RGB"), regions, output)
+
+
+def compare_region_images(before, after, regions, output):
+    from PIL import Image, ImageChops
+
+    if before.size != after.size:
+        raise ValueError("source and delivered PNG canvases differ in size")
+    boxes = list(region_pixel_boxes(regions, *before.size))
+    diff = ImageChops.difference(before, after)
+    red, green, blue = diff.split()
+    changed = ImageChops.lighter(ImageChops.lighter(red, green), blue).point([0] + [255] * 255)
+    mask = Image.new("L", changed.size)
+    output.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for i, (name, normalized, box) in enumerate(boxes, 1):
+        left, top, right, bottom = box
+        mask.paste(255, (left, top, right, bottom))
+        artifacts = {}
+        for label, image in (("before", before), ("after", after), ("difference", diff)):
+            path = output / ("%02d-%s.png" % (i, label))
+            image.crop(box).save(path)
+            artifacts[label] = str(path)
+        rows.append({"id": name, "box": normalized, "pixel_box": list(box),
+                     "changed_pixels": changed.crop(box).histogram()[255], "artifacts": artifacts})
+    outside = ImageChops.subtract(changed, mask)
+    outside_count = outside.histogram()[255]
+    outside_path = output / "outside-mask.png"
+    outside.save(outside_path)
+    missing = [row["id"] for row in rows if not row["changed_pixels"]]
+    problems = []
+    if missing:
+        problems.append("no visible change in " + ", ".join(missing))
+    if outside_count:
+        problems.append("%d changed pixel(s) outside the approved regions" % outside_count)
+    return {"status": "fail" if problems else "pass",
+            "detail": "; ".join(problems) or "every requested region changed, no pixel changed outside their union",
+            "size_px": list(before.size), "regions": rows, "outside_changed_pixels": outside_count,
+            "outside_bounds": outside.getbbox(), "outside_mask": str(outside_path)}

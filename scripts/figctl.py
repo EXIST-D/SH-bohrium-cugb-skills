@@ -30,6 +30,8 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -772,6 +774,7 @@ def cmd_prepare(a):
             return 2
         src = requested
     st["mode"] = mode
+    st["edit_source_svg"] = os.path.relpath(src, inp) if src else None
     save_state(w, st)
     if src:
         os.makedirs(os.path.join(w, "edit"), exist_ok=True)
@@ -940,6 +943,9 @@ def cmd_make(a):
     st = load_state(w)
     if st.get("mode") == "edit":
         return make_edit(a)
+    if getattr(a, "regions", None):
+        P("--regions applies to an existing SVG in edit mode")
+        return 2
     res, issues = do_build(a, final=True, label=None)
     res_json = jload(os.path.join(out, "result.json"))
     log(w, "make: status %s" % (res_json or {}).get("status"))
@@ -1046,6 +1052,21 @@ def cmd_inventory(a):
     return 0
 
 
+def protected_ids(case, order):
+    ids = []
+    for record in (case, order):
+        values = (record or {}).get("protected_ids", [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+            raise ValueError("protected_ids must list explicit SVG element IDs")
+        ids.extend(values)
+    return list(dict.fromkeys(ids))
+
+
+def check_protected(tree, baseline):
+    current = svgedit.protected_hashes(tree, baseline)
+    return [sid for sid in baseline if baseline[sid] != current[sid]]
+
+
 def cmd_edit(a):
     inp, w, out = dirs(a)
     p = os.path.join(w, "edit", "current.svg")
@@ -1057,21 +1078,14 @@ def cmd_edit(a):
     blocks = fspec.parse_blocks(sys.stdin.read())
     ops = svgedit.parse_ops(blocks)
     if not ops:
-        P("no `=== edit` blocks. Fields: op (set_text | set_attr | recolor | move | delete | add_text), target, text, name/value, from/to, dx/dy, source (@anchor), reason (required)")
+        P("no `=== edit` blocks. Fields: op, target, text, name/value, from/to, dx/dy, source (@anchor), reason (required); see SKILL.md")
         return 1
     tree = svgedit.load(p)
     before = copy.deepcopy(tree)
     case = jload(info["case"]) if info["case"] else {}
     order = jload(info["workorder"]) if info["workorder"] else {}
-    protected = []
-    for record in (case, order):
-        values = (record or {}).get("protected_ids", [])
-        if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
-            P("REFUSED: protected_ids must list explicit SVG element IDs")
-            return 1
-        protected.extend(values)
     try:
-        baseline = svgedit.protected_hashes(svgedit.load(src), protected)
+        baseline = svgedit.protected_hashes(svgedit.load(src), protected_ids(case, order))
     except ValueError as exc:
         P("REFUSED: " + str(exc))
         return 1
@@ -1079,10 +1093,9 @@ def cmd_edit(a):
     for op in ops:
         trial = copy.deepcopy(tree)
         ok, msg = svgedit.apply_op(trial, op, idx)
-        if ok and protected:
+        if ok and baseline:
             try:
-                fingerprints = svgedit.protected_hashes(trial, protected)
-                changed = [sid for sid in baseline if baseline[sid] != fingerprints[sid]]
+                changed = check_protected(trial, baseline)
                 if changed:
                     raise ValueError("protected SVG object(s) would change: " + ", ".join(changed))
             except ValueError as exc:
@@ -1115,22 +1128,116 @@ def cmd_edit(a):
     return 1 if refused else 0
 
 
+def edit_region_proof(a, inp, w, out, case, order, src, png, exported, constraints, st, before, after):
+    """Apply the workorder's visual checks to the actual deliverable, if requested."""
+    owner, regions = None, None
+    plan = getattr(a, "regions", None)
+    for origin, document in (("workorder:/edit_regions", order), ("case:/edit_regions", case)):
+        if isinstance(document, dict) and "edit_regions" in document:
+            owner, regions = origin, document["edit_regions"]
+            break
+    report_path = Path(out) / "edit_region_report.json"
+    artifact_dir = Path(out) / "edit-region-proof"
+    if artifact_dir.is_dir() and not artifact_dir.is_symlink():
+        for previous in artifact_dir.iterdir():
+            if re.fullmatch(r"(?:\d{2,}-(?:before|after|difference)|outside-mask)\.png", previous.name):
+                previous.unlink(missing_ok=True)
+    if owner is None and not plan:
+        report_path.unlink(missing_ok=True)
+        return None, None
+    report = {"status": "fail", "regions": [], "outside_changed_pixels": None}
+    if owner is not None and plan:
+        report["detail"] = "--regions cannot replace the edit regions declared in the input"
+    else:
+        try:
+            if plan:
+                owner = "local inspection plan"
+                regions = json.loads(Path(plan).read_text(encoding="utf-8"))
+            list(svgedit.region_pixel_boxes(regions, 1, 1))
+        except (OSError, ValueError) as exc:
+            report["detail"] = str(exc)
+        else:
+            path = st.get("edit_source_svg")
+            try:
+                if not path or FB.sha(os.path.join(inp, path)) != FB.sha(src):
+                    raise ValueError("the input SVG no longer matches the prepared source; run prepare")
+                if not exported:
+                    raise ValueError("the edited SVG has no current PNG export")
+                canvas = ("width", "height", "viewBox", "preserveAspectRatio")
+                if any(before.get(key) != after.get(key) for key in canvas):
+                    raise ValueError("the source and edited SVG use different canvases")
+                with TemporaryDirectory(prefix="region-artifacts-", dir=out) as tmp:
+                    report = svgedit.compare_edit_regions(src, png, exported["renderer"], regions,
+                                                          constraints, w, Path(tmp))
+                    artifact_dir.mkdir(exist_ok=True)
+                    for entry in Path(tmp).iterdir():
+                        os.replace(entry, artifact_dir / entry.name)
+                    for row in report["regions"]:
+                        row["artifacts"] = {label: str(artifact_dir / Path(file).name)
+                                            for label, file in row["artifacts"].items()}
+                    report["outside_mask"] = str(artifact_dir / Path(report["outside_mask"]).name)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+                report = {"status": "unverified", "regions": [], "outside_changed_pixels": None, "detail": str(exc)}
+    report["request"] = owner
+    report["baseline_sha256"] = FB.sha(src)
+    report["svg_sha256"] = FB.sha(os.path.join(out, "figure.svg"))
+    report["png_sha256"] = FB.sha(png) if exported else None
+    jsave(report_path, report)
+    return str(report_path), report
+
+
 def make_edit(a, quiet=False):
     inp, w, out = dirs(a)
     st = load_state(w)
     p, src = os.path.join(w, "edit", "current.svg"), os.path.join(w, "edit", "source.svg")
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
-    shutil.copy(p, final_svg)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    t_src = svgedit.load(src)
+    try:
+        t_cur = svgedit.load_edit_svg(p)
+        chosen = p
+    except (OSError, ValueError) as exc:
+        chosen, t_cur = src, t_src
+        issues.append(FB.issue("error", "SVG_CURRENT_INVALID", "svg",
+                               "The source was delivered as a fallback: " + str(exc)[:150]))
+    shutil.copy(chosen, final_svg)
+    delivered_hash = FB.sha(final_svg)
+    _, case, order, _ = read_task_files(inp)
     constraints = st.get("constraints") or {}
     dpi = int(constraints.get("dpi") or 300)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, width_mm=constraints.get("width_mm"))
+        with TemporaryDirectory(prefix="edited-svg-", dir=out) as tmp:
+            trial_pdf = os.path.join(tmp, "figure.pdf")
+            trial_png = os.path.join(tmp, "figure.png")
+            exported = svgedit.export(final_svg, trial_pdf, trial_png, dpi, width_mm=constraints.get("width_mm"))
+            os.replace(trial_pdf, pdf)
+            os.replace(trial_png, png)
+            facts["export"] = exported
     except Exception as e:  # noqa: BLE001
+        Path(pdf).unlink(missing_ok=True)
+        Path(png).unlink(missing_ok=True)
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
-    t_src, t_cur = svgedit.load(src), svgedit.load(p)
+    t_cur = svgedit.load_edit_svg(final_svg)
+    protection = None
+    try:
+        baseline = svgedit.protected_hashes(t_src, protected_ids(case, order))
+        if baseline:
+            changed = check_protected(t_cur, baseline)
+            detail = ("changed objects: " + ", ".join(changed) if changed else
+                      "verified objects and local use targets: " + ", ".join(baseline))
+            protection = {"check": "protected_ids_preserved", "status": "fail" if changed else "pass", "detail": detail}
+            if changed:
+                issues.append(FB.issue("error", "SVG_PROTECTED_CHANGED", "svg", detail))
+    except ValueError as e:
+        protection = {"check": "protected_ids_preserved", "status": "fail", "detail": str(e)}
+        issues.append(FB.issue("error", "SVG_PROTECTED_INVALID", "svg", str(e)))
+    region_path, region_proof = edit_region_proof(a, inp, w, out, case, order, src, png, facts.get("export"),
+                                                 constraints, st, t_src.getroot(), t_cur.getroot())
+    if region_proof and region_proof["status"] != "pass":
+        code = "SVG_EDIT_REGIONS_FAILED" if region_proof["status"] == "fail" else "SVG_EDIT_REGIONS_UNVERIFIED"
+        issues.append(FB.issue("error", code, "rendered edit regions", region_proof["detail"]))
     d = svgedit.diff(t_src, t_cur)
     facts["stats_before"], facts["stats_after"], facts["diff_vs_source"] = svgedit.stats(t_src), svgedit.stats(t_cur), {k: (v[:40] if isinstance(v, list) else v) for k, v in d.items()}
     if os.path.exists(png):
@@ -1152,9 +1259,9 @@ def make_edit(a, quiet=False):
     for v in recs:
         for o in v["applied"]:
             rows.append({"type": "edit", "id": o["id"], "version": v["version"], "op": o["op"], "target": o["target"], "reason": o["reason"], "anchors": re.findall(r"@([\w:.\-#]+)", o.get("source") or ""), "message": o["message"]})
-    jsave(os.path.join(out, "edit_record.json"), {"source": os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": FB.sha(p), "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
+    jsave(os.path.join(out, "edit_record.json"), {"source": os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": delivered_hash, "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
     with open(os.path.join(out, "edit_record.md"), "w", encoding="utf-8") as fh:
-        fh.write("# Edit record (source-preserving)\n\nSource: `%s` (sha256 %s). Edited: `figure.svg` (sha256 %s).\n\n" % (os.path.basename(src), FB.sha(src)[:16], FB.sha(p)[:16]))
+        fh.write("# Edit record (source-preserving)\n\nSource: `%s` (sha256 %s). Delivered: `figure.svg` (sha256 %s).\n\n" % (os.path.basename(src), FB.sha(src)[:16], delivered_hash[:16]))
         fh.write("Element-level diff vs the source: %d changed, %d added, %d removed; %d of %d leaf elements byte-identical (%.0f%%).\n\n" % (len(d["changed"]), len(d["added"]), len(d["removed"]), d["leaf_unchanged"], d["leaf_total_before"], 100 * d["preserved_fraction"]))
         for v in recs:
             fh.write("## %s (%s)\n" % (v["version"], v["t"]))
@@ -1175,19 +1282,24 @@ def make_edit(a, quiet=False):
     status = "partial" if errs or latest_refused or not applied or (facts.get("export") or {}).get("fonts_substituted") else "success"
     if not applied:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
-    case = read_task_files(inp)[1]
     checks = [{"check": "source_preserved", "status": "pass" if d["preserved_fraction"] >= 0.5 or d["leaf_total_before"] <= 4 else "warn", "detail": "%.0f%% of leaf elements byte-identical to the source" % (100 * d["preserved_fraction"])},
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
               {"check": "edits_reasoned", "status": "fail" if latest_refused or not applied else "pass", "detail": "%d applied, %d refused across recorded attempts" % (applied, len(refused))},
-              {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or errs else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+              {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or any(i["code"] == "BLANK_EXPORT" for i in issues) else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+    if protection:
+        checks.append(protection)
+    if region_proof:
+        checks.append({"check": "svg_edit_regions", "status": region_proof["status"], "detail": region_proof["detail"]})
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
-              "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": FB.sha(p), "edit_record": os.path.join(out, "edit_record.md")},
+              "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": delivered_hash, "edit_record": os.path.join(out, "edit_record.md")},
               "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi,
                                   "print_width_mm": (facts.get("export") or {}).get("width_mm"),
                                   "renderer": (facts.get("export") or {}).get("renderer"),
                                   "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
               "compliance_checks": checks, "exceptions": exceptions}
+    if region_path:
+        values["content_map"]["edit_region_report"] = region_path
     result, unfilled = FB.contract_result(case, values)
     status = result["status"]
     result["_meta"] = {"tool": skill_conf().get("name"), "mode": "edit", "unfilled_fields": unfilled, "generated_at": now(), "elapsed_s": load_state(w)["elapsed_s"], "facts": facts}
@@ -1231,7 +1343,8 @@ def main(argv=None):
     p.add_argument("--label")
     p.add_argument("--keep-draft", action="store_true")
     sub.add_parser("check")
-    sub.add_parser("make")
+    p = sub.add_parser("make")
+    p.add_argument("--regions", help="JSON inspection plan of normalized edit boxes when the input has no edit_regions")
     sub.add_parser("status")
     sub.add_parser("versions")
     p = sub.add_parser("diff")
