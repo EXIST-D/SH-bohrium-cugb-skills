@@ -100,9 +100,27 @@ reason: Use the exact source panel with both labels.
 
 Review the rendered slide's caption and speaker notes alongside the picture. The evidence map includes the source PDF's checksum, physical page, exact rectangle and text checks. A separate text edit can update the figure caption or notes in the same batch.
 
+### Replace a cited panel, its caption and its notes as one edit
+
+Use `op: replace_panel_bundle` with the exact PDF panel fields above. Add the fields below. When a structured workorder gives the request, `requirement_pointer` locates its original field. Prefix a pointer with `case:` to address the case record instead. Use the short, complete figure citation that appears both in the quoted source caption and in the new caption. If you deliberately remove an old number, cite the reason and list it under `drop:`.
+
+```
+caption_shape: #5
+caption_match: Draft illustration
+caption_text: Figure 2B. Drift over repeated sessions.
+notes_match: Introduce the draft illustration
+notes_text: Explain the drift over repeated sessions
+citation: Figure 2B
+requirement_pointer: /changes/0
+```
+
+`caption_paragraph` and `notes_paragraph` default to 1. Each old phrase must occur exactly once in its selected paragraph. Edits can cross ordinary text runs. To retain the notes, use `keep_notes_reason` in place of the notes fields. The tool saves the candidate to a temporary file, verifies native objects and unchanged pages, renders to PDF, and checks the composited picture pixels, caption and notes before accepting the version. If a check fails, the previous editable deck remains current. After `make`, `panel_audit.json` records the final visual check and points back to the workorder and PDF crop.
+
 ### Protect original pages
 
-Workorders can supply `locked_pages: [2]` to freeze source page two including its position, and `editable_pages: [1, 3]` to allow edits to source pages one and three. Locks take precedence. The tool enforces both constraints even after insertion or reordering. A deletion that breaks a retained slide's internal link is refused. A copy has its own new ID and may use an existing source as a read-only input. Read the workorder prose before authorizing changes with no structured page list.
+Workorders can supply `locked_pages: [2]` to freeze source page two including its position, and `editable_pages: [1, 3]` to allow edits to source pages one and three. Adding `layout_revision_pages: [3]` further limits changes to source page three. Locks take precedence. The tool enforces these limits even after insertion or reordering. A deletion that breaks a retained slide's internal link is refused. A copy has its own new ID and may use an existing source as a read-only input. Read the workorder prose before authorizing changes with no structured page list.
+
+If an exact PDF panel crop is refused, correct its source, bounds or current fingerprint and retry on the same slide and picture ID. A successful retry resolves the refusal in the final checks. The version history retains both attempts.
 
 | op | fields | notes |
 |-|-|-|

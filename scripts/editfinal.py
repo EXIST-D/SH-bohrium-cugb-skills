@@ -51,6 +51,12 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     pres = deck.source_preservation(start, now, touched, deleted) if have else {"violations": ["no deck"], "untouched_slides_identical": 0, "untouched_shapes_identical": 0, "untouched_shapes_checked": 0}
     page_pixels = (render_rep or {}).get("page_preservation", {})
     picture_checks = (render_rep or {}).get("picture_preservation", [])
+    panel_audit_path = os.path.join(out_dir, "panel_audit.json")
+    if picture_checks:
+        with open(panel_audit_path, "w", encoding="utf-8") as stream:
+            json.dump(picture_checks, stream, ensure_ascii=False, indent=2)
+    elif os.path.isfile(panel_audit_path):
+        os.unlink(panel_audit_path)
     pres["rendered_page_comparison"] = page_pixels
     pres["replacement_pictures"] = picture_checks
     scope = scope or deck.PageScope(constraints or {}, start)
@@ -78,6 +84,15 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
                     fh.write("  - before: %s\n  - after: %s\n" % ((r.get("before") or "")[:240].replace("\n", " / "), (r.get("after") or "")[:240].replace("\n", " / ")))
                 if r.get("anchors"):
                     fh.write("  - source: %s\n" % ", ".join(r["anchors"]))
+                if r.get("panel_bundle"):
+                    panel = r["panel_bundle"]
+                    cap = panel["caption"]
+                    fh.write("  - caption #%d: %s -> %s\n" % (cap["shape_id"], cap["before"], cap["after"]))
+                    if panel.get("notes_edit"):
+                        notes = panel["notes_edit"]
+                        fh.write("  - notes: %s -> %s\n" % (notes["before"], notes["after"]))
+                    else:
+                        fh.write("  - notes retained: %s\n" % panel["keep_notes_reason"])
                 for i in r.get("issues", []):
                     fh.write("  - %s %s: %s\n" % (i["level"].upper(), i["code"], i["msg"]))
             for f in v.get("failed", []):
@@ -95,7 +110,10 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         cited.setdefault(r["slide"], set()).update(r.get("anchors", []))
     chart_updates = {(r["slide"], r["shape_id"]): r["chart_data"] for r in edit_log if r.get("chart_data")}
     picture_updates = {(r["slide"], r["shape_id"]): r.get("panel_source")
-                       for r in edit_log if r["op"] == "replace_picture" and r.get("shape_id")}
+                       for r in edit_log if r["op"] in ("replace_picture", "replace_panel_bundle") and r.get("shape_id")}
+    panels_by_slide = {}
+    for row in picture_checks:
+        panels_by_slide.setdefault(row["id"], []).append(row)
     chart_matches = []
     status_of = {}
     for r in diff:
@@ -106,7 +124,7 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
                      "evidence": [fin.locate(ix, a) for a in sorted(cited.get(s["id"], []))] if ix else [], "notes_in_file": bool(s["notes"]),
                      "chart_data": [data for (sid, _), data in chart_updates.items() if sid == s["id"]],
                      "paper_panels": [{"shape_id": shape_id, **source} for (sid, shape_id), source in picture_updates.items()
-                                      if sid == s["id"] and source]})
+                                      if sid == s["id"] and source], "panel_audit": panels_by_slide.get(s["id"], [])})
         by_shape = {sh["id"]: sh for sh in s["shapes"]}
         for data in rows[-1]["chart_data"]:
             current = by_shape.get(data["shape_id"], {})
@@ -172,7 +190,7 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         status = "fail" if any(r["status"] == "fail" for r in flagged) else "unverified" if flagged else "pass"
         add("replacement_pictures_verified", status, "; ".join(
             "%s shape #%d: %s" % (r["id"], r["shape_id"], r["detail"]) for r in flagged)
-            or "%d replacement(s) retain the complete source image and render inside the intended box" % len(picture_checks))
+            or "%d replacement(s) verified in the saved deck and its actual PDF" % len(picture_checks))
     if chart_matches:
         flagged = ["%s shape #%d" % (sid, shape_id) for sid, shape_id, ok in chart_matches if not ok]
         add("native_chart_data_verified", "fail" if flagged else "pass",
@@ -197,7 +215,10 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
                 continue
             if o["op"] == "abandon":
                 return "withdrawn on purpose"
-            if o["op"] == r["op"] and all(o.get(k) == r.get(k) for k in ("shape", "shape_id", "cell", "paragraph")):
+            if o["op"] != r["op"]:
+                continue
+            target = ("shape_id", "cell", "paragraph") if r.get("shape_id") is not None else ("shape", "shape_id", "cell", "paragraph")
+            if all(o.get(k) == r.get(k) for k in target):
                 return "resolved later"
         return "UNRESOLVED"
 
@@ -249,7 +270,8 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     hard_fail = any(c["status"] == "fail" for c in checks)
     if not have:
         status = "failed"
-    elif hard_fail or not ok_ops or not (render_rep and render_rep.get("ok") and render_rep.get("pages")):
+    elif (hard_fail or not ok_ops or not (render_rep and render_rep.get("ok") and render_rep.get("pages"))
+          or any(r["status"] != "pass" for r in picture_checks)):
         status = "partial"
     else:
         status = "success"
@@ -262,8 +284,10 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         "export_artifact": {"pdf": (render_rep or {}).get("pdf"), "preview_png_dir": os.path.join(out_dir, "preview") if render_rep and render_rep.get("pages") else None, "before_png_dir": before_png_dir, "pages": (render_rep or {}).get("pages"),
                             "renderer": (render_rep or {}).get("version"), "fonts_rendered": (render_rep or {}).get("fonts_rendered"), "fonts_requested": (render_rep or {}).get("fonts_requested"), "rendered": bool(render_rep and render_rep.get("pages"))},
         "content_map": {"file": mp, "markdown": os.path.join(out_dir, "slide_evidence_map.md"), "diff": os.path.join(out_dir, "diff.md"), "source_preservation": {k: v for k, v in pres.items() if k != "violations"},
+                        "panel_audit": panel_audit_path if picture_checks else None,
                         "slides": [{"slide": r["slide"], "id": r["id"], "status": r["status"], "title": r["title"],
-                                    "sources": r["sources_cited_by_edits"], "chart_data": r["chart_data"]} for r in rows]},
+                                    "sources": r["sources_cited_by_edits"], "chart_data": r["chart_data"],
+                                    "paper_panels": r["paper_panels"], "panel_audit": r["panel_audit"]} for r in rows]},
         "compliance_checks": checks, "exceptions": exceptions,
     }
     res, unfilled = fin.apply_contract(case, values)

@@ -131,13 +131,35 @@ def compare_pages(before_pdf, after_pdf, pairs, before_count, after_count):
     return results
 
 
-def check_replacement_pictures(pptx, pdf, ids, versions):
-    """Verify the final replacement media and its expected rectangle in the real PDF."""
+def rendered_panel_error(page, box, image_bytes):
+    """Compare the source crop with the composited PDF page, including overlays."""
+    from io import BytesIO
+    from PIL import Image, ImageChops, ImageFilter, ImageStat
+
+    mu = _mu()
+    visible = page.get_pixmap(matrix=mu.Matrix(2, 2), clip=box, colorspace=mu.csRGB, alpha=False)
+    actual = Image.frombytes("RGB", (visible.width, visible.height), visible.samples)
+    with Image.open(BytesIO(image_bytes)) as original:
+        expected = original.convert("RGB")
+    scale = 360 / max(expected.size)
+    dimensions = tuple(max(1, round(length * scale)) for length in expected.size)
+    ref, got = (im.resize(dimensions, Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(1))
+                for im in (expected, actual))
+    delta = ImageChops.difference(ref, got)
+    # Sparse plots can have a very low average ink density even when meaningful.
+    ink = sum(ImageStat.Stat(ImageChops.invert(ref)).mean) / 3
+    if ink < 0.05:
+        raise ValueError("the source panel has no measurable visible content")
+    return sum(ImageStat.Stat(delta).mean) / (3 * ink)
+
+
+def check_replacement_pictures(pptx, pdf, ids, versions, strict=False):
+    """Verify the final replacement media and rendered evidence on their slides."""
     import hashlib
     from pptx import Presentation
 
     edits = {(r["slide"], r.get("shape_id")): r for v in versions for r in v.get("ops", [])
-             if r["op"] == "replace_picture" and r.get("shape_id") and r["slide"] in ids}
+             if r["op"] in ("replace_picture", "replace_panel_bundle") and r.get("shape_id") and r["slide"] in ids}
     if not edits:
         return []
     prs = Presentation(pptx)
@@ -154,6 +176,13 @@ def check_replacement_pictures(pptx, pdf, ids, versions):
             matches = [sh for sh in slide.shapes if sh.shape_id == shape_id and hasattr(sh, "image")]
             row = {"id": sid, "shape_id": shape_id, "status": "fail"}
             rows.append(row)
+            bundle = edit.get("panel_bundle")
+            if edit.get("panel_source"):
+                row["source_locator"] = edit["panel_source"]
+            if bundle:
+                requirement = bundle.get("requirement") or {}
+                row.update(requirement_pointer=requirement.get("pointer"), requirement_file=requirement.get("file"),
+                           citation=bundle["citation"], caption_verified=False, notes_verified=False)
             if len(matches) != 1:
                 row["detail"] = "replacement picture is missing or ambiguous in the delivered PPTX"
                 continue
@@ -172,10 +201,55 @@ def check_replacement_pictures(pptx, pdf, ids, versions):
             offset = mu.Point((shape.left + shape.width / 2) * sx - (box.x0 + box.x1) / 2,
                               (shape.top + shape.height / 2) * sy - (box.y0 + box.y1) / 2)
             box += (offset.x, offset.y, offset.x, offset.y)
-            if any(all(abs(a - b) <= 2 for a, b in zip(box, item["bbox"])) for item in page.get_image_info()):
-                row.update(status="pass", detail="source media hash, full source rectangle and PDF image bounds match")
-            else:
+            if not any(all(abs(a - b) <= 2 for a, b in zip(box, item["bbox"])) for item in page.get_image_info()):
                 row["detail"] = "rendered PDF has no image at the replacement picture bounds"
+                continue
+            if edit.get("panel_source"):
+                if not page.rect.contains(box) or shape.rotation:
+                    row["detail"] = "pixel proof needs an unrotated source panel entirely within the PDF page"
+                    continue
+                try:
+                    error = rendered_panel_error(page, box, shape.image.blob)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    row["detail"] = "pixel proof could not read the panel: " + str(exc)[:120]
+                    continue
+                row.update(visual_error=round(error, 4), pdf_box_pt=list(box))
+                if error > 0.20:
+                    row["detail"] = "rendered panel pixels differ from the source crop (error %.3f); inspect obstruction, clipping or effects" % error
+                    continue
+            if bundle:
+                caption = bundle["caption"]
+                candidates = [sh for sh in slide.shapes if sh.shape_id == caption["shape_id"] and sh.has_text_frame]
+                if len(candidates) == 1:
+                    from template import effective_box
+                    sh = candidates[0]
+                    bounds = effective_box(slide, sh)
+                    if all(value is not None for value in bounds):
+                        l, t, w, h = bounds
+                        region = mu.Rect(l * sx - 1, t * sy - 1, (l + w) * sx + 1, (t + h) * sy + 1)
+                        paras = sh.text_frame.paragraphs
+                        phrase = nlib.norm(bundle["caption_text"])
+                        if len(paras) >= caption["paragraph"]:
+                            text = paras[caption["paragraph"] - 1].text
+                            valid = text == caption["after"] if strict else nlib.norm(text).count(phrase) == 1
+                            row["caption_verified"] = valid and phrase in nlib.norm(page.get_text(clip=region))
+                notes_frame = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
+                if strict:
+                    row["notes_verified"] = (notes_frame.text if notes_frame is not None else "") == bundle["notes_after"]
+                elif bundle.get("notes_edit"):
+                    note_edit = bundle["notes_edit"]
+                    row["notes_verified"] = (notes_frame is not None and
+                                             len(notes_frame.paragraphs) >= note_edit["paragraph"] and
+                                             nlib.norm(notes_frame.paragraphs[note_edit["paragraph"] - 1].text).count(
+                                                 nlib.norm(note_edit["text"])) == 1)
+                else:
+                    row["notes_verified"] = True
+                if not (row["caption_verified"] and row["notes_verified"]):
+                    row["detail"] = "caption text or speaker notes do not match the verified panel edit"
+                    continue
+            row.update(status="pass", detail="native source image and PDF bounds match" +
+                       (", with verified visible pixels" if "visual_error" in row else "") +
+                       (", caption and notes" if bundle else ""))
     finally:
         if doc is not None:
             doc.close()
@@ -225,6 +299,16 @@ def text_collisions(page, slide):
     return sorted(pairs)
 
 
+def prune_previews(outdir, pages):
+    """Remove only numbered previews that do not belong to the current export."""
+    folder = Path(outdir) / "preview"
+    if folder.is_dir() and not folder.is_symlink():
+        expected = {"slide-%02d.png" % n for n in range(1, pages + 1)}
+        for file in folder.iterdir():
+            if re.fullmatch(r"slide-\d+\.png", file.name) and file.name not in expected and file.is_file():
+                file.unlink()
+
+
 def check(pptx, pdf, outdir, dpi=80):
     """-> report dict (see module doc); also writes outdir/preview/slide-NN.png"""
     from pptx import Presentation
@@ -247,6 +331,7 @@ def check(pptx, pdf, outdir, dpi=80):
         add("error", "PAGE_COUNT", None, "pptx has %d slides but the PDF has %d pages" % (n, len(doc)))
     pv = os.path.join(outdir, "preview")
     os.makedirs(pv, exist_ok=True)
+    prune_previews(outdir, min(n, len(doc)))
     rendered_fonts = set()
     for i in range(min(n, len(doc))):
         page = doc[i]

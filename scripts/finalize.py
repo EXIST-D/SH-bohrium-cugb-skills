@@ -241,7 +241,8 @@ def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, au
         add("pictures_rendered", "pass" if not has("PICTURE_MISSING", render_rep["issues"]) else "fail")
         add("fonts_as_requested", "pass" if not has("FONT_SUBSTITUTED", render_rep["issues"]) else "substituted", "rendered with: %s" % ", ".join(render_rep.get("fonts_rendered", [])[:6]))
     else:
-        add("render_preview", "unverified", (render_rep or {}).get("error", "no render was run"))
+        add("render_preview", "fail" if (render_rep or {}).get("stale") else "unverified",
+            (render_rep or {}).get("error", "no render was run"))
     add("no_auto_drafted_slides", "pass" if not auto_ids else "fail", ("auto-drafted: " + ", ".join(auto_ids)) if auto_ids else "")
     bad_back = [r["n"] for r in rb if not r["notes"]]
     add("speaker_notes_in_file", "pass" if not bad_back else "fail", ("slides without notes: %s" % bad_back) if bad_back else "")
@@ -251,6 +252,13 @@ def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, au
 def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, out_dir, plan_issues, state, status_hint=None, parse_ok=True):
     os.makedirs(out_dir, exist_ok=True)
     have = bool(pptx_path and os.path.exists(pptx_path))
+    render_rep = dict(render_rep or {})
+    if render_rep.get("ok") and render_rep.get("pages"):
+        deck_sha = sha(pptx_path)
+        pdf_sha = sha(render_rep.get("pdf"))
+        if not deck_sha or not pdf_sha or deck_sha != render_rep.get("pptx_sha256") or pdf_sha != render_rep.get("pdf_sha256"):
+            render_rep.update(ok=False, pages=0, pdf=None, issues=[], fit_repairs=[], stale=True,
+                              error="The current PPTX and PDF do not match the verified render. Run render again.")
     rb = readback(pptx_path) if have else []
     rows = build_map(plan, ix, rb, build_rep) if have else []
     mp = os.path.join(out_dir, "slide_evidence_map.json")
@@ -311,6 +319,7 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
         "status": status,
         "editable_source": {"path": pptx_path if have else None, "format": "pptx", "plan": os.path.join(out_dir, "plan.json"), "slides": n, "template": (build_rep or {}).get("template"), "sha256": sha(pptx_path) if have else None},
         "export_artifact": {"pdf": pdf, "preview_png_dir": os.path.join(out_dir, "preview") if render_rep and render_rep.get("pages") else None, "pages": (render_rep or {}).get("pages"), "renderer": (render_rep or {}).get("version"),
+                            "pdf_sha256": render_rep.get("pdf_sha256") if pdf else None,
                             "fonts_rendered": (render_rep or {}).get("fonts_rendered"), "fonts_requested": (render_rep or {}).get("fonts_requested"), "rendered": bool(render_rep and render_rep.get("pages"))},
         "content_map": {"file": mp, "markdown": os.path.join(out_dir, "slide_evidence_map.md"), "slides": [{"slide": r["slide"], "role": r["role"], "title": r["title"], "evidence": sorted({"%s (p.%s)" % (e["anchor"], e.get("page")) for b in r["bullets"] for e in b["evidence"] if e.get("found")}),
                                                                                                           "figure_or_table": (r["figure"] or r["table"] or {}).get("anchor"), "source_line": r["source_line"]} for r in rows]},

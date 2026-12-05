@@ -272,7 +272,7 @@ def facts_check(before, after, op, ix=None):
         issues.append(("error", "FACT_DROPPED", "numbers of the original text are missing from the new text: %s (keep them, or declare `drop: ...` with the reason)" % ", ".join(dropped[:6])))
     added = sorted(set(nlib.numbers(after)) - old_n)
     if added:
-        pool = ""
+        pool = op.get("_verified_text", "")
         bad = []
         for a in op.get("anchors", []):
             r = ix.resolve(a) if ix else None
@@ -579,6 +579,15 @@ class Editor:
             frame = sh.text_frame
         else:
             raise ValueError("select a text box or specify a native table cell")
+        return self._revise_frame(sid, frame, op, sh=sh, cell=cell)
+
+    def revise_notes_phrase(self, sid, op):
+        slide = self.slide(sid)
+        if not slide.has_notes_slide or slide.notes_slide.notes_text_frame is None:
+            raise ValueError("this page has no speaker notes to update")
+        return self._revise_frame(sid, slide.notes_slide.notes_text_frame, op)
+
+    def _revise_frame(self, sid, frame, op, sh=None, cell=None):
         number = op.get("paragraph") or "1"
         if not re.fullmatch(r"[1-9]\d*", number) or int(number) > len(frame.paragraphs):
             raise ValueError("paragraph is a one-based index within the target frame")
@@ -586,7 +595,8 @@ class Editor:
         match, new = op.get("match"), op.get("replacement")
         if not match or new is None or any(c in new for c in "\n\r\v"):
             raise ValueError("supply match and text for a single paragraph")
-        rec = self._rec("revise_phrase", sid, shape=sh.name, shape_id=sh.shape_id,
+        rec = self._rec("revise_phrase" if sh is not None else "revise_notes_phrase", sid,
+                        shape=sh.name if sh is not None else "notes", shape_id=sh.shape_id if sh is not None else None,
                         cell=cell, paragraph=int(number), match=match, before=para.text, after=para.text,
                         reason=op["reason"], anchors=op["anchors"])
         start = para.text.find(match)
@@ -641,8 +651,13 @@ class Editor:
             raise ValueError("paragraph readback differs; restoring the operation")
         rec["after"] = para.text
         rec["changed_runs"] = len(changed)
-        self.touch(sid, skey(sh))
-        self._after_text(rec, sh, [(p.level, p.text) for p in frame.paragraphs], op)
+        if sh is None:
+            self.touch(sid, "notes")
+            for level, code, msg in facts_check(rec["before"], rec["after"], op, op.get("_ix")):
+                rec["issues"].append({"level": level, "code": code, "msg": msg})
+        else:
+            self.touch(sid, skey(sh))
+            self._after_text(rec, sh, [(p.level, p.text) for p in frame.paragraphs], op)
         return rec
 
     def set_bullets(self, sid, shape_spec, bullets, op):
@@ -970,7 +985,7 @@ class PageScope:
         self.positions = {slide["id"]: slide["n"] for slide in start["slides"]}
         self.errors = []
         restrictions = {}
-        for key in ("locked_pages", "editable_pages"):
+        for key in ("locked_pages", "editable_pages", "layout_revision_pages"):
             if key not in constraints:
                 continue
             values = constraints[key]
@@ -986,8 +1001,11 @@ class PageScope:
                     continue
                 restrictions[key].add(value)
         self.locked = restrictions.get("locked_pages", set())
-        editable = restrictions.get("editable_pages", self.positions)
-        self.protected = self.locked | (set(self.positions) - set(editable))
+        editable = set(self.positions)
+        for key in ("editable_pages", "layout_revision_pages"):
+            if key in restrictions:
+                editable.intersection_update(restrictions[key])
+        self.protected = self.locked | (set(self.positions) - editable)
 
     def rejection(self, op):
         if op["op"] == "abandon":

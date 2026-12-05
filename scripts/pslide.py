@@ -227,7 +227,8 @@ def extract_constraints(case, workorder, taskmd):
 def page_scope(case, workorder):
     """Read structured source-page limits, preserving workorder precedence."""
     aliases = {"locked_pages": ("locked_pages", "locked_slides", "protected_pages", "protected_slides"),
-               "editable_pages": ("editable_pages", "editable_slides", "layout_revision_pages")}
+               "editable_pages": ("editable_pages", "editable_slides"),
+               "layout_revision_pages": ("layout_revision_pages",)}
 
     def collect(obj, path=()):
         if isinstance(obj, dict):
@@ -490,9 +491,83 @@ def parse_edit_block(b):
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
     if op["op"] == "replace_chart_data":
         op.update(category=f.get("category", ""), series=f.get("series", ""), expect=f.get("expect", ""))
-    if op["op"] in ("replace_picture", "swap_picture") and any(k in f for k in ("box_pt", "pdf_page", "inside")):
+    if op["op"] == "replace_panel_bundle" or (
+            op["op"] in ("replace_picture", "swap_picture") and any(k in f for k in ("box_pt", "pdf_page", "inside"))):
         op["panel"] = {key: f.get(key, "") for key in ("box_pt", "pdf_page", "inside", "quote", "expect")}
+    if op["op"] == "replace_panel_bundle":
+        op["bundle"] = {key: f[key] for key in ("caption_shape", "caption_match", "caption_text", "caption_paragraph",
+                        "notes_match", "notes_text", "notes_paragraph", "keep_notes_reason",
+                        "citation", "requirement_pointer") if key in f}
     return op
+
+
+def resolve_pointer(document, pointer):
+    """Resolve a JSON Pointer against the actual case or workorder."""
+    if not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+        raise ValueError("requirement_pointer must address a field or array item using JSON Pointer")
+    for part in pointer[1:].split("/"):
+        key = part.replace("~1", "/").replace("~0", "~")
+        if isinstance(document, list) and re.fullmatch(r"0|[1-9][0-9]*", key) and int(key) < len(document):
+            document = document[int(key)]
+        elif isinstance(document, dict) and key in document:
+            document = document[key]
+        else:
+            raise ValueError("requirement_pointer does not exist in the selected input")
+    return document
+
+
+def apply_panel_bundle(ed, op, inp, w, ix, pdf):
+    data = op["bundle"]
+    pointer = data.get("requirement_pointer")
+    inputs = jload(os.path.join(w, "inputs.json"), {}) or discover(inp)
+    field = "workorder_path"
+    if pointer is not None and pointer.startswith("case:"):
+        field, pointer = "case_path", pointer[5:]
+    requirement = None
+    if pointer is not None:
+        path = inputs.get(field)
+        if not path:
+            raise ValueError("no requested workorder or case was discovered for requirement_pointer")
+        requirement = {"file": os.path.relpath(path, inp), "pointer": pointer, "value": resolve_pointer(jload(path), pointer)}
+    if op["bullets"] or not data.get("caption_match") or not data.get("caption_text"):
+        raise ValueError("supply the old and new caption phrases in the panel operation")
+    citation = nlib.norm(data.get("citation", ""))
+    numbered_reference = re.search(r"\d|(?:Fig(?:ure)?\.?\s+)[A-Z]$|图\s*[甲乙丙丁一二三四五六七八九十]+$", citation)
+    literal_reference = r"(?<![A-Za-z0-9_])" + re.escape(citation) + r"(?![A-Za-z0-9_]|\.\d)"
+    if not numbered_reference or not all(re.search(literal_reference, nlib.norm(t))
+                                        for t in (data["caption_text"], op["panel"]["quote"])):
+        raise ValueError("citation must match the complete figure reference in the source quote and new caption")
+    change_notes = "notes_match" in data or "notes_text" in data
+    if change_notes:
+        if not data.get("notes_match") or not data.get("notes_text") or data.get("keep_notes_reason"):
+            raise ValueError("supply both old and new notes phrases, or give a reason to retain the notes")
+    elif not data.get("keep_notes_reason") or "notes_paragraph" in data:
+        raise ValueError("record an explicit keep_notes_reason when the existing notes are retained")
+    if any(not ix.resolve(a) for a in op["anchors"]):
+        raise ValueError("the operation contains an unknown source anchor")
+
+    source_op = dict(op, op="replace_picture")
+    picture = apply_edit_op(ed, source_op, inp, w, ix, pdf)[0]
+    picture["op"] = "replace_panel_bundle"
+    text_op = dict(op, _verified_text=picture["panel_source"]["quote"])
+    cap = ed.revise_phrase(op["slide"], dict(text_op, shape=data.get("caption_shape", ""),
+                           paragraph=data.get("caption_paragraph"), match=data["caption_match"], replacement=data["caption_text"]))
+    picture["issues"].extend(cap["issues"])
+    slide = ed.slide(op["slide"])
+    proof = {"citation": citation, "caption": {k: cap[k] for k in ("shape_id", "paragraph", "before", "after")},
+             "caption_text": data["caption_text"], "requirement": requirement}
+    if change_notes:
+        notes = ed.revise_notes_phrase(op["slide"], dict(text_op, paragraph=data.get("notes_paragraph"),
+                                      match=data["notes_match"], replacement=data["notes_text"]))
+        picture["issues"].extend(notes["issues"])
+        proof["notes_edit"] = {k: notes[k] for k in ("paragraph", "before", "after")}
+        proof["notes_edit"]["text"] = data["notes_text"]
+    else:
+        proof["keep_notes_reason"] = data["keep_notes_reason"]
+    proof["notes_after"] = (slide.notes_slide.notes_text_frame.text if
+                            slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None else "")
+    picture["panel_bundle"] = proof
+    return [picture]
 
 
 def apply_edit_op(ed, op, inp, w, ix, pdf):
@@ -542,6 +617,8 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
         recs.append(ed.duplicate_slide(sid, op))
     elif kind == "insert_slide":
         recs.append(ed.insert_slide(op, ix=ix, pdf_path=pdf, crops_dir=os.path.join(w, "crops")))
+    elif kind == "replace_panel_bundle":
+        return apply_panel_bundle(ed, op, inp, w, ix, pdf)
     elif kind in ("replace_picture", "swap_picture"):
         path = op["file"]
         panel = op.get("panel")
@@ -555,7 +632,7 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
                 raise ValueError("picture ID must identify one top-level picture")
             shape = matches[0]
             if (not shape._element.xpath("./p:nvPicPr") or shape.rotation
-                    or shape._element.xpath(".//a:blip[@r:link] | .//a:xfrm[@flipH='1' or @flipV='1' or @flipH='true' or @flipV='true']")):
+                    or shape._element.xpath(".//a:blip[@r:link] | .//a:blip/a:extLst | .//a:xfrm[@flipH='1' or @flipV='1' or @flipH='true' or @flipV='true']")):
                 raise ValueError("an exact panel needs an unrotated, unmirrored embedded picture shape")
             native = deck.NativeFingerprints({sl.part: sid for sl, sid in zip(ed.prs.slides, ed.ids)})
             shape_fp = native.element(shape._element, slide.part)
@@ -588,6 +665,42 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
     else:
         raise ValueError("unknown op '%s' (see references/edit-ops.md)" % kind)
     return recs
+
+
+def verify_panel_bundle(ed, snapshot, record, w):
+    """Render a prospective edit before publishing it to the edit history."""
+    import tempfile
+    import render
+
+    with tempfile.TemporaryDirectory(dir=w, prefix="panel-review-") as tmp:
+        before = os.path.join(tmp, "before.pptx")
+        after = os.path.join(tmp, "after.pptx")
+        with open(before, "wb") as stream:
+            stream.write(snapshot[0])
+        ed.save(after)
+        old = deck.inspect(before, ed.ids)
+        new = deck.inspect(after, ed.ids)
+        sid = record["slide"]
+        allowed = {record["shape_id"], record["panel_bundle"]["caption"]["shape_id"]}
+        target = next(s for s in old["slides"] if s["id"] == sid)
+        fields = {s["key"] for s in target["shapes"] if s["id"] in allowed}
+        if record["panel_bundle"].get("notes_edit"):
+            fields.add("notes")
+        differences = deck.source_preservation(old, new, {sid: fields}, set())["violations"]
+        if differences:
+            raise ValueError("panel operation changes retained objects: " + "; ".join(differences[:3]))
+        old_pdf = render.export_pdf(before, tmp)
+        new_pdf = render.export_pdf(after, tmp)
+        if not old_pdf["ok"] or not new_pdf["ok"]:
+            raise ValueError("cannot verify the panel export: " + (old_pdf.get("error") or new_pdf["error"]))
+        panels = render.check_replacement_pictures(after, new_pdf["pdf"], ed.ids, [{"ops": [record]}], strict=True)
+        if len(panels) != 1 or panels[0]["status"] != "pass":
+            raise ValueError("panel render did not pass: " + (panels[0]["detail"] if panels else "no verification record"))
+        pairs = [(s["id"], s["n"], s["n"], False) for s in old["slides"] if s["id"] != sid]
+        comp = render.compare_pages(old_pdf["pdf"], new_pdf["pdf"], pairs, len(ed.ids), len(ed.ids))
+        if comp["error"] or any(row["status"] != "pass" for row in comp["pages"]):
+            raise ValueError("panel edit changed a page outside the request: " + (
+                comp["error"] or ", ".join(row["id"] for row in comp["pages"] if row["status"] != "pass")))
 
 
 def cmd_inspect(a):
@@ -634,6 +747,8 @@ def cmd_edit(a):
                 before_delete = (deck.inspect_prs(ed.prs, os.path.basename(cur), ed.ids)
                                  if op["op"] == "delete_slide" else None)
                 recs = apply_edit_op(ed, op, inp, w, ix, pdf)
+                if op["op"] == "replace_panel_bundle" and not any(i["level"] == "error" for i in recs[0]["issues"]):
+                    verify_panel_bundle(ed, snap, recs[0], w)
                 if op["op"] in {"delete_slide", "move_slide", "duplicate_slide", "insert_slide"}:
                     changed_slots = scope.shifted_locked_pages(ed.ids)
                     if changed_slots:
@@ -646,11 +761,17 @@ def cmd_edit(a):
                             recs[0]["issues"].append({"level": "error", "code": "SOURCE_DEPENDENCY",
                                                      "msg": "deletion also changes retained source content: " + " | ".join(detached[:3])})
         except Exception as e:  # noqa: BLE001
-            ed.restore(snap)
-            msg = "%s on %s: %s" % (op["op"] or "?", op["slide"] or "?", str(e)[:200])
-            failed.append(msg)
-            P("FAILED  %s" % msg)
-            continue
+            target = re.fullmatch(r"#(\d+)", op["shape"])
+            if op.get("panel") is not None and target and isinstance(e, (ValueError, KeyError)):
+                recs = [{"op": "replace_panel_bundle" if op.get("bundle") is not None else "replace_picture",
+                         "slide": op["slide"], "shape_id": int(target[1]),
+                         "issues": [{"level": "error", "code": "PANEL_INPUT", "msg": str(e)[:200]}]}]
+            else:
+                ed.restore(snap)
+                msg = "%s on %s: %s" % (op["op"] or "?", op["slide"] or "?", str(e)[:200])
+                failed.append(msg)
+                P("FAILED  %s" % msg)
+                continue
         for rec in recs:
             rec["edit_order"] = [len(vs), ordinal]
         errs = [i for r in recs for i in r["issues"] if i["level"] == "error"]
@@ -1172,9 +1293,14 @@ def do_render(w, out, quiet=False, repair=True, allowed=None):
     (render-feedback, at most two rounds, never below 10 pt body / 16 pt title) and the deck is rendered again. `allowed` = slide numbers that may be repaired."""
     import render
     import tempfile
+    from finalize import sha
     pptx = os.path.join(out, "presentation.pptx")
     r = render.export_pdf(pptx, out)
     if not r["ok"]:
+        pdf = os.path.join(out, "presentation.pdf")
+        if os.path.isfile(pdf):
+            os.unlink(pdf)
+        render.prune_previews(out, 0)
         rep = {"ok": False, "error": r["error"], "pages": 0, "issues": [], "slides": []}
         jsave(os.path.join(w, "render_report.json"), rep)
         log(w, "render failed: " + r["error"][:100])
@@ -1216,6 +1342,8 @@ def do_render(w, out, quiet=False, repair=True, allowed=None):
     if fixes:
         log(w, "fit repair after render: %d text box(es) shrunk" % len([f for f in fixes if "slide" in f]))
     rep["pdf"] = r["pdf"]
+    rep["pptx_sha256"] = sha(pptx)
+    rep["pdf_sha256"] = sha(r["pdf"])
     rep["version"] = r.get("version")
     rep["seconds"] = r.get("seconds")
     jsave(os.path.join(w, "render_report.json"), rep)
