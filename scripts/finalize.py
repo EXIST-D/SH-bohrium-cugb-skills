@@ -29,29 +29,97 @@ def sha(path):
         return None
 
 
-def contract_fields(case):
-    oc = evid_find(case, ["output_contract", "outputContract", "output_schema"]) if case else None
-    fields = []
+def contract_rules(case):
+    contract = evid_find(case, ["output_contract", "outputContract", "output_schema"])
+    if isinstance(contract, dict):
+        properties = contract.get("properties")
+        if isinstance(properties, dict):
+            required = contract.get("required") or []
+            return {name: (properties.get(name), name in required)
+                    for name in dict.fromkeys([*properties, *required])}
+        for key in ("fields", "required", "required_fields"):
+            if isinstance(contract.get(key), (dict, list)):
+                contract = contract[key]
+                break
+    if isinstance(contract, dict) and contract:
+        return {name: (rule, True) for name, rule in contract.items()
+                if name not in {"type", "description", "title", "version", "schema", "$schema"}}
+    if isinstance(contract, list):
+        rules = {}
+        for item in contract:
+            if isinstance(item, str):
+                rules[item] = (None, True)
+            elif isinstance(item, dict):
+                name = item.get("name") or item.get("field") or item.get("key")
+                if isinstance(name, str):
+                    rules[name] = (item, item.get("required") is not False)
+        if rules:
+            return rules
+    return dict.fromkeys(DEFAULT_FIELDS, (None, True))
 
-    def add(x):
-        if isinstance(x, str) and x not in fields:
-            fields.append(x)
-    if isinstance(oc, list):
-        for it in oc:
-            add(it if isinstance(it, str) else (it.get("name") or it.get("field") or it.get("key")) if isinstance(it, dict) else None)
-    elif isinstance(oc, dict):
-        inner = oc.get("fields") or oc.get("required") or oc.get("properties") or oc.get("required_fields")
-        if isinstance(inner, list):
-            for it in inner:
-                add(it if isinstance(it, str) else (it.get("name") or it.get("field")) if isinstance(it, dict) else None)
-        elif isinstance(inner, dict):
-            for k in inner:
-                add(k)
-        else:
-            for k in oc:
-                if k not in ("type", "description", "title", "version", "schema", "$schema"):
-                    add(k)
-    return fields or list(DEFAULT_FIELDS)
+
+def artifact_paths(name, category, value):
+    from pathlib import Path
+
+    if category == "editable_source":
+        candidates = [value.get("path")]
+    elif category == "content_map":
+        candidates = [value.get("file")]
+    elif category == "export_artifact":
+        candidates = [] if "png" in name.lower().split("_") else [value.get("pdf")]
+        folder = value.get("preview_png_dir")
+        if folder and "pdf" not in name.lower().split("_"):
+            candidates.extend(str(p) for p in sorted(Path(folder).glob("slide-*.png")))
+    else:
+        candidates = []
+    return [path for path in candidates if isinstance(path, str) and os.path.isfile(path)]
+
+
+def apply_contract(case, values):
+    aliases = (
+        ("exceptions", {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}),
+        ("content_map", {"evidence", "map", "mapping", "content", "provenance"}),
+        ("export_artifact", {"render", "export", "pdf", "png", "preview"}),
+        ("compliance_checks", {"compliance", "checks", "check", "validation"}),
+        ("editable_source", {"editable", "pptx", "deck", "presentation", "source"}),
+    )
+    json_types = {str: "string", dict: "object", list: "array", int: "integer",
+                  float: "number", bool: "boolean"}
+    result = dict(values)
+    unfilled = []
+    for name, (rule, required) in contract_rules(case).items():
+        words = set(re.findall(r"[a-z]+", name.lower()))
+        category = name if name in values else next((key for key, terms in aliases if words & terms), name)
+        value = values.get(category)
+        kinds = rule.get("type") if isinstance(rule, dict) else rule
+        kinds = [kinds] if isinstance(kinds, str) else (kinds if isinstance(kinds, list) else [])
+        kinds = [kind for kind in kinds if kind in (*json_types.values(), "null")]
+        actual = json_types.get(type(value), "null")
+        fits = actual in kinds or (actual == "integer" and "number" in kinds)
+        if kinds and not fits and isinstance(value, dict):
+            paths = artifact_paths(name, category, value)
+            if paths and "array" in kinds:
+                value, fits = paths, True
+            elif paths and "string" in kinds:
+                value, fits = paths[0], True
+            elif not paths and ("array" in kinds or "string" in kinds) and category in {
+                    "editable_source", "export_artifact", "content_map"}:
+                value = None
+        if name == "exceptions" and value is None:
+            value, fits = values["exceptions"], False
+        if value is None and required:
+            unfilled.append(name)
+            values["exceptions"].append("[output_contract] Required field missing: " + name)
+        elif value is not None and kinds and not fits:
+            unfilled.append(name)
+            values["exceptions"].append("[output_contract] Incompatible field %s (expected %s)" %
+                                         (name, " or ".join(kinds)))
+            value = None
+        if name not in ("case_id", "status", "exceptions") and (value is not None or required):
+            result[name] = value
+    if unfilled and result["status"] == "success":
+        result["status"] = "partial"
+    return result, unfilled
 
 
 def evid_find(obj, names):
@@ -249,26 +317,8 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
         "compliance_checks": checks,
         "exceptions": exceptions,
     }
-    fields = contract_fields(case)
-    res, unfilled = {}, []
-    for f in fields:
-        if f in values:
-            res[f] = values[f]
-            continue
-        w = set(re.split(r"[^a-z]+", f.lower()))
-        if w & {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}:
-            res[f] = values["exceptions"]
-        elif w & {"evidence", "map", "mapping", "content", "provenance"}:
-            res[f] = values["content_map"]
-        elif w & {"render", "export", "pdf", "preview"}:
-            res[f] = values["export_artifact"]
-        elif w & {"compliance", "checks", "check", "validation"}:
-            res[f] = values["compliance_checks"]
-        elif w & {"editable", "pptx", "deck", "presentation", "source"}:
-            res[f] = values["editable_source"]
-        else:
-            res[f], _ = None, unfilled.append(f)
-    res.setdefault("case_id", case_id)
+    res, unfilled = apply_contract(case, values)
+    status = res["status"]
     res["_meta"] = {"tool": "paper-slide-ledger", "source": source, "unfilled_fields": unfilled, "change_log": os.path.join(out_dir, "change_log.md"), "evidence_map": mp,
                     "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "elapsed_s": (state or {}).get("elapsed_s")}
     with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as fh:

@@ -141,9 +141,29 @@ def autodraft(ev, ix, constraints=None, meta=None):
     cc = pick(["contribution", "result"], roles=("conclusion", "discussion"), n=2, maxw=30) or pick(["contribution", "result"], roles=("abstract",), n=2, maxw=30)
     slides.append({"id": "s%d" % (len(slides) + 1), "role": "conclusion", "title": L["concl"], "claim": "", "bullets": bullets(cc), "figure": None, "table": None, "layout": "auto",
                    "notes": notes_for(cc), "transition": "", "qa": [], "status": "auto", "order": len(slides) + 1})
-    while len(slides) > total and total >= 5:  # honour the slide budget: drop the last results first
-        idx = max(i for i, s in enumerate(slides) if s["role"] == "result")
-        slides.pop(idx)
+    if total < 6:
+        # Reserve a slide for the evidence. Carry the compressed narrative in its notes.
+        priority = ("result", "problem", "method", "conclusion", "limitation")
+        by_role = {s["role"]: s for s in slides}
+        keep = set(priority[:total])
+        result = by_role["result"]
+        condensed = [s for s in slides if s["role"] not in keep and s["role"] != "title"]
+        result["source_extra"] = list(dict.fromkeys(b["anchors"][0] for s in condensed for b in s["bullets"]))
+        lead = title if total == 1 else ""
+        context = ["%s: %s" % (s["title"], " ".join(b["text"] for b in s["bullets"]))
+                   for s in condensed if s["bullets"]]
+        result["notes"] = "\n\n".join(filter(None, [lead, *context, result["notes"]]))
+        slides = [s for s in slides if s["role"] in keep]
+    else:
+        while len(slides) > total:
+            idx = max(i for i, s in enumerate(slides) if s["role"] == "result")
+            slides.pop(idx)
+    if slides:
+        slides[-1]["transition"] = ""
     for i, s in enumerate(slides, 1):
         s["order"] = i
+        if total < 6:
+            s["id"] = "s%d" % i
+        if total < 6 and i < len(slides):
+            s["transition"] = L["next"] + slides[i]["title"]
     return {"meta": dict(meta or {}, title=title, language=ev.get("language", "en")), "slides": slides}

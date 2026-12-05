@@ -182,12 +182,13 @@ def extract_constraints(case, workorder, taskmd):
             c[key] = val
             c["sources"][key] = src
     for src, p, v in leafs:
-        k = ".".join(p).lower()
         last = p[-1].lower() if p else ""
         if isinstance(v, bool):
             continue
-        if isinstance(v, (int, float)) and 3 <= v <= 80 and re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
-            setc("total_slides", int(v), "%s:%s" % (src, ".".join(p)))
+        if re.search(r"(slide|page).*(count|total|num|limit|max|exact|target|budget)|(total|num|max|exact|target|n_).*(slide|page)", last):
+            count = int(v.strip()) if isinstance(v, str) and re.fullmatch(r"[0-9]{1,2}", v.strip()) else v
+            if isinstance(count, (int, float)) and 1 <= count <= 80 and count == int(count):
+                setc("total_slides", int(count), "%s:%s" % (src, ".".join(p)))
         if isinstance(v, (int, float)) and 1 <= v <= 240 and re.search(r"minute|duration|time_?limit|talk_?time|min$", last):
             setc("duration_min", v, "%s:%s" % (src, ".".join(p)))
         if isinstance(v, str) and v.strip():
@@ -204,9 +205,14 @@ def extract_constraints(case, workorder, taskmd):
         if isinstance(v, (int, float)) and re.search(r"max.*bullet|bullets?.*(max|limit)", last):
             setc("max_bullets", int(v), "%s:%s" % (src, ".".join(p)))
     text = taskmd or ""
-    m = re.search(r"(?:exactly|total of|no more than|at most|不超过|共|恰好|总计)\s*(\d{1,2})\s*(?:slides|pages|页|张|頁)", text, re.I) or re.search(r"(\d{1,2})\s*(?:slides|pages|页|张)\b", text, re.I)
-    if m and "total_slides" not in c and 3 <= int(m.group(1)) <= 80:
-        setc("total_slides", int(m.group(1)), "task.md text")
+    if "total_slides" not in c:
+        count = r"(?<![\d.+\-−])([0-9]{1,2})\s*(?:slides?\b|pages?\b|[页頁张張])"
+        qualifier = r"(?:\b(?:exactly|total of|no more than|at most)\b|不超过|共|恰好|总计)"
+        for pattern in (qualifier + r"\s*" + count, count):
+            match = next((m for m in re.finditer(pattern, text, re.I) if 1 <= int(m.group(1)) <= 80), None)
+            if match:
+                setc("total_slides", int(match.group(1)), "task.md text")
+                break
     m = re.search(r"(\d{1,3})\s*(?:min(?:ute)?s?|分钟)", text, re.I)
     if m and "duration_min" not in c:
         setc("duration_min", int(m.group(1)), "task.md text")
@@ -216,6 +222,33 @@ def extract_constraints(case, workorder, taskmd):
     if "total_slides" not in c:
         c["notes"].append("no slide count found in case.json / workorder / task.md: the deck length is the author's choice (default 10) - check the task text yourself")
     return c
+
+
+def page_scope(case, workorder):
+    """Read structured source-page limits, preserving workorder precedence."""
+    aliases = {"locked_pages": ("locked_pages", "locked_slides", "protected_pages", "protected_slides"),
+               "editable_pages": ("editable_pages", "editable_slides", "layout_revision_pages")}
+
+    def collect(obj, path=()):
+        if isinstance(obj, dict):
+            for name, val in obj.items():
+                yield path + (re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).lower(),), val
+                yield from collect(val, path + (name,))
+        elif isinstance(obj, list):
+            for i, val in enumerate(obj):
+                yield from collect(val, path + (str(i),))
+
+    scope = {}
+    for src, obj in (("workorder", workorder), ("case", case)):
+        fields = sorted(collect(obj), key=lambda field: len(field[0]))
+        for key, names in aliases.items():
+            if key in scope:
+                continue
+            found = next(((path, val) for path, val in fields if path[-1] in names), None)
+            if found is not None:
+                path, val = found
+                scope[key] = (val, "%s:%s" % (src, ".".join(path)))
+    return scope
 
 
 def discover(inp):
@@ -270,6 +303,9 @@ def discover(inp):
     res["starting_deck"] = next((os.path.join(inp, f) for f in pp if "start" in f.lower()), None)
     taskmd = open(res["task_md"], encoding="utf-8", errors="replace").read() if res["task_md"] else ""
     res["constraints"] = extract_constraints(case, wo, taskmd)
+    for key, (value, src) in page_scope(case, wo).items():
+        res["constraints"][key] = value
+        res["constraints"]["sources"][key] = src
     res["case"] = case
     res["workorder"] = wo
     res["taskmd_head"] = taskmd[:1500]
@@ -375,26 +411,59 @@ def _ser_touched(touched):
     return {k: sorted((("__slide__" if x is None else x) for x in v), key=str) for k, v in touched.items()}
 
 
+def starting_snapshot(w):
+    path = os.path.join(w, "start_snapshot.json")
+    start = jload(path)
+    if not start or start.get("fingerprint_version") != 2:
+        start = deck.inspect(os.path.join(edit_dir(w), "versions", "v000.pptx"))
+        jsave(path, start)
+    return start
+
+
+def edit_scope(inp, w, start):
+    constraints = jload(os.path.join(w, "constraints.json"), {}) or {}
+    # Inspect can initialize editing without prepare. Read the workorder in that
+    # case as well as in work directories created before page-scope validation.
+    inputs = jload(os.path.join(w, "inputs.json")) or discover(inp)
+    case = jload(inputs["case_path"]) if inputs.get("case_path") else None
+    workorder = jload(inputs["workorder_path"]) if inputs.get("workorder_path") else None
+    for key, (value, _) in page_scope(case, workorder).items():
+        constraints.setdefault(key, value)
+    return deck.PageScope(constraints, start)
+
+
 def render_before(w, out):
     import render
     vdir = os.path.join(w, "edit", "before")
-    shutil.rmtree(vdir, ignore_errors=True)
     os.makedirs(vdir, exist_ok=True)
     src = os.path.join(w, "edit", "versions", "v000.pptx")
-    tmp = os.path.join(vdir, "start-deck.pptx")
-    shutil.copy(src, tmp)
-    r = render.export_pdf(tmp, vdir)
-    if not r["ok"]:
-        return None
     mu = render._mu()
     if mu is None:
-        return None
+        return None, None
+    pdf = os.path.join(vdir, "v000.pdf")
+    stamp_path = os.path.join(vdir, "renderer.json")
+    renderer = render.find_soffice()
+    if not renderer:
+        return None, None
+    stamp = {"exe": renderer, "modified": os.path.getmtime(renderer)}
+    if not (os.path.isfile(pdf) and os.path.getmtime(pdf) >= os.path.getmtime(src) and jload(stamp_path) == stamp):
+        r = render.export_pdf(src, vdir)
+        if not r["ok"]:
+            return None, None
+        jsave(stamp_path, stamp)
     pv = os.path.join(out, "before")
     os.makedirs(pv, exist_ok=True)
-    doc = mu.open(r["pdf"])
-    for i, pg in enumerate(doc):
-        pg.get_pixmap(matrix=mu.Matrix(50 / 72.0, 50 / 72.0), alpha=False).save(os.path.join(pv, "slide-%02d.png" % (i + 1)))
-    return pv
+    try:
+        with mu.open(pdf) as doc:
+            for i, pg in enumerate(doc):
+                preview = os.path.join(pv, "slide-%02d.png" % (i + 1))
+                if not os.path.isfile(preview) or os.path.getmtime(preview) < os.path.getmtime(pdf):
+                    pg.get_pixmap(dpi=50, alpha=False).save(preview)
+    except (OSError, RuntimeError, ValueError):
+        if os.path.isfile(pdf):
+            os.remove(pdf)
+        return None, None
+    return pv, pdf
 
 
 def parse_edit_block(b):
@@ -419,6 +488,8 @@ def parse_edit_block(b):
     if op["op"] == "revise_phrase":
         op.update(match=f.get("match"), replacement=op["text"] if "text" in f else None,
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
+    if op["op"] == "replace_chart_data":
+        op.update(category=f.get("category", ""), series=f.get("series", ""), expect=f.get("expect", ""))
     return op
 
 
@@ -482,8 +553,15 @@ def apply_edit_op(ed, op, inp, w, ix, pdf):
         if not path or not os.path.exists(path):
             raise FileNotFoundError("replace_picture needs file: <path> or a figure: anchor that can be cropped (got %r)" % op["file"])
         recs.append(ed.replace_picture(sid, op["shape"] or "picture", path, op))
+    elif kind == "replace_chart_data":
+        path = op["file"]
+        if not path.lower().endswith(".csv"):
+            raise ValueError("replace_chart_data needs file: pointing to a source CSV")
+        if not os.path.isabs(path):
+            path = os.path.join(inp, path)
+        recs.append(ed.replace_chart_data(sid, path, op))
     else:
-        raise ValueError("unknown op '%s' (set_title, set_text, set_bullets, rewrite_slide, set_notes, delete_slide, move_slide, duplicate_slide, insert_slide, replace_picture, abandon)" % kind)
+        raise ValueError("unknown op '%s' (see references/edit-ops.md)" % kind)
     return recs
 
 
@@ -518,12 +596,30 @@ def cmd_edit(a):
         return 2
     ed = deck.Editor(cur, ids)
     ed.touched = {k: set(v) for k, v in touched.items()}
+    scope = edit_scope(inp, w, starting_snapshot(w))
     done, failed, rejected, nerr, nwarn = [], [], [], 0, 0
     for ordinal, b in enumerate(blocks):
         op = parse_edit_block(b)
         snap = ed.snapshot()
         try:
-            recs = apply_edit_op(ed, op, inp, w, ix, pdf)
+            issue = scope.rejection(op)
+            if issue:
+                recs = [{"op": op["op"], "slide": op["slide"], "issues": [issue]}]
+            else:
+                before_delete = (deck.inspect_prs(ed.prs, os.path.basename(cur), ed.ids)
+                                 if op["op"] == "delete_slide" else None)
+                recs = apply_edit_op(ed, op, inp, w, ix, pdf)
+                if op["op"] in {"delete_slide", "move_slide", "duplicate_slide", "insert_slide"}:
+                    changed_slots = scope.shifted_locked_pages(ed.ids)
+                    if changed_slots:
+                        recs[0]["issues"].append({"level": "error", "code": "LOCKED_PAGE_POSITION",
+                                                 "msg": "operation changes the original position of " + ", ".join(changed_slots)})
+                    elif before_delete is not None:
+                        current = deck.inspect_prs(ed.prs, os.path.basename(cur), ed.ids)
+                        detached = deck.source_preservation(before_delete, current, {}, {op["slide"]})["violations"]
+                        if detached:
+                            recs[0]["issues"].append({"level": "error", "code": "SOURCE_DEPENDENCY",
+                                                     "msg": "deletion also changes retained source content: " + " | ".join(detached[:3])})
         except Exception as e:  # noqa: BLE001
             ed.restore(snap)
             msg = "%s on %s: %s" % (op["op"] or "?", op["slide"] or "?", str(e)[:200])
@@ -574,7 +670,7 @@ def cmd_edit(a):
 def cmd_diff(a):
     inp, w, out = dirs(a)
     cur, ids, touched, deleted, vs = edit_state(w)
-    start = jload(os.path.join(w, "start_snapshot.json"))
+    start = starting_snapshot(w)
     now_snap = deck.inspect(cur, ids)
     rows = deck.text_diff(start, now_snap)
     for r in rows:
@@ -626,10 +722,14 @@ def make_edit(a, quiet=False):
     cur, ids, touched, deleted, vs = edit_state(w)
     if not os.path.exists(cur):
         raise SystemExit("no starting deck loaded")
+    start = starting_snapshot(w)
+    scope = edit_scope(inp, w, start)
     pptx = os.path.join(out, "presentation.pptx")
     shutil.copy(cur, pptx)
     allowed = {}
     for i, sid in enumerate(ids, 1):
+        if sid in scope.protected or scope.errors:
+            continue
         changed = touched.get(sid, set())
         if None in changed or sid.startswith("n"):
             allowed[i] = None
@@ -640,16 +740,25 @@ def make_edit(a, quiet=False):
     if collisions:
         P("Review intersecting text: " + ", ".join("%s (page %d)" % (ids[n-1], n) for n in collisions) +
           ". For an authorized slide-wide repair, send op: restore_layout on its stable slide ID. For a single object, use place_shape.")
-    before = render_before(w, out)
+    before, before_pdf = render_before(w, out)
     cons = jload(os.path.join(w, "constraints.json"), {})
     inputs = jload(os.path.join(w, "inputs.json"), {})
     case = jload(inputs.get("case_path")) if inputs.get("case_path") else None
     ev = jload(os.path.join(w, "evidence.json")) or {"units": [], "sections": [], "figures": [], "tables": [], "formulas": [], "cues": [], "pages": 0}
     ix = evid.Index(ev)
-    start = jload(os.path.join(w, "start_snapshot.json"))
     now_snap = deck.inspect(pptx, ids)
+    # Relative order can change in permitted structural edits. Compare the
+    # corresponding source page, and report dynamic-number pixels separately.
+    delivered = {s["id"]: s["n"] for s in now_snap["slides"]}
+    pairs = [(s["id"], s["n"], delivered[s["id"]], s["has_live_number"] and s["id"] not in scope.locked)
+             for s in start["slides"] if s["id"] in delivered and (s["id"] not in touched or s["id"] in scope.protected)]
+    rep["page_preservation"] = render.compare_pages(before_pdf, rep.get("pdf"), pairs,
+                                                    start["n_slides"], now_snap["n_slides"])
+    rep["picture_preservation"] = render.check_replacement_pictures(pptx, rep.get("pdf"), ids, vs)
+    jsave(os.path.join(w, "render_report.json"), rep)
     edit_log = [r for v in vs for r in v.get("ops", [])]
-    res, rows = editfinal.finalize_edit(w, out, case, cons, ev, ix, start, now_snap, touched, deleted, edit_log, vs, rep, before, load_state(w))
+    res, rows = editfinal.finalize_edit(w, out, case, cons, ev, ix, start, now_snap, touched, deleted,
+                                      edit_log, vs, rep, before, load_state(w), scope=scope)
     log(w, "edit-mode make: %d slides, status %s" % (now_snap["n_slides"], res["status"]))
     if quiet:
         P("  early-save: deck=%s status=%s (current edit version; result.json written)" % (pptx, res.get("status")))
@@ -677,6 +786,11 @@ def prepare_edit(a, inp, w, out, d, cons, env):
     jsave(os.path.join(w, "evidence.json"), ev)
     jsave(os.path.join(w, "constraints.json"), cons)
     snap = edit_init(w, d["starting_deck"])
+    scope = edit_scope(inp, w, snap)
+    if scope.protected:
+        P("protected original slides:", ", ".join(sorted(scope.protected, key=lambda sid: int(sid[1:]))))
+    for problem in scope.errors:
+        P("page scope error:", problem)
     if d.get("template") and d["template"] != d["starting_deck"]:
         try:
             import template as tpl
@@ -1143,6 +1257,8 @@ def make(a, quiet=False):
 
 def cmd_build(a):
     inp, w, out = dirs(a)
+    if get_mode(w) == "edit":
+        return make_edit(a)
     os.makedirs(out, exist_ok=True)
     do_build(w, out)
     return 0
@@ -1150,12 +1266,16 @@ def cmd_build(a):
 
 def cmd_render(a):
     inp, w, out = dirs(a)
+    if get_mode(w) == "edit":
+        return make_edit(a)
     do_render(w, out)
     return 0
 
 
 def cmd_finalize(a):
     inp, w, out = dirs(a)
+    if get_mode(w) == "edit":
+        return make_edit(a)
     do_finalize(w, out)
     return 0
 

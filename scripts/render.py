@@ -87,6 +87,101 @@ def _mu():
             return None
 
 
+def compare_pages(before_pdf, after_pdf, pairs, before_count, after_count):
+    """Compare actual PDF pages matched by original slide ID, independent of page order."""
+    results = {"pages": [], "error": None}
+    if not pairs:
+        return results
+    mu = _mu()
+    if not (mu and before_pdf and after_pdf):
+        results["error"] = "Both PDF exports are required to compare source pages"
+        return results
+    try:
+        with mu.open(before_pdf) as before, mu.open(after_pdf) as after:
+            if len(before) != before_count or len(after) != after_count:
+                results["error"] = "PDF page counts do not match the native slide order"
+                return results
+            for sid, source, target, can_renumber in pairs:
+                old = before[source - 1].get_pixmap(dpi=80, colorspace=mu.csRGB, alpha=False)
+                new = after[target - 1].get_pixmap(dpi=80, colorspace=mu.csRGB, alpha=False)
+                identical = (old.width, old.height, old.digest) == (new.width, new.height, new.digest)
+                status = "pass" if identical else "fail"
+                old_rect, new_rect = before[source - 1].rect, after[target - 1].rect
+                if not identical and source != target and can_renumber and old_rect == new_rect:
+                    # Accept review only when surface changes stay inside the
+                    # coordinates of a rendered number that follows page order.
+                    from PIL import Image, ImageChops
+                    size = (old.width, old.height)
+                    if size == (new.width, new.height):
+                        delta = ImageChops.difference(Image.frombytes("RGB", size, old.samples),
+                                                      Image.frombytes("RGB", size, new.samples)).getbbox()
+                        scale = 80 / 72
+                        old_numbers = [w for w in before[source - 1].get_text("words") if w[4] == str(source)]
+                        new_numbers = [w for w in after[target - 1].get_text("words") if w[4] == str(target)]
+                        if delta and any(abs(a[1] - b[1]) <= 2 and abs(a[2] - b[2]) <= 24
+                                         and min(a[0], b[0])*scale - 2 <= delta[0]
+                                         and min(a[1], b[1])*scale - 2 <= delta[1]
+                                         and max(a[2], b[2])*scale + 2 >= delta[2]
+                                         and max(a[3], b[3])*scale + 2 >= delta[3]
+                                         for a in old_numbers for b in new_numbers):
+                            status = "review"
+                results["pages"].append({"id": sid, "source_page": source, "output_page": target, "status": status})
+    except (OSError, RuntimeError, ValueError) as e:
+        results["error"] = "PDF comparison failed: %s" % str(e)[:160]
+    return results
+
+
+def check_replacement_pictures(pptx, pdf, ids, versions):
+    """Verify the final replacement media and its expected rectangle in the real PDF."""
+    import hashlib
+    from pptx import Presentation
+
+    edits = {(r["slide"], r.get("shape_id")): r for v in versions for r in v.get("ops", [])
+             if r["op"] == "replace_picture" and r.get("shape_id") and r["slide"] in ids}
+    if not edits:
+        return []
+    prs = Presentation(pptx)
+    mu = _mu()
+    try:
+        doc = mu.open(pdf) if pdf and mu else None
+    except (OSError, RuntimeError, ValueError):
+        doc = None
+    rows = []
+    try:
+        for (sid, shape_id), edit in edits.items():
+            index = ids.index(sid)
+            slide = prs.slides[index]
+            matches = [sh for sh in slide.shapes if sh.shape_id == shape_id and hasattr(sh, "image")]
+            row = {"id": sid, "shape_id": shape_id, "status": "fail"}
+            rows.append(row)
+            if len(matches) != 1:
+                row["detail"] = "replacement picture is missing or ambiguous in the delivered PPTX"
+                continue
+            shape = matches[0]
+            digest = hashlib.sha256(shape.image.blob).hexdigest()
+            if edit["after"] != "image " + digest or any(
+                    getattr(shape, "crop_" + side) for side in ("left", "right", "top", "bottom")):
+                row["detail"] = "replacement media hash or its zero-crop source rectangle changed"
+                continue
+            if doc is None or len(doc) != len(ids):
+                row.update(status="unverified", detail="replacement picture needs a corresponding PDF page")
+                continue
+            page = doc[index]
+            sx, sy = page.rect.width / prs.slide_width, page.rect.height / prs.slide_height
+            box = mu.Rect(0, 0, shape.width * sx, shape.height * sy) * mu.Matrix(shape.rotation)
+            offset = mu.Point((shape.left + shape.width / 2) * sx - (box.x0 + box.x1) / 2,
+                              (shape.top + shape.height / 2) * sy - (box.y0 + box.y1) / 2)
+            box += (offset.x, offset.y, offset.x, offset.y)
+            if any(all(abs(a - b) <= 2 for a, b in zip(box, item["bbox"])) for item in page.get_image_info()):
+                row.update(status="pass", detail="source media hash, full source rectangle and PDF image bounds match")
+            else:
+                row["detail"] = "rendered PDF has no image at the replacement picture bounds"
+    finally:
+        if doc is not None:
+            doc.close()
+    return rows
+
+
 def _norm_font(n):
     n = re.sub(r"^[A-Z]{6}\+", "", n or "")
     n = re.sub(r"[-_,](Regular|Bold|Italic|Oblique|Roman|Medium|Light|BoldItalic|MT|PS)\b", "", n, flags=re.I)
@@ -194,8 +289,9 @@ def check(pptx, pdf, outdir, dpi=80):
         if tested >= 3 and blank / tested >= 0.25:
             add("error", "GLYPH_BLANK", sid, "%d of %d words have no visible glyphs (missing font for e.g. %s)" % (blank, tested, ", ".join(sample)), words=sample)
         # blank slide
-        has_content = any(sh.has_text_frame and sh.text_frame.text.strip() for sh in sl.shapes) or any(sh.shape_type == 13 for sh in sl.shapes)
-        if ink_frac is not None and ink_frac < 0.004 and has_content:
+        has_content = any((sh.has_text_frame and sh.text_frame.text.strip()) or
+                          sh.shape_type == 13 or sh.has_chart or sh.has_table for sh in sl.shapes)
+        if ink_frac is not None and ink_frac < 0.004 and has_content and tested == blank:
             add("error", "BLANK_SLIDE", sid, "slide has content but the rendered page is blank")
         # pictures
         npics = sum(1 for sh in sl.shapes if sh.shape_type == 13)

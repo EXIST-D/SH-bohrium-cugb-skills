@@ -44,11 +44,19 @@ def time_plan(now, constraints):
             "note": "estimated from the speaker notes only; slides without notes are not counted"}
 
 
-def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, deleted, edit_log, versions, render_rep, before_png_dir, state, status_hint=None):
+def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, deleted, edit_log, versions, render_rep, before_png_dir, state, status_hint=None, scope=None):
     os.makedirs(out_dir, exist_ok=True)
     pptx = os.path.join(out_dir, "presentation.pptx")
     have = os.path.exists(pptx)
     pres = deck.source_preservation(start, now, touched, deleted) if have else {"violations": ["no deck"], "untouched_slides_identical": 0, "untouched_shapes_identical": 0, "untouched_shapes_checked": 0}
+    page_pixels = (render_rep or {}).get("page_preservation", {})
+    picture_checks = (render_rep or {}).get("picture_preservation", [])
+    pres["rendered_page_comparison"] = page_pixels
+    pres["replacement_pictures"] = picture_checks
+    scope = scope or deck.PageScope(constraints or {}, start)
+    scope_violations = scope.audit(start, now)
+    pres["protected_original_pages"] = [s["id"] for s in start["slides"] if s["id"] in scope.protected]
+    pres["protected_page_violations"] = scope_violations
     diff = deck.text_diff(start, now) if have else []
     # ---- diff.md
     with open(os.path.join(out_dir, "diff.md"), "w", encoding="utf-8") as fh:
@@ -85,13 +93,21 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     cited = {}
     for r in edit_log:
         cited.setdefault(r["slide"], set()).update(r.get("anchors", []))
+    chart_updates = {(r["slide"], r["shape_id"]): r["chart_data"] for r in edit_log if r.get("chart_data")}
+    chart_matches = []
     status_of = {}
     for r in diff:
         status_of[r["id"]] = r["change"]
     rows = []
     for s in now["slides"]:
         rows.append({"slide": s["n"], "id": s["id"], "status": status_of.get(s["id"], "unchanged"), "title": s["title"], "layout": s["layout"], "sources_cited_by_edits": sorted(cited.get(s["id"], [])),
-                     "evidence": [fin.locate(ix, a) for a in sorted(cited.get(s["id"], []))] if ix else [], "notes_in_file": bool(s["notes"])})
+                     "evidence": [fin.locate(ix, a) for a in sorted(cited.get(s["id"], []))] if ix else [], "notes_in_file": bool(s["notes"]),
+                     "chart_data": [data for (sid, _), data in chart_updates.items() if sid == s["id"]]})
+        by_shape = {sh["id"]: sh for sh in s["shapes"]}
+        for data in rows[-1]["chart_data"]:
+            current = by_shape.get(data["shape_id"], {})
+            matches = current.get("chart_values") == data["values"] and current.get("workbook_sha256") == data["workbook_sha256"]
+            chart_matches.append((s["id"], data["shape_id"], matches))
     mp = os.path.join(out_dir, "slide_evidence_map.json")
     with open(mp, "w", encoding="utf-8") as fh:
         json.dump({"schema": "deck-edit-ledger/evidence-map/1", "slides": rows, "source_preservation": pres}, fh, ensure_ascii=False, indent=1)
@@ -118,8 +134,38 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     def add(name, status, detail=""):
         checks.append({"check": name, "status": status, "detail": detail})
     add("starting_deck_opened", "pass" if start and start.get("n_slides") else "fail", "%s slides in the starting deck" % (start or {}).get("n_slides"))
-    add("untouched_content_identical_to_start", "pass" if not pres["violations"] else "fail", "%d untouched slides and %d untouched shapes (of %d checked) have the same XML as the starting deck%s" % (
+    add("untouched_content_identical_to_start", "pass" if not pres["violations"] else "fail", "%d untouched slides and %d untouched shapes (of %d checked) retain their native objects and related parts%s" % (
         pres["untouched_slides_identical"], pres["untouched_shapes_identical"], pres["untouched_shapes_checked"], ("; violations: " + " | ".join(pres["violations"][:3])) if pres["violations"] else ""))
+    if scope.protected or scope_violations:
+        add("protected_pages_preserved", "fail" if scope_violations else "pass",
+            "; ".join(scope_violations) or ", ".join(pres["protected_original_pages"]))
+    for name, selected in (("untouched_pages_pixel_identical", [row for row in page_pixels.get("pages", [])]),
+                           ("protected_pages_pixel_identical", [row for row in page_pixels.get("pages", []) if row["id"] in scope.protected])):
+        if name == "protected_pages_pixel_identical" and not scope.protected:
+            continue
+        failed = [row["id"] for row in selected if row["status"] == "fail"]
+        review = [row["id"] for row in selected if row["status"] == "review"]
+        if failed:
+            add(name, "fail", "Rendered pixels differ for " + ", ".join(failed))
+        elif review:
+            add(name, "review", "Pixel differences on reordered pages with native slide-number fields: " + ", ".join(review))
+        elif page_pixels.get("error"):
+            add(name, "unverified", page_pixels["error"])
+        elif selected:
+            add(name, "pass", "%d source page(s) matched by stable ID" % len(selected))
+        else:
+            add(name, "unverified", "No surviving pages to compare")
+    if picture_checks:
+        flagged = [r for r in picture_checks if r["status"] != "pass"]
+        status = "fail" if any(r["status"] == "fail" for r in flagged) else "unverified" if flagged else "pass"
+        add("replacement_pictures_verified", status, "; ".join(
+            "%s shape #%d: %s" % (r["id"], r["shape_id"], r["detail"]) for r in flagged)
+            or "%d replacement(s) retain the complete source image and render inside the intended box" % len(picture_checks))
+    if chart_matches:
+        flagged = ["%s shape #%d" % (sid, shape_id) for sid, shape_id, ok in chart_matches if not ok]
+        add("native_chart_data_verified", "fail" if flagged else "pass",
+            "Chart cache or embedded workbook changed after the sourced update: " + ", ".join(flagged) if flagged
+            else "%d editable chart(s) retain the sourced values and workbook" % len(chart_matches))
     add("facts_preserved_or_declared", "fail" if has("FACT_DROPPED") else "pass", "; ".join("%s: %s" % (i["slide"], i["msg"][:90]) for i in has("FACT_DROPPED")[:3]))
     add("new_numbers_have_a_source", "fail" if (has("NUMBER_UNSOURCED") or has("BAD_ANCHOR")) else "pass", "; ".join("%s: %s" % (i["slide"], i["msg"][:90]) for i in (has("NUMBER_UNSOURCED") + has("BAD_ANCHOR"))[:3]))
     add("required_terms_kept", "fail" if has("TERM_MISSING") else "pass")
@@ -168,6 +214,10 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         if i["level"] in ("error", "warn"):
             exceptions.append("[%s] %s slide %s (%s): %s" % (i["level"], i["code"], i["slide"], i["op"], i["msg"]))
     exceptions += ["[preservation] " + v for v in pres["violations"]]
+    exceptions += ["[page scope] " + v for v in scope_violations]
+    exceptions += ["[preservation] " + c["detail"] for c in checks if (
+        c["check"].endswith("_pixel_identical") and c["status"] in ("fail", "review") or
+        c["check"] in ("replacement_pictures_verified", "native_chart_data_verified") and c["status"] != "pass")]
     exceptions += ["[op failed] " + f for f in failed]
     exceptions += ["[op rejected, %s] %s on %s: %s" % (resolution(r), r["op"], r["slide"], "; ".join("%s %s" % (i["code"], i["msg"][:80]) for i in r["issues"] if i["level"] == "error")) for r in rej]
     if render_rep:
@@ -200,30 +250,11 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         "export_artifact": {"pdf": (render_rep or {}).get("pdf"), "preview_png_dir": os.path.join(out_dir, "preview") if render_rep and render_rep.get("pages") else None, "before_png_dir": before_png_dir, "pages": (render_rep or {}).get("pages"),
                             "renderer": (render_rep or {}).get("version"), "fonts_rendered": (render_rep or {}).get("fonts_rendered"), "fonts_requested": (render_rep or {}).get("fonts_requested"), "rendered": bool(render_rep and render_rep.get("pages"))},
         "content_map": {"file": mp, "markdown": os.path.join(out_dir, "slide_evidence_map.md"), "diff": os.path.join(out_dir, "diff.md"), "source_preservation": {k: v for k, v in pres.items() if k != "violations"},
-                        "slides": [{"slide": r["slide"], "id": r["id"], "status": r["status"], "title": r["title"], "sources": r["sources_cited_by_edits"]} for r in rows]},
+                        "slides": [{"slide": r["slide"], "id": r["id"], "status": r["status"], "title": r["title"],
+                                    "sources": r["sources_cited_by_edits"], "chart_data": r["chart_data"]} for r in rows]},
         "compliance_checks": checks, "exceptions": exceptions,
     }
-    fields = fin.contract_fields(case)
-    res, unfilled = {}, []
-    for f in fields:
-        if f in values:
-            res[f] = values[f]
-            continue
-        wd = set(re.split(r"[^a-z]+", f.lower()))
-        if wd & {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}:
-            res[f] = values["exceptions"]
-        elif wd & {"evidence", "map", "mapping", "content", "provenance"}:
-            res[f] = values["content_map"]
-        elif wd & {"render", "export", "pdf", "preview"}:
-            res[f] = values["export_artifact"]
-        elif wd & {"compliance", "checks", "check", "validation"}:
-            res[f] = values["compliance_checks"]
-        elif wd & {"editable", "pptx", "deck", "presentation", "source"}:
-            res[f] = values["editable_source"]
-        else:
-            res[f] = None
-            unfilled.append(f)
-    res.setdefault("case_id", case_id)
+    res, unfilled = fin.apply_contract(case, values)
     res["_meta"] = {"tool": "deck-edit-ledger", "mode": "edit", "unfilled_fields": unfilled, "records": {"change_log": os.path.join(out_dir, "change_log.md"), "version_history": os.path.join(out_dir, "version_history.json"),
                     "diff": os.path.join(out_dir, "diff.md"), "claim_source_map": mp, "time_plan": os.path.join(out_dir, "time_plan.md"), "plan": os.path.join(out_dir, "plan.json")},
                     "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "elapsed_s": (state or {}).get("elapsed_s")}

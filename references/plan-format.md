@@ -59,3 +59,5 @@ notes: 指着技术路线图从上到下讲三路输入如何汇合。这是示�
 transition: 接下来看在测试集上的效果。
 ===
 ```
+
+For a one- to three-slide workorder, combine story roles across slide content and notes. Include a research slide and keep its material claims anchored. The deliverable is checked against the requested slide count.

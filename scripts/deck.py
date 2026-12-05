@@ -3,14 +3,18 @@
 inspect(path)      slides -> shapes (kind, text paragraphs, geometry, fingerprint of the XML), notes, layout
 Editor             ops that keep the deck's own master / layouts / formatting: set_title, set_text, set_bullets, set_notes, delete_slide, move_slide,
                    duplicate_slide, insert_slide, replace_picture; every op returns a record (before / after / reason / anchors / fact checks)
-source_preservation(start, now, touched)   slides and shapes nobody asked to change must be byte-identical (canonical XML hash)
+source_preservation(start, now, touched, deleted)   compare native objects, referenced parts, slide properties and notes
 Needs python-pptx + lxml. Nothing here calls a model.
 """
 from __future__ import annotations
 
 import copy
+import csv
 import difflib
 import hashlib
+import io
+import json
+import math
 import os
 import re
 import sys
@@ -27,9 +31,104 @@ def q(tag):
     return "{%s}%s" % (NSMAP[ns], t)
 
 
+def copy_slide_content(source, target, copy_parts, slide_parts):
+    """Copy a slide/notes tree and rebind every Office relationship it references."""
+    root = copy.deepcopy(source._element)
+    mapped = {}
+    for node in root.iter():
+        for name, rid in list(node.attrib.items()):
+            if not name.startswith("{%s}" % NSMAP["r"]) or not rid:
+                continue
+            if rid not in mapped:
+                rel = source.part.rels[rid]
+                if rel.is_external:
+                    other = rel.target_ref
+                elif rel.reltype.rsplit("/", 1)[-1] == "chart":
+                    other = copy_parts(rel.target_part)
+                else:
+                    other = slide_parts.get(rel.target_part, rel.target_part)
+                mapped[rid] = target.part.relate_to(other, rel.reltype, rel.is_external)
+            node.set(name, mapped[rid])
+    target._element.attrib.clear()
+    target._element.attrib.update(root.attrib)
+    target._element[:] = list(root)
+
+
+def chart_part_copier(package):
+    """Allocate independent chart and workbook parts for a duplicated slide."""
+    from pptx.opc.packuri import PackURI
+    from pptx.oxml import parse_xml
+
+    taken = {part.partname for part in package.iter_parts()}
+    copied = {}
+
+    def clone(part):
+        if part.partname in copied:
+            return copied[part.partname]
+        stem, suffix = os.path.splitext(part.partname)
+        name, index = part.partname, 1
+        while name in taken:
+            name = PackURI("%s-copy%d%s" % (stem, index, suffix))
+            index += 1
+        taken.add(name)
+        new = type(part).load(name, part.content_type, package, part.blob)
+        copied[part.partname] = new
+        for rel in part.rels.values():
+            if not rel.is_external:
+                kind = rel.reltype.rsplit("/", 1)[-1]
+                if kind not in {"package", "image", "chartUserShapes", "chartStyle", "chartColorStyle", "themeOverride", "theme"}:
+                    raise ValueError("Cannot duplicate chart dependency %s" % kind)
+                clone(rel.target_part)
+        new.rels.load_from_xml(name.baseURI, parse_xml(part.rels.xml), copied)
+        return new
+
+    return clone
+
+
 def fp(el):
     from lxml import etree
     return hashlib.sha256(etree.tostring(el, method="c14n")).hexdigest()[:16]
+
+
+class NativeFingerprints:
+    """Fingerprint related content without using mutable ZIP part names as identity."""
+
+    def __init__(self, slide_ids):
+        self.slide_ids = slide_ids
+        self.parts = {}
+
+    def relationship(self, rel, visiting):
+        kind = rel.reltype.rsplit("/", 1)[-1]
+        if rel.is_external:
+            value = rel.target_ref
+        elif kind == "slide":
+            value = self.slide_ids.get(rel.target_part, "(not in slide order)")
+        else:
+            value = self.part(rel.target_part, visiting)
+        return (rel.reltype, rel.is_external, value)
+
+    def part(self, part, visiting=frozenset()):
+        if part in visiting:
+            return "(cyclic relationship)"
+        key = (part, visiting)
+        if key not in self.parts:
+            # Master-to-layout backreferences are a catalog. Each slide fingerprints
+            # its actual layout and that layout's master/theme independently.
+            rels = [(rid, self.relationship(rel, visiting | {part}))
+                    for rid, rel in sorted(part.rels.items())
+                    if not rel.reltype.endswith("/slideLayout") or not
+                    part.content_type.endswith(".slideMaster+xml")]
+            digest = hashlib.sha256(part.blob)
+            digest.update(repr(rels).encode())
+            self.parts[key] = digest.hexdigest()
+        return self.parts[key]
+
+    def element(self, element, part):
+        names = {value for node in element.iter() for attr, value in node.attrib.items()
+                 if attr.startswith("{%s}" % NSMAP["r"]) and value}
+        rels = [(rid, self.relationship(part.rels[rid], frozenset())
+                 if rid in part.rels else "(missing relationship)") for rid in sorted(names)]
+        return hashlib.sha256(repr((fp(element), rels)).encode()).hexdigest()
 
 
 def _ph_name(sh):
@@ -81,8 +180,9 @@ def slide_text(sl):
     return "\n".join(x["text"] for sh in sl.shapes if sh.has_text_frame and shape_kind(sh) != "footer" for x in shape_paras(sh) if x["text"].strip())
 
 
-def inspect_slide(sl, n, sid):
+def inspect_slide(sl, n, sid, native=None):
     from template import effective_box
+    native = native or NativeFingerprints({sl.part: sid})
     shapes = []
     for sh in sl.shapes:
         kind = shape_kind(sh)
@@ -91,27 +191,56 @@ def inspect_slide(sl, n, sid):
             geom = [int(v) for v in effective_box(sl, sh)]
         except Exception:
             pass
-        d = {"id": sh.shape_id, "key": skey(sh), "name": sh.name, "kind": kind, "paras": shape_paras(sh), "geom": geom, "fp": fp(sh._element)}
+        d = {"id": sh.shape_id, "key": skey(sh), "name": sh.name, "kind": kind, "paras": shape_paras(sh), "geom": geom,
+             "fp": native.element(sh._element, sl.part)}
         if kind == "table":
             d["cells"] = [[c.text for c in r.cells] for r in sh.table.rows]
+        if kind == "chart":
+            chart = sh.chart
+            d["chart_values"] = chart_values(chart)
+            workbook = next((rel.target_part for rel in chart.part.rels.values()
+                             if not rel.is_external and rel.reltype.endswith("/package")
+                             and rel.target_part.content_type.endswith("spreadsheetml.sheet")), None)
+            d["workbook_sha256"] = hashlib.sha256(workbook.blob).hexdigest() if workbook else None
         if kind == "picture":
             try:
                 d["image_sha"] = hashlib.sha256(sh.image.blob).hexdigest()[:12]
             except Exception:
                 pass
         shapes.append(d)
-    notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
+    notes_slide = sl.notes_slide if sl.has_notes_slide else None
+    notes = notes_slide.notes_text_frame.text if notes_slide and notes_slide.notes_text_frame else ""
+    notes_fp = native.part(notes_slide.part) if notes_slide else None
     title = next((x["paras"][0]["text"] for x in shapes if x["kind"] == "title" and x["paras"]), "")
-    return {"n": n, "id": sid, "layout": sl.slide_layout.name, "title": title, "shapes": shapes, "notes": notes, "notes_fp": fp(sl.notes_slide._element) if sl.has_notes_slide else None,
-            "fp": hashlib.sha256(("".join(s["fp"] for s in shapes) + (notes or "")).encode()).hexdigest()[:16]}
+    shell = copy.deepcopy(sl._element)
+    tree = shell.find(".//" + q("p:spTree"))
+    for element in list(tree):
+        if element.tag not in (q("p:nvGrpSpPr"), q("p:grpSpPr"), q("p:extLst")):
+            tree.remove(element)
+    layout_fp = native.part(sl.slide_layout.part)
+    shell_fp = native.element(shell, sl.part)
+    slide_fp = hashlib.sha256(repr((shell_fp, layout_fp, notes_fp, [s["fp"] for s in shapes])).encode()).hexdigest()
+    number_field_tag = q("a:fld")
+    inherited = (sl, sl.slide_layout, sl.slide_layout.slide_master)
+    has_live_number = any(node.get("type", "").lower() == "slidenum"
+                          for item in inherited for node in item._element.iter(number_field_tag))
+    return {"n": n, "id": sid, "layout": sl.slide_layout.name, "title": title, "shapes": shapes,
+            "notes": notes, "notes_fp": notes_fp, "layout_fp": layout_fp, "shell_fp": shell_fp,
+            "has_live_number": has_live_number, "fp": slide_fp}
 
 
 def inspect(path, ids=None):
     from pptx import Presentation
-    prs = Presentation(path)
+    return inspect_prs(Presentation(path), os.path.basename(path), ids)
+
+
+def inspect_prs(prs, file_name, ids=None):
     ids = ids or ["s%d" % (i + 1) for i in range(len(prs.slides))]
-    slides = [inspect_slide(sl, i + 1, ids[i]) for i, sl in enumerate(prs.slides)]
-    return {"file": os.path.basename(path), "slide_w": int(prs.slide_width), "slide_h": int(prs.slide_height), "n_masters": len(prs.slide_masters), "layouts": [l.name for l in prs.slide_layouts],
+    if len(prs.slides) != len(ids):
+        raise ValueError("stable slide IDs do not match the native slide count")
+    native = NativeFingerprints({sl.part: sid for sl, sid in zip(prs.slides, ids)})
+    slides = [inspect_slide(sl, i + 1, ids[i], native) for i, sl in enumerate(prs.slides)]
+    return {"file": file_name, "fingerprint_version": 2, "slide_w": int(prs.slide_width), "slide_h": int(prs.slide_height), "n_masters": len(prs.slide_masters), "layouts": [l.name for l in prs.slide_layouts],
             "n_slides": len(slides), "slides": slides}
 
 
@@ -166,6 +295,59 @@ def facts_check(before, after, op, ix=None):
     return issues
 
 
+def chart_values(chart):
+    return [{"name": series.name, "values": list(series.values)} for series in chart.series]
+
+
+def read_chart_csv(file_path, category_header, series_mapping):
+    with open(file_path, encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, strict=True)
+        headers = [category_header, *series_mapping.values()]
+        if not reader.fieldnames or len(reader.fieldnames) != len(set(reader.fieldnames)) or not set(headers) <= set(reader.fieldnames):
+            raise ValueError("CSV needs unique headers for the category and every mapped series")
+        rows = []
+        categories = set()
+        for row in reader:
+            line = reader.line_num
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError("CSV line %d has a different length from its header" % line)
+            category = row[category_header].strip()
+            if not category or category in categories:
+                raise ValueError("CSV line %d has a blank or duplicate category" % line)
+            try:
+                values = [float(row[field]) for field in series_mapping.values()]
+            except ValueError as e:
+                raise ValueError("CSV line %d has a missing or nonnumeric series value" % line) from e
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError("CSV line %d contains a nonfinite value" % line)
+            categories.add(category)
+            rows.append({"line": line, "category": category, "values": values})
+    if not rows:
+        raise ValueError("CSV contains no data rows")
+    return rows
+
+
+def chart_update_data(rows, names, formats):
+    from pptx.chart.data import CategoryChartData
+    from xlsxwriter import Workbook
+
+    class CsvChartData(CategoryChartData):
+        @property
+        def xlsx_blob(self):
+            # The chart formulas refer to Sheet1. Store labels as literal
+            # text in the native workbook, including labels beginning with '='.
+            buf = io.BytesIO()
+            with Workbook(buf, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}) as book:
+                self._workbook_writer._populate_worksheet(book, book.add_worksheet("Sheet1"))
+            return buf.getvalue()
+
+    data = CsvChartData()
+    data.categories = [r["category"] for r in rows]
+    for i, name in enumerate(names):
+        data.add_series(name, [r["values"][i] for r in rows], number_format=formats[i])
+    return data
+
+
 def overflow_risk(shape, paras, default_pt=18.0):
     """rough check with the build module's text measurement; the render check is the real one"""
     try:
@@ -193,7 +375,7 @@ class Editor:
         from pptx import Presentation
         self.prs = Presentation(path)
         self.ids = list(ids)
-        self.new_counter = sum(1 for i in self.ids if i.startswith("n"))
+        self.new_counter = max((int(sid[1:]) for sid in self.ids if re.fullmatch(r"n[0-9]+", sid)), default=0)
         self.touched = {}  # slide id -> set of shape ids (None = whole slide)
         self.records = []
 
@@ -241,7 +423,7 @@ class Editor:
             for sh in shapes:
                 if str(sh.shape_id) == spec[1:]:
                     return sh
-        kinds = {"title": ("title",), "body": ("body", "text"), "subtitle": ("subtitle",), "picture": ("picture",), "table": ("table",)}
+        kinds = {"title": ("title",), "body": ("body", "text"), "subtitle": ("subtitle",), "picture": ("picture",), "table": ("table",), "chart": ("chart",)}
         if spec in kinds:
             for k in kinds[spec]:
                 for sh in shapes:
@@ -500,6 +682,8 @@ class Editor:
 
     # -- structure
     def delete_slide(self, sid, op):
+        if len(self.ids) == 1:
+            raise ValueError("a presentation needs at least one slide; insert a replacement first")
         i = self.idx(sid)
         lst = self.prs.slides._sldIdLst
         sld = lst[i]
@@ -531,25 +715,18 @@ class Editor:
         src = self.slide(sid)
         self.renumber()
         new = self.prs.slides.add_slide(src.slide_layout)
-        for sh in list(new.shapes):
-            sh._element.getparent().remove(sh._element)
-        for sh in src.shapes:
-            el = copy.deepcopy(sh._element)
-            for blip in el.iter(q("a:blip")):
-                rid = blip.get(q("r:embed"))
-                if rid:
-                    part = src.part.related_part(rid)
-                    blip.set(q("r:embed"), new.part.relate_to(part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"))
-            new.shapes._spTree.append(el)
+        copy_parts = chart_part_copier(self.prs.part.package)
+        slide_parts = {src.part: new.part}
+        copy_slide_content(src, new, copy_parts, slide_parts)
         if src.has_notes_slide:
-            new.notes_slide.notes_text_frame.text = src.notes_slide.notes_text_frame.text
+            source_notes, target_notes = src.notes_slide, new.notes_slide
+            slide_parts[source_notes.part] = target_notes.part
+            copy_slide_content(source_notes, target_notes, copy_parts, slide_parts)
         self.new_counter += 1
         nid = "n%d" % self.new_counter
         self.ids.append(nid)
         rec = self._rec("duplicate_slide", nid, shape="-", before="copy of %s" % sid, after=slide_text(new)[:200], reason=op.get("reason", ""), anchors=[])
         self.touch(nid, None)
-        if any(shape_kind(sh) == "chart" for sh in src.shapes):
-            rec["issues"].append({"level": "warn", "code": "CHART_NOT_COPIED", "msg": "the slide has a chart: charts are not duplicated"})
         if op.get("after"):
             self.move_slide(nid, after=op["after"], op=op)
         return rec
@@ -678,28 +855,107 @@ class Editor:
 
     def replace_picture(self, sid, shape_spec, file_path, op):
         from pptx.util import Emu
-        from PIL import Image
         sl = self.slide(sid)
         sh = self.shape(sl, shape_spec or "picture")
-        if shape_kind(sh) != "picture":
+        if shape_kind(sh) != "picture" or not hasattr(sh, "image"):
             raise KeyError("shape '%s' is not a picture" % sh.name)
-        before = "image %s" % hashlib.sha256(sh.image.blob).hexdigest()[:12]
+        old_image = hashlib.sha256(sh.image.blob).hexdigest()
         L, T, W, H = sh.left, sh.top, sh.width, sh.height
         image_part, rid = sl.part.get_or_add_image_part(file_path)
         blip = sh._element.find(".//" + q("a:blip"))
         blip.set(q("r:embed"), rid)
-        with Image.open(file_path) as im:
-            iw, ih = im.size
+        # Replace the visible contents of the slot. The new source can already
+        # be a cropped figure panel, so it must not inherit the old source clip.
+        blip.attrib.pop(q("r:link"), None)
+        source_rect = sh._element.find(".//" + q("a:srcRect"))
+        if source_rect is not None:
+            source_rect.getparent().remove(source_rect)
+        iw, ih = image_part.image.size
         sc = min(W / iw, H / ih)
-        w, h = int(iw * sc), int(ih * sc)
+        w, h = max(1, round(iw * sc)), max(1, round(ih * sc))
         sh.left, sh.top, sh.width, sh.height = Emu(int(L + (W - w) // 2)), Emu(int(T + (H - h) // 2)), Emu(w), Emu(h)
         if op.get("alt"):
             sh._element.nvPicPr.cNvPr.set("descr", op["alt"][:250])
         self.touch(sid, skey(sh))
-        rec = self._rec("replace_picture", sid, shape=sh.name, before=before, after="image %s" % hashlib.sha256(open(file_path, "rb").read()).hexdigest()[:12], reason=op.get("reason", ""), anchors=op.get("anchors", []))
+        new_image = hashlib.sha256(image_part.blob).hexdigest()
+        rec = self._rec("replace_picture", sid, shape=sh.name, shape_id=sh.shape_id,
+                        before="image " + old_image, after="image " + new_image,
+                        reason=op.get("reason", ""), anchors=op.get("anchors", []))
         if not op.get("reason"):
             rec["issues"].append({"level": "warn", "code": "NO_REASON", "msg": "say why the picture was replaced (reason:)"})
         return rec
+
+    def replace_chart_data(self, sid, file_path, op):
+        from pptx.enum.chart import XL_CHART_TYPE as CT
+        from pptx.oxml.ns import qn
+
+        if not re.fullmatch(r"#\d+", op["shape"]):
+            raise ValueError("replace_chart_data requires an exact chart shape ID, e.g. #4")
+        slide = self.slide(sid)
+        matches = [sh for sh in slide.shapes if str(sh.shape_id) == op["shape"][1:]]
+        if len(matches) != 1 or not matches[0].has_chart:
+            raise ValueError("chart ID must identify one top-level native chart")
+        sh = matches[0]
+        chart = sh.chart
+        record = self._rec("replace_chart_data", sid, shape=sh.name, shape_id=sh.shape_id,
+                           reason=op["reason"], anchors=op["anchors"])
+        native = NativeFingerprints({sl.part: slide_id for sl, slide_id in zip(self.prs.slides, self.ids)})
+        old_fp = native.element(sh._element, slide.part)
+        if op["expect"] != old_fp:
+            record["issues"].append({"level": "error", "code": "CHART_CHANGED",
+                                     "msg": "expect: must equal the current chart shape fp. Inspect the source/version first."})
+            return record
+        supported = {CT.COLUMN_CLUSTERED, CT.BAR_CLUSTERED, CT.LINE, CT.LINE_MARKERS}
+        if len(chart.plots) != 1 or chart.chart_type not in supported or chart._chartSpace.xpath(
+                ".//c:dateAx | .//c:multiLvlStrRef | .//c:errBars | .//c:trendline | .//c:dPt | .//c:dLbl"):
+            raise ValueError("chart needs one simple bar, column, or line plot without per-point overrides")
+        if any(rel.is_external for rel in chart.part.rels.values()):
+            raise ValueError("linked chart dependencies need a separately authorized manual edit")
+        if not op["reason"]:
+            record["issues"].append({"level": "error", "code": "NO_REASON", "msg": "cite why the sourced series values are changing"})
+            return record
+        mapping = json.loads(op["series"])
+        before = chart_values(chart)
+        names = [s["name"] for s in before]
+        if not isinstance(mapping, dict) or not names or len(names) != len(set(names)) or set(names) != set(mapping) or not all(
+                isinstance(column, str) and column for column in mapping.values()):
+            raise ValueError("series: must map each existing series name to a CSV column in one JSON object")
+        mapping = {name: mapping[name] for name in names}
+        rows = read_chart_csv(file_path, op["category"], mapping)
+        axis = chart.value_axis
+        low, high = axis.minimum_scale, axis.maximum_scale
+        values = [val for row in rows for val in row["values"]]
+        log_axis = bool(axis._element.xpath("./c:scaling/c:logBase"))
+        if (low is not None and min(values) < low or high is not None and max(values) > high
+                or log_axis and min(values) <= 0):
+            record["issues"].append({"level": "error", "code": "CHART_AXIS_RANGE",
+                                     "msg": "CSV values (%g to %g) cannot be shown on the existing axis (%s to %s%s)."
+                                            % (min(values), max(values), low, high, ", logarithmic" if log_axis else "")})
+            return record
+        formats = [next((n.text for n in s._element.xpath(".//c:numCache/c:formatCode")), "General") or "General"
+                   for s in chart.series]
+        # Chart parts and embedded workbooks may be shared by even distant slides.
+        # Copy both then bind the selected graphic frame to the independent chart.
+        chart_part = chart_part_copier(slide.part.package)(chart.part)
+        chart_ref = sh._element.find(".//" + qn("c:chart"))
+        rid = chart_ref.get(q("r:id"))
+        chart_ref.set(q("r:id"), slide.part.relate_to(chart_part, slide.part.rels[rid].reltype))
+        if not any(node.get(q("r:id")) == rid for node in slide._element.iter()):
+            slide.part.drop_rel(rid)
+        chart_part.chart.replace_data(chart_update_data(rows, names, formats))
+        after = chart_values(chart_part.chart)
+        if after != [{"name": name, "values": [r["values"][i] for r in rows]} for i, name in enumerate(names)]:
+            raise ValueError("chart XML cache did not match the CSV")
+        updated_shape = self.shape(slide, op["shape"])
+        self.touch(sid, skey(updated_shape))
+        workbook_hash = hashlib.sha256(chart_part.chart_workbook.xlsx_part.blob).hexdigest()
+        with open(file_path, "rb") as stream:
+            source_hash = hashlib.sha256(stream.read()).hexdigest()
+        record.update(before=str(before), after=str(after), chart_data={
+            "file": op["file"], "sha256": source_hash, "category": op["category"], "series": mapping, "rows": rows,
+            "previous_shape_fp": old_fp, "shape_fp": native.element(updated_shape._element, slide.part),
+            "workbook_sha256": workbook_hash, "values": after, "shape_id": updated_shape.shape_id})
+        return record
 
     def save(self, path):
         self.renumber()
@@ -707,10 +963,63 @@ class Editor:
 
 
 # ------------------------------------------------------------------------------------------------ preservation
+class PageScope:
+    """Page references use source IDs. Explicit locks also preserve page positions."""
+
+    def __init__(self, constraints, start):
+        self.positions = {slide["id"]: slide["n"] for slide in start["slides"]}
+        self.errors = []
+        restrictions = {}
+        for key in ("locked_pages", "editable_pages"):
+            if key not in constraints:
+                continue
+            values = constraints[key]
+            if type(values) is not list:
+                self.errors.append("%s must be a list of original page numbers or stable IDs" % key)
+                continue
+            restrictions[key] = set()
+            for value in values:
+                if type(value) is int or (isinstance(value, str) and value.isdecimal()):
+                    value = "s" + str(value)
+                if not isinstance(value, str) or value not in self.positions:
+                    self.errors.append("%s contains an invalid original page: %r" % (key, value))
+                    continue
+                restrictions[key].add(value)
+        self.locked = restrictions.get("locked_pages", set())
+        editable = restrictions.get("editable_pages", self.positions)
+        self.protected = self.locked | (set(self.positions) - set(editable))
+
+    def rejection(self, op):
+        if op["op"] == "abandon":
+            return None
+        if self.errors:
+            return {"level": "error", "code": "INVALID_PAGE_SCOPE", "msg": "; ".join(self.errors)}
+        if op["op"] in {"duplicate_slide", "insert_slide"}:
+            return None  # these add a page, and the fixed slots are checked after insertion
+        if op["slide"] in self.protected:
+            return {"level": "error", "code": "PAGE_PROTECTED",
+                    "msg": "%s is outside the authorized edit scope" % op["slide"]}
+        return None
+
+    def shifted_locked_pages(self, ids):
+        return [sid for sid in self.positions if sid in self.locked and
+                (self.positions[sid] > len(ids) or ids[self.positions[sid] - 1] != sid)]
+
+    def audit(self, start, now):
+        after = {slide["id"]: slide for slide in now["slides"]}
+        violations = ["%s was deleted or its native content changed" % slide["id"]
+                      for slide in start["slides"] if slide["id"] in self.protected and
+                      after.get(slide["id"], {}).get("fp") != slide["fp"]]
+        violations.extend("%s changed its locked position" % sid for sid in self.shifted_locked_pages(list(after)))
+        return self.errors + violations
+
+
 def source_preservation(start, now, touched, deleted):
-    """slides / shapes that no op touched must have the same canonical XML as in the starting deck"""
+    """Check unchanged native objects and their referenced parts against the source."""
     by_now = {s["id"]: s for s in now["slides"]}
     viol, same_slides, same_shapes, checked_shapes = [], 0, 0, 0
+    if (start["slide_w"], start["slide_h"]) != (now["slide_w"], now["slide_h"]):
+        viol.append("presentation canvas dimensions changed")
     for s in start["slides"]:
         cur = by_now.get(s["id"])
         if cur is None:
@@ -726,7 +1035,12 @@ def source_preservation(start, now, touched, deleted):
             continue
         if None in t:
             continue
+        if s.get("layout_fp") != cur.get("layout_fp") or s.get("shell_fp") != cur.get("shell_fp"):
+            viol.append("slide %s: inherited layout or slide properties changed" % s["id"])
         by_sh = {x["key"]: x for x in cur["shapes"]}
+        before_keys = [sh["key"] for sh in s["shapes"]]
+        if list(by_sh) != before_keys:
+            viol.append("slide %s: source shape membership or stacking order changed" % s["id"])
         for sh in s["shapes"]:
             if sh["key"] in t:
                 continue
@@ -738,7 +1052,7 @@ def source_preservation(start, now, touched, deleted):
                 same_shapes += 1
             else:
                 viol.append("slide %s: shape '%s' changed but was not edited" % (s["id"], sh["name"]))
-        if "notes" not in t and s["notes_fp"] and cur["notes_fp"] != s["notes_fp"]:
+        if "notes" not in t and cur["notes_fp"] != s["notes_fp"]:
             viol.append("slide %s: notes changed but were not edited" % s["id"])
     return {"violations": viol, "untouched_slides_identical": same_slides, "untouched_shapes_identical": same_shapes, "untouched_shapes_checked": checked_shapes}
 
@@ -771,4 +1085,6 @@ def slide_text_of(s):
             items.extend(p["text"] for p in sh["paras"] if p["text"].strip())
         elif sh["kind"] == "table":
             items.extend(" | ".join(row) for row in sh["cells"])
+        elif sh["kind"] == "chart":
+            items.extend("%s: %s" % (s["name"], s["values"]) for s in sh.get("chart_values", []))
     return " / ".join(items)

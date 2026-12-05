@@ -44,7 +44,7 @@ Missing material, undeterminable content and run failures are reported separatel
 | no paper in the input | edits can keep and reword existing text; every number you add is reported as unsourced (NUMBER_UNSOURCED) |
 | the paper cannot be read | same, plus a note in `exceptions` |
 | a target template is supplied as well | the deck's own master is used; missing layout names are reported |
-| the slide has a chart | text edits are fine; `duplicate_slide` copies everything but the chart (warning) |
+| the slide contains a complex chart | targeted text edits are supported. `duplicate_slide` copies supported chart parts and workbooks. `replace_chart_data` supports simple category charts with a supplied CSV. Other chart structures need individual review. |
 | python-pptx hides a slide part rename | handled: slide parts are renumbered and relationship caches cleared after structural edits |
 | an edit would drop numbers | refused unless `drop:` lists them; the deck is left as it was |
 | the task asks for an exact slide count | `slide_count_matches_workorder` fails until the deck matches |

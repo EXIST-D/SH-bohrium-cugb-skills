@@ -61,6 +61,29 @@ The old phrase must occur exactly once in that paragraph. Use a longer phrase to
 
 Run `python examples/check-phrase-edit.py` to generate and render a two-page fixture. This checks styled runs, neighbouring cells, package XML, a locked page and retrying an outdated edit. Set `PSLIDE_SOFFICE` to the LibreOffice executable if needed.
 
+### Update a native chart from CSV
+
+Find the target shape ID and its `fp` in `start_snapshot.json` or in the last chart update record. Use the actual CSV supplied for the workorder, with exactly one row per category. The category column can contain Unicode labels. Supply the mapping from every existing series name to a CSV header. The existing series order, titles and styles are retained.
+
+```text
+=== edit updated readings
+op: replace_chart_data
+slide: s1
+shape: #5
+file: measurements.csv
+category: basin
+series: {"Reading": "measured", "Baseline": "ref"}
+expect: <current chart shape fp>
+reason: Apply the measurements supplied in this workorder.
+===
+```
+
+This operation supports simple column, bar and line category charts. The tool refuses stale fingerprints, absent headers, duplicate categories, nonfinite values and unsupported chart types or overrides. Read the updated figure, axis units, caption and notes against the CSV. The evidence map records source rows, series columns and hashes for the CSV and embedded workbook. Run the native chart and shared-workbook check with `python examples/check-phrase-edit.py --chart-data`.
+
+### Protect original pages
+
+Workorders can supply `locked_pages: [2]` to freeze source page two including its position, and `editable_pages: [1, 3]` to allow edits to source pages one and three. Locks take precedence. The tool enforces both constraints even after insertion or reordering. A deletion that breaks a retained slide's internal link is refused. A copy has its own new ID and may use an existing source as a read-only input. Read the workorder prose before authorizing changes with no structured page list.
+
 | op | fields | notes |
 |-|-|-|
 | `rewrite_slide` | `title:`, bullets, `notes:` (each optional) | three edits in one; `terms:` is checked on the whole slide |
@@ -70,9 +93,10 @@ Run `python examples/check-phrase-edit.py` to generate and render a two-page fix
 | `set_notes` | `notes:` | creates the notes page if missing |
 | `delete_slide` | - | the slide's part is dropped; ids of the others do not change |
 | `move_slide` | `to:` (position) or `after:` (id) | |
-| `duplicate_slide` | `after:` (optional) | text and pictures copied; charts are not (warning) |
+| `duplicate_slide` | `after:` (optional) | supported charts and workbooks copied with native text, pictures and notes |
 | `insert_slide` | `at:` (position or id to insert after), `layout:` content / two / title_only, `title:`, bullets, `figure:` / `table:`, `notes:` | uses the deck's own layouts; adds footer, slide number, Source line, caption |
-| `replace_picture` | `shape:` (default first picture), `file:` (path, relative to /input) or `figure:` anchor, `alt:` | keeps the box, fits the aspect |
+| `replace_picture` | `shape:` (default first picture), `file:` (path, relative to /input) or `figure:` anchor, `alt:` | centers and scales the complete image within the box and clears the old source crop |
+| `replace_chart_data` | `shape:` exact chart ID, `file:` CSV, `category:`, `series:`, `expect:` | updates the native chart and its workbook from sourced CSV rows within the existing value axis range |
 | `abandon` | `reason:` | withdraws a refused edit on purpose |
 
 ## What is checked on text edits
@@ -85,11 +109,13 @@ Run `python examples/check-phrase-edit.py` to generate and render a two-page fix
 | TERM_MISSING | error | a required term is not in the new text |
 | NO_REASON | warn | no `reason:` |
 | OVERFLOW_RISK | warn | the new text may not fit its box (rough estimate; the render check is the real test) |
-| CHART_NOT_COPIED | warn | duplicate_slide of a slide with a chart |
+| CHART_CHANGED | error | native chart fingerprint differs from the supplied `expect:` |
+| PAGE_PROTECTED / LOCKED_PAGE_POSITION | error | operation would edit a protected source page or move an explicit lock |
+| SOURCE_DEPENDENCY | error | deletion would change other retained source content, such as a hyperlink |
 | FIGURE_NOT_EXTRACTED / BAD_FIGURE | warn / error | the figure could not be cropped / no such anchor |
 
 ## Whole-deck checks (`result.json` -> `compliance_checks`)
-`starting_deck_opened`, `untouched_content_identical_to_start`, `facts_preserved_or_declared`, `new_numbers_have_a_source`, `required_terms_kept`, `every_edit_has_a_reason`, `all_requested_ops_applied` (refused edits count as unresolved
+`starting_deck_opened`, `untouched_content_identical_to_start`, `protected_pages_preserved`, `untouched_pages_pixel_identical`, `protected_pages_pixel_identical`, `replacement_pictures_verified`, `native_chart_data_verified`, `facts_preserved_or_declared`, `new_numbers_have_a_source`, `required_terms_kept`, `every_edit_has_a_reason`, `all_requested_ops_applied` (refused edits count as unresolved
 until a later op on the same slide is applied or the slide's edit is abandoned), `slide_count_matches_workorder`, `template_inherited_no_new_master`, render checks (page count, overflow, glyphs, pictures, fonts), `changed_slides_have_notes`, `version_history_kept`.
 
 ## Example
@@ -115,3 +141,6 @@ terms: 76%, 15%
 reason: limitation slide in Chinese for the visiting teacher; the numbers are unchanged
 ===
 ```
+
+For a copy with a chart, run `python examples/check-phrase-edit.py --duplicate`. The check reopens the embedded workbook, verifies the links and compares the original pages in the rendered PDF. Charts with unsupported linked parts are refused.
+Run `python examples/check-phrase-edit.py --protection` for protected-page edits, tampered chart detection and a picture with markers at both edges. Run `--delete-check` for protection of linked destination pages.
