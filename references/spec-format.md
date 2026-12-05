@@ -46,6 +46,8 @@ A node created by a relation line gets that line's anchors (its label must occur
 `type` bar | line | scatter | heat; `data: D:table`; `x` (category / x column); `y` (value column, or a comma list for a wide table); `series` (long tables); `error` (a column, or `sd`|`sem` with `agg: mean`); `error_kind` sd | sem | ci95 | range;
 `sig` (column with significance marks); `agg: mean` (duplicate rows -> mean, rows listed); `title`; `xlabel`; `ylabel`; `unit`; `log: yes`; `ymin`; `ymax`; `orient: h`; `values: yes` (print the cells); `order: A, B, C`; `colors: Series=#009E73`; `legend: bottom|right`; `size: 640x420`; `source` (caption sentence, e.g. the one saying what the error bars are).
 
+For asymmetric intervals, set `low`, `high` and `error_kind: ci95` or `error_kind: range`. For a numeric-x line with one y column, `schedule: D:planned` supplies one row per planned time and series. `schedule_x` and `schedule_series` can name different headers in the schedule, and otherwise default to `x` and `series`. The no-reading track lists planned slots with absent or blank observations. Its marks resolve to schedule cells.
+
 ## === panel <id>   (graphical abstract)
 `title`; `role` problem | method | result | conclusion | context; `order`; `chart: <chart id>`; bullet lines `- text | source: @E010.2 @fig:3` (claim card) or `- 47 | value: 47 % | label: what it measures | source: @D:t#r3cVal` (key number).
 `node` blocks with `group: <panel id>` and the `edge` blocks between them are drawn as a small flow inside the panel.

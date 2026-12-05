@@ -18,7 +18,8 @@ OKABE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E
 SHAPES = ["circle", "square", "triangle", "diamond", "circle", "square", "triangle", "diamond"]
 VIRIDIS = [(68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)]
 ERR_WORDS = {"sd": r"\bSD\b|standard deviation|s\.d\.", "sem": r"\bSEM\b|standard error|s\.e\.m", "ci95": r"95\s*%?\s*(?:CI|confidence)|confidence interval", "range": r"\brange\b|min.{0,6}max"}
-NUMERIC_TOKEN = re.compile(r"^[-+−]?\d+(?:[.,]\d+)?(?:[eE][-+−]?\d+)?$")
+NUMERIC_TOKEN = re.compile(r"^[-+−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+−]?\d+)?$")
+MISSING_VALUES = {"", "na", "n/a", "nan", "null", "—"}
 
 
 def sq(s):
@@ -30,7 +31,12 @@ def issue(level, code, where, msg):
 
 
 def num(s):
-    return fsrc._num(s)
+    value = fsrc._num(s)
+    return value if value is not None and math.isfinite(value) else None
+
+
+def same_unit(a, b):
+    return "".join(a.split()).replace("µ", "μ") == "".join(b.split()).replace("µ", "μ")
 
 
 def col_index(t, name):
@@ -149,9 +155,25 @@ def load(cfg, index, issues, cid):
     if not ycols:
         issues.append(issue("error", "NO_Y", "chart " + cid, "name the value column(s) in `y:`"))
         return None
+    yindices = [col_index(t, column) for column in ycols]
+    if len(set(yindices)) != len(yindices) or (len(ycols) > 1 and cfg.get("series")):
+        issues.append(issue("error", "CHART_COLUMNS_AMBIGUOUS", "chart " + cid,
+                            "use distinct measurement columns and choose either wide columns or a long-table series"))
+        return None
+    yunits = [t["units"].get(t["header"][i]) or cfg.get("unit") or "" for i in yindices]
+    if any(not same_unit(yunits[0], unit) for unit in yunits[1:]):
+        issues.append(issue("error", "CHART_UNIT_MISMATCH", "chart " + cid,
+                            "use separate panels for measurement columns with different or unspecified units"))
+        return None
     xi, si = col_index(t, xcol), col_index(t, cfg.get("series"))
     ei = None if err_kw else col_index(t, cfg.get("error"))
     gi = col_index(t, cfg.get("sig"))
+    if ei is not None:
+        actual_error_unit = t["units"].get(t["header"][ei])
+        if actual_error_unit and yunits[0] and not same_unit(actual_error_unit, yunits[0]):
+            issues.append(issue("error", "CHART_UNIT_MISMATCH", "chart " + cid,
+                                "the uncertainty column and estimate must use the same unit"))
+            return None
     sample_col = col_index(t, cfg.get("sample"))
     endpoints = [col_index(t, c) for c in columns] if all(columns) else []
     if endpoints:
@@ -165,11 +187,10 @@ def load(cfg, index, issues, cid):
         return None
     rows = t["rows"]
     pts, cats, series_names = [], [], []
-    gaps = {}
+    gaps, observations = {}, {}
     for r, row in enumerate(rows, 1):
         xv = row[xi] if xi is not None else str(r)
-        for yc in ycols:
-            yi = col_index(t, yc)
+        for yc, yi in zip(ycols, yindices):
             sname = row[si] if si is not None else (yc if len(ycols) > 1 else "")
             raw = row[yi]
             if cfg.get("type") == "line" and xv not in cats:
@@ -177,10 +198,30 @@ def load(cfg, index, issues, cid):
             p = {"row": r, "series": sname, "x_raw": xv, "x": num(xv) if NUMERIC_TOKEN.match(xv.strip()) else None, "y_raw": raw, "y": num(raw) if NUMERIC_TOKEN.match(raw.strip()) else None,
                  "e_raw": row[ei] if ei is not None else None, "sig": row[gi] if gi is not None else None, "anchors": ["D:%s#r%dc%s" % (name, r, t["header"][yi])],
                  "e_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][ei])) if ei is not None else None, "g_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][gi])) if gi is not None else None, "ycol": yc}
-            p["e"] = num(p["e_raw"]) if p["e_raw"] not in (None, "") and NUMERIC_TOKEN.match(p["e_raw"].strip()) else None
+            p["e"] = num(p["e_raw"]) if p["e_raw"] is not None and NUMERIC_TOKEN.fullmatch(p["e_raw"].strip()) else None
+            if ei is not None and p["y"] is not None:
+                error_raw = p["e_raw"].strip()
+                if error_raw.casefold() in MISSING_VALUES:
+                    issues.append(issue("warn", "UNCERTAINTY_MISSING", "chart " + cid,
+                                        "row %d has an estimate but no uncertainty value" % r))
+                elif p["e"] is None or p["e"] < 0:
+                    issues.append(issue("error", "UNCERTAINTY_INVALID", "chart " + cid,
+                                        "row %d has nonnumeric, nonfinite or negative uncertainty" % r))
+                    return None
+            if cfg.get("schedule"):
+                key = (sname, p["x"])
+                if p["x"] is None or (si is not None and not sname):
+                    issues.append(issue("error", "SCHEDULE_OBSERVATION_INVALID", "chart " + cid,
+                                        "row %d needs a finite sampling time and a nonblank series" % r))
+                    return None
+                if p["y"] is None and raw.strip().casefold() not in MISSING_VALUES:
+                    issues.append(issue("error", "SCHEDULE_OBSERVATION_INVALID", "chart " + cid,
+                                        "row %d has an unexplained nonnumeric measurement" % r))
+                    return None
+                observations.setdefault(key, []).append(p)
             if cfg.get("type") == "line" and p["y"] is None:
                 gaps.setdefault(sname, set()).add(xv)
-            if raw.strip().casefold() in ("", "na", "n/a", "nan", "null", "—"):
+            if raw.strip().casefold() in MISSING_VALUES:
                 issues.append(issue("warn", "EMPTY_VALUE", "chart %s %s" % (cid, p["anchors"][0]), "empty cell: nothing is drawn for %s / %s" % (sname or yc, xv)))
                 continue
             if p["y"] is None:
@@ -207,16 +248,74 @@ def load(cfg, index, issues, cid):
             if xv not in cats:
                 cats.append(xv)
             pts.append(p)
-    units = {"x": t["units"].get(t["header"][xi]) if xi is not None else None, "y": t["units"].get(t["header"][col_index(t, ycols[0])]),
+    units = {"x": t["units"].get(t["header"][xi]) if xi is not None else None, "y": t["units"].get(t["header"][yindices[0]]),
              "e": t["units"].get(t["header"][ei]) if ei is not None else None}
-    return {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi, "gaps": gaps}
+    d = {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi, "gaps": gaps}
+    if cfg.get("schedule") and not apply_schedule(cfg, index, d, observations, issues, cid):
+        return None
+    return d
+
+
+def apply_schedule(cfg, index, data, observations, issues, cid):
+    name = re.sub(r"^D:", "", cfg["schedule"].strip())
+    table = index.table(name)
+
+    def reject(code, message):
+        issues.append(issue("error", code, "chart " + cid, message))
+        return False
+
+    if cfg["type"] != "line" or not table or not cfg.get("x") or len(data["ycols"]) != 1:
+        return reject("SCHEDULE_INVALID", "a sampling schedule needs an existing table and a line chart with one y column and numeric x")
+    xi = col_index(table, cfg.get("schedule_x") or cfg["x"])
+    series_column = cfg.get("schedule_series") or cfg.get("series")
+    si = col_index(table, series_column)
+    if xi is None or (cfg.get("series") and si is None) or (si is not None and not cfg.get("series")):
+        return reject("SCHEDULE_INVALID", "match the schedule's time and series columns to the observations")
+    axis_name = table["header"][xi]
+    schedule_unit, measurement_unit = table["units"].get(axis_name), data["units"]["x"]
+    if schedule_unit and measurement_unit and not same_unit(schedule_unit, measurement_unit):
+        return reject("SCHEDULE_INVALID", "sample schedule and observed x units must match")
+    plan = {}
+    for rownum, row in enumerate(table["rows"], 1):
+        label = row[xi]
+        instant = num(label) if NUMERIC_TOKEN.fullmatch(label.strip()) else None
+        series = row[si] if si is not None else ""
+        key = (series, instant)
+        if instant is None or (si is not None and not series) or key in plan:
+            return reject("SCHEDULE_INVALID", "schedule row %d has an invalid time, blank series or duplicate measurement slot" % rownum)
+        plan[key] = {"category": label, "planned": "D:%s#r%dc%s" % (name, rownum, axis_name)}
+    if not plan:
+        return reject("SCHEDULE_INVALID", "the schedule contains no times")
+    outside = next((p for key, ps in observations.items() if key not in plan for p in ps), None)
+    if outside is not None:
+        return reject("OUTSIDE_SCHEDULE", "observation row %d is not in the declared schedule" % outside["row"])
+    data["scheduled_missing"] = {}
+    for (series, instant), planned in plan.items():
+        label = planned["category"]
+        for observation in observations.get((series, instant), []):
+            observation["x_label"] = observation["x_raw"]
+            observation["x_raw"] = label
+        if series not in data["series"]:
+            data["series"].append(series)
+        if not any(p["y"] is not None for p in observations.get((series, instant), [])):
+            missing = dict(planned, observed=[a for p in observations.get((series, instant), []) for a in p["anchors"]])
+            data["scheduled_missing"].setdefault(series, {})[label] = missing
+    data["cats"] = list(dict.fromkeys(record["category"] for record in plan.values()))
+    data["gaps"] = {series: set(slots) for series, slots in data["scheduled_missing"].items()}
+    return True
 
 
 def aggregate(cfg, d, issues, cid):
     """duplicate (series, category) rows: error unless `agg: mean`; with it, mean and SD/SEM with the rows listed"""
     groups = {}
+    numeric_line = cfg.get("type") == "line" and all(p["x"] is not None for p in d["points"]) and all(
+        NUMERIC_TOKEN.fullmatch(c.strip()) for c in d["cats"])
+
+    def point_key(p):
+        return p["series"], p["x"] if numeric_line else p["x_raw"]
+
     for p in d["points"]:
-        groups.setdefault((p["series"], p["x_raw"]), []).append(p)
+        groups.setdefault(point_key(p), []).append(p)
     dups = {k: v for k, v in groups.items() if len(v) > 1}
     if not dups and not cfg.get("sample"):
         return
@@ -231,7 +330,7 @@ def aggregate(cfg, d, issues, cid):
     out = []
     done = set()
     for p in d["points"]:
-        k = (p["series"], p["x_raw"])
+        k = point_key(p)
         if k in done:
             continue
         done.add(k)
@@ -270,10 +369,20 @@ def build(cid, cfg, index, fig=None):
     d = load(cfg, index, issues, cid)
     if d is None:
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
-    if typ not in ("heat",):
+    blocked = {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    if typ == "heat":
+        cells = set()
+        for point in d["points"]:
+            key = (point["x_raw"], point["ycol"])
+            if key in cells:
+                issues.append(issue("error", "DUPLICATE_CATEGORY", "chart " + cid,
+                                    "heat-map row %d repeats %s / %s" % (point["row"], *key)))
+                return blocked
+            cells.add(key)
+    else:
         aggregate(cfg, d, issues, cid)
         if any(i["code"] == "DUPLICATE_CATEGORY" for i in issues):
-            return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+            return blocked
     order = [c.strip() for c in re.split(r"[;,，]", cfg.get("order", "")) if c.strip()]
     if order:
         miss = [o for o in order if o not in d["cats"]]
@@ -285,6 +394,9 @@ def build(cid, cfg, index, fig=None):
     m = re.match(r"(\d+)\s*[x×]\s*(\d+)", cfg.get("size", ""))
     if m:
         W, H = int(m.group(1)), int(m.group(2))
+    if W <= 0 or H <= 0:
+        issues.append(issue("error", "CHART_AREA_INVALID", "chart " + cid, "canvas dimensions must be positive"))
+        return blocked
     sc = S.Scene(W, H, bg=(fig or {}).get("bg", "#ffffff"), title=cfg.get("title") or cid, lang=(fig or {}).get("lang", "en"))
     fs = 12
     pts, cats, series = d["points"], d["cats"], d["series"]
@@ -304,7 +416,7 @@ def build(cid, cfg, index, fig=None):
     log = cfg.get("log", "").lower() in ("yes", "true", "1")
     unit_y = d["units"]["y"]
     if cfg.get("unit"):
-        if unit_y and sq(cfg["unit"]) != sq(unit_y):
+        if unit_y and not same_unit(cfg["unit"], unit_y):
             issues.append(issue("error", "UNIT_MISMATCH", "chart " + cid, "the chart says unit '%s' but the table header says '%s'" % (cfg["unit"], unit_y)))
         unit_y = unit_y or cfg["unit"]
         if not d["units"]["y"]:
@@ -331,8 +443,16 @@ def build(cid, cfg, index, fig=None):
         if ek in ERR_WORDS and not d.get("agg") and not re.search(ERR_WORDS[ek], txt + " " + hdr, re.I):
             issues.append(issue("error" if cfg.get("anchors") else "warn", "ERROR_KIND_NOT_IN_SOURCE", "chart " + cid, "'%s' is not found in the cited text or the column header: cite the caption / methods sentence that says what the error bars are%s" % (ek, "" if cfg.get("anchors") else " (listed in exceptions)")))
     numeric_x = typ in ("scatter", "line") and all(NUMERIC_TOKEN.fullmatch(c.strip()) for c in cats)
+    if numeric_x and any(num(c) is None for c in cats):
+        issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid, "numeric x values must be finite"))
+        return blocked
+    scheduled = d.get("scheduled_missing", {})
+    track_labels = {s: ("%s: no reading" % s if s else "No reading") for s in scheduled}
+    track_height = 19 * len(track_labels) + (6 if track_labels else 0)
     horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
-    left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64
+    left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64 + track_height
+    if track_labels:
+        left = max(left, math.ceil(max(T.width(t, fs - 1) for t in track_labels.values())) + 20)
     legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
     leg_rows = 0
     if ns > 1 and not legend_bottom:
@@ -341,7 +461,6 @@ def build(cid, cfg, index, fig=None):
         per_row = max(1, int((W - 24) // (max(T.width(s, fs) for s in series) + 52)))
         leg_rows = (ns + per_row - 1) // per_row
         bottom += leg_rows * 22 + 20
-    cat_lines = {c: T.wrap(c, 80, fs) for c in cats}
     # decide orientation and label fit for categorical axes
     pw = W - left - right
     if typ == "bar" and not horiz:
@@ -354,11 +473,18 @@ def build(cid, cfg, index, fig=None):
         left = 24 + max(T.width(c, fs) for c in cats) + 16
         pw = W - left - right
     ph = H - top - bottom
+    if pw < 36 or ph < 36:
+        issues.append(issue("error", "CHART_AREA_INVALID", "chart " + cid,
+                            "available plotting area is too small for the requested labels and tracks"))
+        return blocked
     vals = [p["y"] for p in pts]
     def bounds(p):
         return p.get("limits") or (p["y"] - (p["e"] or 0), p["y"] + (p["e"] or 0))
     limits = [v for p in pts for v in bounds(p)]
     lo, hi = min(vals + limits), max(vals + limits)
+    if not (math.isfinite(lo) and math.isfinite(hi) and math.isfinite(hi - lo)):
+        issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid, "data and uncertainty exceed a finite plotting range"))
+        return blocked
     if typ == "bar" and not log:
         lo, hi = min(lo, 0), max(hi, 0)
     if log:
@@ -376,21 +502,18 @@ def build(cid, cfg, index, fig=None):
             hi = lo + 1
         if cfg.get("sig") or cfg.get("values", "").lower() in ("yes", "true"):
             hi += step * 0.6
-    for key, which in (("ymin", 0), ("ymax", 1)):
-        if cfg.get(key) not in (None, ""):
-            try:
-                v = float(cfg[key])
-                lo, hi = (v, hi) if which == 0 else (lo, v)
-            except ValueError:
-                issues.append(issue("error", "BAD_" + key.upper(), "chart " + cid, "%s must be a number" % key))
+    bounds_override = axis_bounds(cfg, lo, hi, issues, cid, log)
+    if bounds_override is None:
+        return blocked
+    lo, hi = bounds_override
     clipped = [p for p in pts if min(bounds(p)) < lo - 1e-9 or max(bounds(p)) > hi + 1e-9]
     if clipped:
         issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "%d value(s) lie outside the axis range %g..%g (e.g. row %d = %s): fix ymin / ymax" % (len(clipped), lo, hi, clipped[0]["row"], clipped[0]["y_raw"])))
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
-    if typ == "bar" and lo > 0 and not log:
-        issues.append(issue("error", "BAR_NOT_ZERO_BASED", "chart " + cid, "bars start at %g, not at zero: bar length would not be proportional to the value (use a line/point chart or ymin: 0)" % lo))
-    if not log and lo != 0 and hi / (abs(lo) + 1e-12) > 1e4 and False:
-        pass
+    if typ == "bar" and not log and not lo <= 0 <= hi:
+        issues.append(issue("error", "BAR_NOT_ZERO_BASED", "chart " + cid,
+                            "a linear bar chart must show the zero baseline (axis %g..%g)" % (lo, hi)))
+        return blocked
     ratio = (max(abs(v) for v in vals) / max(min(abs(v) for v in vals if v) or [1e-12], 1e-12)) if any(vals) else 1
     if ratio > 1e3 and not log:
         issues.append(issue("warn", "SCALE_SPAN", "chart " + cid, "values span %.0f-fold: small bars vanish on a linear axis, consider `log: yes` or separate panels" % ratio))
@@ -463,7 +586,8 @@ def build(cid, cfg, index, fig=None):
             labs.append(S.text("axis-label-val", 20, top + ph / 2.0, ylabel, size=fs + 2, fill="#111"))
             labs[-1]["rot"] = -90
     if xlabel and not horiz:
-        labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - leg_rows * 22, xlabel, size=fs + 2, fill="#111"))
+        labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - leg_rows * 22 - track_height,
+                           xlabel, size=fs + 2, fill="#111"))
     if cfg.get("title"):
         labs.append(S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold"))
     sc.add("labels", S.group("labels", labs, role="labels"))
@@ -481,7 +605,8 @@ def build(cid, cfg, index, fig=None):
         line_by_category = {}
         for p in sorted(by_series[s], key=lambda q: (cats.index(q["x_raw"]) if not numeric_x else q["x"])):
             ci = cats.index(p["x_raw"])
-            mid = "mark-%s-%d-%d" % (cid, si, ci) if not numeric_x else "mark-%s-%d-r%d" % (cid, si, p["row"])
+            suffix = "r%d" % p["row"] if numeric_x or typ == "scatter" else str(ci)
+            mid = "mark-%s-%d-%s" % (cid, si, suffix)
             src = " ".join(p["anchors"])
             if typ == "bar":
                 off = (si - (kk - 1) / 2.0) * bw
@@ -500,13 +625,14 @@ def build(cid, cfg, index, fig=None):
                 cy = ax_v.f(p["y"])
                 px, py = cx, cy
                 el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=src, val=p["y_raw"], unit=unit_y)
-                line_by_category[p["x_raw"]] = ((cx, cy), src)
+                key = p["x"] if numeric_x else p["x_raw"]
+                line_by_category[key] = ((cx, cy), src)
                 marks.append(el)
             lower, upper = bounds(p)
             recovered_bounds = None
             if p.get("limits") or p.get("e") is not None:
                 e0, e1 = ax_v.f(lower), ax_v.f(upper)
-                eid = "err-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"])
+                eid = "err-%s-%d-%s" % (cid, si, suffix)
                 esrc = " ".join(p.get("limit_cells") or []) or p.get("e_anchor") or " ".join(p["anchors"])
                 if horiz:
                     kids = [S.line(eid + "-stem", e0, c0, e1, c0, stroke="#111", sw=1.4), S.line(eid + "-cap1", e1, c0 - 4, e1, c0 + 4, stroke="#111", sw=1.4), S.line(eid + "-cap0", e0, c0 - 4, e0, c0 + 4, stroke="#111", sw=1.4)]
@@ -521,17 +647,18 @@ def build(cid, cfg, index, fig=None):
             top_px = py if not horiz else px
             if p.get("sig"):
                 tx, ty = (ax_v.f(upper) + 14, py + 4) if horiz else (px, min(ax_v.f(upper), py) - 7)
-                sigs.append(S.text("sig-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["sig"], size=fs + 2, fill="#111", src=p["g_anchor"], role="significance"))
+                sigs.append(S.text("sig-%s-%d-%s" % (cid, si, suffix), tx, ty, p["sig"], size=fs + 2, fill="#111", src=p["g_anchor"], role="significance"))
             if cfg.get("values", "").lower() in ("yes", "true"):
                 tx, ty = (ax_v.f(upper) + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(upper), py) - (22 if p.get("sig") else 7))
-                vals_t.append(S.text("value-%s-%d-%s" % (cid, si, ci if not numeric_x else "r%d" % p["row"]), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
+                vals_t.append(S.text("value-%s-%d-%s" % (cid, si, suffix), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
             datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
                             "error_anchor": p.get("e_anchor"), "limit_cells": p.get("limit_cells"), "limits": p.get("limits"), "read_limits": recovered_bounds, "sig": p.get("sig"), "n": p.get("n")})
         if typ == "line":
             # Only an explicit missing observation breaks the line. Series with
             # different sampling schedules need no interpolation at absent rows.
-            gaps = d["gaps"].get(s, set()) - line_by_category.keys()
-            order = sorted(cats, key=num) if numeric_x else cats
+            gap_values = d["gaps"].get(s, set())
+            gaps = ({num(c) for c in gap_values} if numeric_x else gap_values) - line_by_category.keys()
+            order = sorted({num(c) for c in cats}) if numeric_x else cats
             runs = [[]]
             for category in order:
                 if category in gaps and runs[-1]:
@@ -574,6 +701,20 @@ def build(cid, cfg, index, fig=None):
         pass
     # ---------------- read-back verification
     issues += recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x, pts, series, info)
+    if scheduled:
+        tracks = []
+        for row, (s, slots) in enumerate(scheduled.items()):
+            y = H - 32 - leg_rows * 22 - track_height + 20 + row * 19
+            tracks.append(S.text("missing-label-%d" % row, left - 10, y + 4, track_labels[s],
+                                 size=fs - 1, fill="#222", anchor="end"))
+            for ordinal, (label, slot) in enumerate(sorted(slots.items(), key=lambda item: num(item[0]))):
+                x = ax_c.f(num(label))
+                eid = "missing-%s-%d-%d" % (cid, row, ordinal)
+                tracks.append(S.circle(eid, x, y, 3.5, fill="#fff", stroke=color[s],
+                                       sw=1.6, src=slot["planned"], role="scheduled-missing"))
+                datamap.append({"element": eid, "anchor": slot["planned"], "series": s, "category": label,
+                                "observation_status": "scheduled_missing", "observed_cells": slot["observed"]})
+        sc.add("missing-observations", S.group("missing-observations", tracks, role="missing-observations"))
     info["n_marks"] = len(marks)
     info["n_points"] = len(pts)
     info["units"] = d["units"]
@@ -625,6 +766,23 @@ def recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x
     return out
 
 
+def axis_bounds(cfg, lo, hi, issues, cid, log=False):
+    bounds = [lo, hi]
+    for i, key in enumerate(("ymin", "ymax")):
+        if cfg.get(key) not in (None, ""):
+            value = num(cfg[key]) if NUMERIC_TOKEN.fullmatch(str(cfg[key]).strip()) else None
+            if value is None:
+                issues.append(issue("error", "BAD_" + key.upper(), "chart " + cid, "%s must be a finite number" % key))
+                return None
+            bounds[i] = value
+    lo, hi = bounds
+    if not lo < hi or not math.isfinite(hi - lo) or (log and lo <= 0):
+        issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid,
+                            "the axis limits must be increasing and finite%s" % (" and above zero" if log else "")))
+        return None
+    return lo, hi
+
+
 def heat(cid, cfg, d, sc, issues, fig):
     t = d["table"]
     pts = d["points"]
@@ -642,12 +800,15 @@ def heat(cid, cfg, d, sc, issues, fig):
     ch = (H - top - bottom) / float(len(rows_lab))
     vals = [p["y"] for p in pts]
     lo, hi = min(vals), max(vals)
-    if cfg.get("ymin") not in (None, ""):
-        lo = float(cfg["ymin"])
-    if cfg.get("ymax") not in (None, ""):
-        hi = float(cfg["ymax"])
-    if hi == lo:
-        hi = lo + 1
+    bounds = axis_bounds(cfg, lo, hi if hi > lo else lo + 1, issues, cid)
+    if bounds is None or not (bounds[0] <= lo <= hi <= bounds[1]):
+        if bounds is not None:
+            issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "the colour scale excludes measured values"))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    lo, hi = bounds
+    if cw < 12 or ch < 12:
+        issues.append(issue("error", "CHART_AREA_INVALID", "chart " + cid, "increase the canvas size to fit the matrix and its labels"))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
     unit = d["units"]["y"] or cfg.get("unit")
     if not unit:
         issues.append(issue("warn", "UNIT_MISSING", "chart " + cid, "no unit for the colour scale: the colour bar is drawn without one"))

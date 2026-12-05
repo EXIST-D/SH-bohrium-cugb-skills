@@ -324,11 +324,13 @@ CHECK_GROUPS = [
     ("relation_type_and_direction", {"RELATION_TYPE_MISMATCH", "DIRECTION_CHECK", "RELATION_NOT_STATED", "UPSTREAM_BELOW", "LOCATION_CHECK", "STEP_NUMBERING", "STEP_ORDER", "STEP_BADGE", "STEP_VS_SOURCE_ORDER", "FLOW_ISOLATED", "FLOW_NO_START_OR_END",
                                     "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED",
                                     "GENE_SYMBOL_CASE", "PROTEIN_ITALIC", "GENE_TO_GENE", "PART_OF_SAME_GROUP", "ORPHAN_NODE", "SELF_LOOP", "DUPLICATE_EDGE", "DUPLICATE_NODE"}),
-    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
+    ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE",
+                                  "CHART_UNIT_MISMATCH", "UNCERTAINTY_INVALID", "UNCERTAINTY_MISSING"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
-                               "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES"}),
+                               "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES", "AXIS_RANGE_INVALID", "BAD_YMIN", "BAD_YMAX", "CHART_COLUMNS_AMBIGUOUS",
+                               "SCHEDULE_INVALID", "SCHEDULE_OBSERVATION_INVALID", "OUTSIDE_SCHEDULE"}),
     ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
-                             "VALUE_WIDE", "AXIS_LABEL_LONG", "AUTO_HORIZONTAL"}),
+                             "VALUE_WIDE", "AXIS_LABEL_LONG", "AUTO_HORIZONTAL", "CHART_AREA_INVALID"}),
     ("contrast_and_print_size", {"LOW_CONTRAST", "SMALL_TEXT_AT_PRINT_SIZE", "TIGHT_MARGIN"}),
     ("png_export", {"BLANK_EXPORT", "INK_AT_EDGE"}),
     ("pdf_export", {"PDF_TEXT_NOT_SELECTABLE", "PDF_FONTS_NOT_EMBEDDED", "PDF_FEW_VECTORS", "PDF_CHECK_FAILED"}),
@@ -440,7 +442,7 @@ def do_build(a, final=False, label=None, messages=None, reasons=None, quiet=Fals
             print_issues(issues)
         return res, issues
     issues += FB.scene_checks(sc)
-    print_width = width_mm_of(spec, constraints) if spec["figure"].get("kind") in ("pathway", "apparatus", "route", "flow") else None
+    print_width = width_mm_of(spec, constraints)
     exp = FB.export_all(sc, spec, out, width_mm=print_width)
     ex_issues, facts = FB.export_checks(sc, spec, exp, width_mm_of(spec, constraints))
     issues += ex_issues

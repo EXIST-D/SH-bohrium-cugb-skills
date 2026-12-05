@@ -16,6 +16,10 @@ Source-data chart with cell-level data map and read-back check. Input: the case'
 
 If a source reports lower and upper limits, set `low: Lower`, `high: Upper` and `error_kind: ci95` (or `range`) on the chart block. Use the exact source column names with one y variable and cite the definition. The axis includes both bounds. Read source cells, numerical endpoints and the values recovered from the drawn stem together in datamap.csv. An empty endpoint leaves the observation visible with no interval.
 
+### Comparing series with different sampling schedules
+
+If the inputs specify planned measurement times, set `schedule: D:planned` on a line chart. Use `schedule_x: Time` and, for a long table, `schedule_series: Group` to resolve differing column names. A scheduled missing observation breaks its own series and appears in a separate no-reading track with the plan's cell in `datamap.json`. Each series follows its own schedule. Correct observations outside the plan before rebuilding.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|
@@ -70,7 +74,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 * **Table anchors.** `D:viability` = the table, `#r3` = row 3, `#cViability` = column, `#r3cViability` = one cell. Columns are matched by header text; `(unit)` in a header is read as the unit (`Viability (%)`).
 * **Chart blocks.** `type: bar | line | scatter | heat`; wide table: `y: ColA, ColB` (each column is a series); long table: `y: Value` + `series: Group`; `error: SD` (+ `error_kind: sd`) draws +-SD from that column; `sig: Sig` prints the table's own significance marks.
 * **Replicates.** Several rows for the same category and series are refused (`DUPLICATE_CATEGORY`) unless you say `agg: mean` (and `error: sd` or `sem` to compute it); the rows are listed in `datamap.csv`, marks are flagged `computed`.
-* **Axes.** Bars start at zero (`BAR_NOT_ZERO_BASED` otherwise); `log: yes` needs positive values; the axis must contain every value (`AXIS_CLIPS_DATA`); the unit comes from the header (a different unit in the spec is `UNIT_MISMATCH`).
+* **Axes.** Bars start at zero (`BAR_NOT_ZERO_BASED` otherwise); `log: yes` needs positive values; the axis must contain every value (`AXIS_CLIPS_DATA`); the unit comes from the header (a different unit in the spec is `UNIT_MISMATCH`). Use separate panels for different measurement units.
 * **Panels.** Several `=== chart` blocks are laid out on a grid with letters A, B, C (`columns:` and `chart_size: 440x340` in the `=== figure` block set the grid and cell size; check the print size).
 * **Update.** Replace the data file and run `figctl.py make`: the same spec is redrawn, `datamap.csv` is rewritten, and `figctl.py diff` lists the marks whose geometry changed.
 
