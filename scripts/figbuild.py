@@ -300,8 +300,13 @@ def source_map(spec, index, res, issues):
         if p.get("source_image"):
             record = (res.get("info") or {}).get("source_images", {}).get(p["id"], {})
             ident = "source-image-" + p["id"]
-            rows.append({"type": "source_image", "id": ident, "panel": p["id"], "source_file": p["source_image"],
-                         "rendered": ident in rendered_ids, **record})
+            row = {"type": "source_image", "id": ident, "panel": p["id"], "source_file": p["source_image"],
+                   "rendered": ident in rendered_ids, **record}
+            calibration = record.get("scale_bar")
+            if calibration:
+                row["anchors"] = calibration["anchors"]
+                row["sources"] = snippet(index, calibration["anchors"])
+            rows.append(row)
         for ordinal, it in enumerate(p.get("bullets", [])):
             pi = PN.parse_item(it)
             ident = "card-%s-%d" % (p["id"], ordinal)

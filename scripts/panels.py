@@ -18,6 +18,7 @@ from decimal import Decimal, DecimalException, ROUND_HALF_UP, localcontext
 import fk_text as T
 import scene as S
 import fsrc
+from fspec import split_source
 import nlib
 import charts as CH
 import figdraw as FD
@@ -323,6 +324,48 @@ def source_image(panel, index):
             "png_b64": base64.b64encode(png).decode("ascii")}
 
 
+def source_scale(panel, image, index):
+    """Compute a physical scale from two calibrated values linked to this bitmap."""
+    record = image["record"]
+    anchors, quote = split_source(panel.get("scale_source", ""))
+    cells = [index.resolve(a) for a in anchors]
+    if (record["crop_unit"] != "px" or len(cells) != 2 or quote
+            or any(not cell or cell["kind"] != "cell" for cell in cells)):
+        raise ValueError("cite a calibrated physical distance and its horizontal pixel count in the bitmap's source record")
+    physical, pixels = cells
+    if (physical["table"], physical["row"]) != (pixels["table"], pixels["row"]):
+        raise ValueError("both calibration values must come from the same record")
+    unit = physical.get("unit")
+    if unit not in ("nm", "µm", "μm", "um", "mm", "cm", "m", "Å") or pixels.get("unit") not in ("px", "pixel", "pixels"):
+        raise ValueError("use source column headers with a physical length unit and an explicit pixel unit")
+    source_table = index.table(physical["table"])
+    columns = source_table["header"]
+    if len(columns) != len(set(columns)) or "Image" not in columns:
+        raise ValueError("the calibration table must have unique columns and an Image filename column")
+    row = source_table["rows"][physical["row"] - 1]
+    if row[columns.index("Image")] != record["source_file"]:
+        raise ValueError("calibration record is for a different image")
+    values = [panel.get("scale_length", ""), physical["text"], pixels["text"]]
+    if not all(CH.NUMERIC_TOKEN.fullmatch(v.strip()) and "," not in v for v in values):
+        raise ValueError("scale_length, calibrated distance, and pixel distance must be positive decimal numbers")
+    length, distance, pixel_count = map(CH.num, values)
+    if not all(v is not None and math.isfinite(v) and v > 0 for v in (length, distance, pixel_count)):
+        raise ValueError("scale_length, calibrated distance, and pixel distance must be positive and finite")
+    source_pixels = length * (pixel_count / distance)
+    if not 0 < source_pixels <= record["pixels"][0]:
+        raise ValueError("physical bar length is outside the width of this crop")
+    display_w = image["w"] * source_pixels / record["pixels"][0]
+    if display_w < 4:
+        raise ValueError("calibrated bar would be shorter than four display pixels")
+    ident = "source-image-" + panel["id"]
+    unit = unit.replace("μ", "µ")
+    label = "%s %s" % (values[0].strip().replace("−", "-"), unit)
+    return {"element": ident + "-scale", "label_element": ident + "-scale-label",
+            "anchors": anchors, "length": length, "unit": unit, "label": label,
+            "calibration_distance": distance, "calibration_pixels": pixel_count,
+            "source_pixels": source_pixels, "display_px": display_w}
+
+
 def abstract(spec, index, fig, cfgs):
     """-> dict(scene, issues, info, datamaps)"""
     issues = []
@@ -335,7 +378,12 @@ def abstract(spec, index, fig, cfgs):
     W = int(fig.get("width_px") or max(900, 300 * cols))
     gap, pad = 40, 20
     pw = (W - 2 * pad - gap * (cols - 1)) / float(cols)
-    fs = 13
+    print_width = float(fig.get("width_mm") or 180)
+    print_minimum = float(fig.get("min_font_pt") or 6)
+    # Size the typography before wrapping and positioning the cards. Keep
+    # compact designs usable when an unusually small page cannot fit the target.
+    requested_fs = math.ceil(print_minimum * W * 25.4 / (72 * print_width)) if print_width > 0 else 13
+    fs = max(13, min(20, requested_fs))
     sc = S.Scene(W, 100, bg=fig.get("bg", "#ffffff"), title=fig.get("title") or "Graphical abstract", lang=fig.get("lang", "en"))
     y0 = pad + (46 if fig.get("title") else 0)
     cells = []
@@ -380,8 +428,21 @@ def abstract(spec, index, fig, cfgs):
                 iw, ih = record["pixels"]
                 ratio = min((inner - 20) / iw, min(320, inner) / ih)
                 asset.update(w=iw * ratio, h=ih * ratio)
-                body.append(("source_image", asset, ih * ratio + len(lines) * fs * 1.3 + 14, lines))
+                extra_height = 0
+                if p.get("scale_length") or p.get("scale_source"):
+                    try:
+                        calibration = source_scale(p, asset, index)
+                        if T.width(calibration["label"], fs) > inner - 20:
+                            raise ValueError("scale label does not fit under the image")
+                        record["scale_bar"] = calibration
+                    except ValueError as exc:
+                        issues.append(issue("error", "SOURCE_SCALE_INVALID", "panel " + p["id"], str(exc)))
+                    else:
+                        extra_height = 2 * fs + 10
+                body.append(("source_image", asset, ih * ratio + len(lines) * fs * 1.3 + 14 + extra_height, lines))
                 image_records[p["id"]] = record
+        elif p.get("scale_length") or p.get("scale_source"):
+            issues.append(issue("error", "SOURCE_SCALE_INVALID", "panel " + p["id"], "scale requires a calibrated source_image"))
         if p.get("chart"):
             cid = p["chart"].strip()
             if cid not in cfgs:
@@ -458,7 +519,19 @@ def abstract(spec, index, fig, cfgs):
                     loc = record["source_file"] + (("#page=%d" % record["page"]) if record["page"] else "")
                     sc.add("source-images", S.image(ident, x + (pw - image["w"]) / 2, yy, image["w"], image["h"],
                                                    image["png_b64"], loc, record["caption"]))
-                    sc.add("cards", S.text(ident + "-caption", x + pw / 2, yy + image["h"] + fs + 4,
+                    center = x + pw / 2
+                    bottom = yy + image["h"]
+                    calibration = record.get("scale_bar")
+                    if calibration:
+                        half = calibration["display_px"] / 2
+                        src = " ".join(calibration["anchors"])
+                        sc.add("cards", S.line(calibration["element"], center - half, bottom + 7, center + half, bottom + 7,
+                                              stroke="#222", sw=2, src=src, role="source-image-scale"))
+                        sc.add("cards", S.text(calibration["label_element"], center, bottom + fs + 11,
+                                              calibration["label"],
+                                              size=fs, fill="#222", src=src))
+                        bottom += 2 * fs + 10
+                    sc.add("cards", S.text(ident + "-caption", center, bottom + fs + 4,
                                            record["caption"], size=fs, fill="#222", lines=lines, src=loc))
                 elif kind == "chart":
                     cid, rb = payload
@@ -485,7 +558,7 @@ def abstract(spec, index, fig, cfgs):
         kinds, types = FD.used_legend(all_nodes, all_edges)
         items = [("node", k, FD.KIND_LABEL[k], FD.NODE_STYLE.get(k, FD.DEFAULT_NODE)) for k in kinds] + [("edge", t, FD.EDGE_LABEL[t], FD.EDGE_STYLE[t]) for t in types]
         if items:
-            lf = 11
+            lf = max(11, fs)
             x, yl = 24.0, H + 14
             placed = []
             for it in items:

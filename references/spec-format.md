@@ -27,6 +27,8 @@ A node created by a relation line gets that line's anchors (its label must occur
 
 ## === figure
 `kind` schematic | pathway | apparatus | route | chart | abstract; `title`; `species` human|mouse|rat; `lang` en|zh; `width_mm` (print width, default 180); `dpi` (default 300); `min_font_pt` (default 6); `font` (px, default 15); `max_node_w`; `mode` bands|tb|lr (layout);
+
+Abstract cards, source-image captions and scale labels wrap at a font size chosen for the final `width_mm` and `min_font_pt`. If a narrow layout still reports small type, use fewer columns or shorten labels, and check the final print-size report.
 `direction: LR`; `columns` (chart grid / abstract panels per row); `chart_size: 440x340`; `bg`; `numbered_steps: yes`.
 
 ## === group <id>
@@ -52,7 +54,7 @@ A node created by a relation line gets that line's anchors (its label must occur
 
 For a paired result, set `compare: difference` or `compare: percent_change` on the bullet with two cells from the same measurement column, baseline first. Set `group` to the group column and list shared conditions in `match`, separated by semicolons. Use `ignore` for ancillary columns such as record IDs or uncertainty, and `places` for the displayed decimal places.
 
-`source_image` names a PNG, JPEG or PDF relative to the inputs. Set `image_page` for a physical PDF page, `crop` for its left, top, right and bottom coordinates (pixels for bitmap images, points for PDF), and `image_caption` for editable text below the panel. Omit `crop` to use the whole image or page.
+`source_image` names a PNG, JPEG or PDF relative to the inputs. Set `image_page` for a physical PDF page, `crop` for its left, top, right and bottom coordinates (pixels for bitmap images, points for PDF), and `image_caption` for editable text below the panel. Omit `crop` to use the whole image or page. For a bitmap with horizontal calibration in its displayed orientation, set `scale_length` to the desired positive length in the source unit and `scale_source` to two cells in the same row, physical distance first and pixel count second. The calibration table needs an `Image` column containing the same input-relative filename and unit-bearing headers such as `Distance (mm)` and `Pixels (px)`. The bar uses the ratio of physical distance to native pixels, scales with the image crop and has editable line and text IDs in the source map. PDF scale and source image DPI do not establish physical calibration.
 
 ## === edit <id>   (only `figctl.py edit`, for an SVG that came with the task)
 `op` set_text | set_attr | recolor | move | delete | add_text; `target` (element id or locator such as `text[3]`; `figctl.py inventory` lists them); `text`; `name` + `value`; `from` + `to` (hex colours); `dx` + `dy`; `reason` (required); `source: @anchor`.

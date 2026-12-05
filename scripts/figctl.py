@@ -389,7 +389,7 @@ def width_mm_of(spec, constraints):
 
 def apply_constraints(spec, constraints):
     fig = spec["figure"]
-    for k in ("dpi", "min_font_pt"):
+    for k in ("dpi", "min_font_pt", "width_mm"):
         if k in constraints and not fig.get(k):
             fig[k] = constraints[k]
 
@@ -550,6 +550,11 @@ def write_source_map(out, rows):
             if r["type"] == "mark":
                 head += "  %s / %s = %s %s%s" % (r.get("series"), r.get("category"), r.get("value"), r.get("unit") or "", (" +- " + str(r["error"]) + " (" + str(r.get("error_kind")) + ")") if r.get("error") else "")
             fh.write("- **%s**%s\n" % (head, "  FLAGS: " + ", ".join(r["flags"]) if r.get("flags") else ""))
+            calibration = r.get("scale_bar")
+            if calibration:
+                fh.write("  - scale **%s**: %g source pixels using %g pixels per %g %s, SVG id %s\n" %
+                         (calibration["label"], calibration["source_pixels"], calibration["calibration_pixels"],
+                          calibration["calibration_distance"], calibration["unit"], calibration["element"]))
             for s in r.get("sources") or []:
                 fh.write("  - `%s` (p.%s): %s\n" % (s["anchor"], s.get("page"), s.get("text", "(anchor not found)")))
             if not r.get("sources") and r.get("anchors"):
