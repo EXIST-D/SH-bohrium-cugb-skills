@@ -13,7 +13,7 @@ description: 根据科研材料生成含层级、包含或方向关系的可编�
 2. 参照 [完整示例](examples/spec.txt) 在工作目录写 blocks 文件。用 `=== group` 的 `parent` 和节点的 `group` 表达内外层，用具名 `=== edge` 的 `from`、`to`、`type`、`source` 表达关系。优先给边引用具体句子。需要按原表表达类别时，逐实体核对条件、单位、重复视图及图例计数。
 3. 运行 `python /skills/weekly-skill/scripts/figctl.py spec < /app/work/blocks.txt`，再运行同一 CLI 的 `make`。查看 `issues.json` 和 `source_map.json` 的 `rendered` 标记。修正证据、关系或几何后重发相应 block。用 `versions`、`diff` 和 `rollback --to v002` 查看或恢复已有版本。
 
-纯包含图可给子组写 `parent`，给叶节点写 `group`，并把直接归属的原句锚点写到 `membership_source`。例如，原文 “Cabinet contains Relay” 支持将 Relay 放在 Cabinet 中。生成后在 SVG 编辑器选中父组，检查所有子件是否跟随，独立仪表是否在外。引句只支持设备名称时保留设备，并单独核实归属。
+纯包含图可给子组写 `parent`，给叶节点写 `group`，并把直接归属的原句锚点写到 `membership_source`。例如，原文 “Cabinet contains Relay” 支持将 Relay 放在 Cabinet 中。生成后在 SVG 编辑器选中父组，检查所有子件是否跟随，独立仪表是否在外。物理容器的直接归属必须由同一句材料支持。未单列 `membership_source` 时，工具尝试从成员和父组已引用的锚点核实。引句只支持设备名称或相邻关系时，设备会保留在容器外，`content_map.memberships` 记录实际支持的锚点。
 
 对照原文，将“由……组成”“is composed of”和“contains”按同一个直接归属核验。仅与机柜相邻的实体应留在外面。在有箭头的装配图中选中机柜，检查内部节点和内部连线是否一同移动，再核对跨组箭头的端点。原图改色需检查有效的 fill 或 stroke。CSS 可覆盖同名 SVG 属性，须打开成品并抽查目标色与受保护对象。
 

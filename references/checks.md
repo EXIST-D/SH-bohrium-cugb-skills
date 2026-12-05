@@ -38,7 +38,7 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `INFLUENCE_TENTATIVE` - the source qualifies the finding; use a qualified edge and label
 - `INFLUENCE_UNVERIFIED` - a directed influence of unspecified sign needs a source predicate linking both endpoints
 - `LOCATION_CHECK` - node compartment disagrees with the cited clause
-- `MEMBERSHIP_UNVERIFIED` - the cited assertion does not establish the member's immediate container
+- `MEMBERSHIP_UNVERIFIED` - the cited assertion does not establish the member's immediate container. Check the explicit membership source or the member's and parent's existing anchors
 - `ORPHAN_NODE` - node without edges
 - `PART_OF_SAME_GROUP` - part_of arrow inside one group
 - `PROTEIN_ITALIC` - protein written in italics

@@ -517,15 +517,35 @@ def verify_spec(spec, index):
                 parent = groups.get(child.get(field))
                 if not parent:
                     continue
-                anchors, quote = split_source(citation) if citation else (child.get("anchors",[]) + parent.get("anchors",[]), None)
-                passage, bad = anchor_text(index, anchors)
-                candidates = [s for line in passage.splitlines() for s in nlib.split_sentences(line)
-                              if not quote or squash(quote) in squash(s)]
-                conflict = any(membership_denied(s,parent,child) for s in candidates)
-                if conflict or (citation and (bad or not any(membership_stated(s, parent, child) for s in candidates))):
-                    out.append(issue("error", "MEMBERSHIP_UNVERIFIED", "membership %s %s" % (category,child["id"]),
+                # A container asserts physical membership. Lanes, stages and
+                # other visual groupings can still organise content on the page.
+                needs_proof = citation or (parent["kind"] == "container" and child["kind"] != "text")
+                support, bad, conflict = membership_evidence(index, parent, child)
+                if conflict or (needs_proof and (bad or not support)):
+                    out.append(issue("error", "MEMBERSHIP_UNVERIFIED", "membership %s %s" % (category, child["id"]),
                                      "Cite an assertion placing this member in its immediate parent. Shown independently until verified."))
     return out
+
+
+def membership_evidence(index, parent, child):
+    """Resolve immediate placement and keep only anchors giving direct support."""
+    citation = child.get("membership_source")
+    anchors, quote = split_source(citation) if citation else (child.get("anchors", []) + parent.get("anchors", []), None)
+    supporting = []
+    bad = False
+    conflict = False
+    for anchor in dict.fromkeys(anchors):
+        result = index.resolve(anchor)
+        if not result:
+            bad = True
+            continue
+        candidates = nlib.split_sentences(result["text"])
+        # A conflicting clause in the cited passage cannot be erased by quoting only its affirmative part.
+        conflict = conflict or any(membership_denied(line, parent, child) for line in candidates)
+        if any((not quote or squash(quote) in squash(line)) and membership_stated(line, parent, child)
+               for line in candidates):
+            supporting.append(anchor)
+    return supporting, bad, conflict
 
 
 def membership_denied(sentence, parent, child):

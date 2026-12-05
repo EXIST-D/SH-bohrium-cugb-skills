@@ -609,6 +609,7 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
     if res.get("mode") == "draw" and spec["figure"].get("kind") == "schematic":
         detached = {i["where"] for i in issues if i["code"] == "MEMBERSHIP_UNVERIFIED"}
         hierarchy = []
+        declared_groups = {g["id"]: g for g in spec["groups"]}
         for category, objects, parent_key in (("node",spec["nodes"],"group"), ("group",spec["groups"],"parent")):
             for item in objects:
                 parent = item.get(parent_key)
@@ -616,9 +617,10 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
                     continue
                 box = layout.get(category+"s",{}).get(item["id"])
                 drawn = bool(box and parent in layout.get("groups",{}) and "membership %s %s" % (category,item["id"]) not in detached)
+                anchors = fspec.membership_evidence(idx, declared_groups[parent], item)[0] if parent in declared_groups else []
                 hierarchy.append(dict(svg_id=category+"-"+item["id"], parent_id="group-"+parent,
-                                      membership_source=item.get("membership_source"), rendered=drawn,
-                                      nested_svg=bool(drawn and layout.get("nested_svg"))))
+                                      membership_source=item.get("membership_source"), anchors=anchors,
+                                      rendered=drawn, nested_svg=bool(drawn and layout.get("nested_svg"))))
         values["content_map"]["memberships"] = hierarchy
     if spec["figure"].get("kind") in ("apparatus", "route", "flow"):
         register = os.path.join(out, "stream_register.csv")
