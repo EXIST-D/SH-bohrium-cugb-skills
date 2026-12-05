@@ -1,5 +1,12 @@
 # pathway-figure-ledger
 
+## v1.4.0
+
+- Scoped SVG recoloring updates selected shapes and inline paint while preserving unrelated objects. Missing targets are recorded as refused edits.
+- Edited PDF and PNG previews use the requested physical width and raster DPI. The editable SVG retains its original coordinate system.
+- Result generation supports typed contract fields and reports missing or incompatible required values with a partial status.
+- Local regression covers scoped paint in SVG, PDF and PNG, visible marker changes and typed output contracts.
+
 Biological mechanism / signalling pathway figure with a source ledger - a Skill for agents (SKILL.md) plus the scripts it calls. Part of the "SH" figure-ledger family (same engine, five task-specific Skills). MIT licence.
 
 ## What it is

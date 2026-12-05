@@ -51,7 +51,7 @@ A node created by a relation line gets that line's anchors (its label must occur
 `node` blocks with `group: <panel id>` and the `edge` blocks between them are drawn as a small flow inside the panel.
 
 ## === edit <id>   (only `figctl.py edit`, for an SVG that came with the task)
-`op` set_text | set_attr | recolor | move | delete | add_text; `target` (element id or locator such as `text[3]`; `figctl.py inventory` lists them); `text`; `name` + `value`; `from` + `to` (hex colours); `dx` + `dy`; `reason` (required); `source: @anchor`.
+`op` set_text | replace_text | set_attr | set_marker | recolor | move | delete | add_text; `target` (element id or locator such as `text[3]`; `figctl.py inventory` lists them); `text`; `name` + `value`; `from` + `to` (hex colours); `dx` + `dy`; `reason` (required); `source: @anchor`.
 Numbers in new text must be in the old text or in a cited anchor; a refused edit changes nothing.
 
 ## Acknowledging a warning
@@ -72,3 +72,5 @@ Warnings (not errors) on a node / edge / group can be accepted with `ack: why th
 这组规则覆盖常见中英文短句。遇到代词、复杂从句或只给出共现的段落，用 `figctl.py read` 回看全文和图注，确认两个端点的身份。错误边会保留在 `figure.source.json` 和 `issues.json` 中，修订同一个边 ID 即可重建。运行 `python scripts/selftest.py` 可复现这些检查，具体输入见 `examples/review-cases.json`。
 
 未知影响的末端取自 SBGN Activity Flow 符号卡。本工具另有结合、磷酸化和区室布局等自定义画法。[SBGN Activity Flow reference card](https://sbgn.github.io/downloads/referencecards/AF_L1V1.2.pdf)
+
+For recolor, use `target:` to limit the change to one element or group. The editor supports literal SVG attributes and inline paint. Resolve stylesheet paint and shared clones before a local edit.

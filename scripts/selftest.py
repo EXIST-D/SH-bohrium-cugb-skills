@@ -90,6 +90,126 @@ def review_cases(cases, tmp, check):
         check(len(set(strokes)) == 3, "three stream media are distinguishable in monochrome")
 
 
+def check_scoped_edit(tmp, check):
+    import pymupdf
+    from PIL import Image
+
+    base = Path(tmp) / "scoped-edit"
+    inp, out = base / "input", base / "out"
+    inp.mkdir(parents=True)
+    (inp / "source.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'
+        '<rect width="200" height="100" fill="white"/>'
+        '<g id="selected"><rect id="swatch" x="20" y="20" width="60" height="50" fill="#888888"/>'
+        '<circle id="inline" cx="37" cy="31" r="5" style="fill: #888888 !important; stroke: #111111"/></g>'
+        '<rect id="peer" x="120" y="20" width="60" height="50" fill="#888888"/>'
+        '<text x="20" y="92" font-size="16">Group A and Group B</text></svg>', encoding="utf-8")
+    (inp / "figure-workorder.json").write_text(
+        json.dumps({"mode": "edit", "source_svg": "source.svg", "print_width": "85.5 mm",
+                    "png_dpi": 450}), encoding="utf-8")
+    env = dict(os.environ, FIGCTL_INPUT=str(inp), FIGCTL_WORK=str(base / "work"), FIGCTL_OUT=str(out))
+    edit = ("=== edit swatch\nop: recolor\ntarget: selected\nfrom: #888888\n"
+            "to: #008080\nreason: highlight Group A only\n")
+    for command, stdin in (("prepare", None), ("edit", edit), ("make", None)):
+        result = run([command], env, stdin)
+        if result.returncode:
+            raise RuntimeError("%s: %s %s" % (command, result.stdout, result.stderr))
+    source = ElementTree.parse(inp / "source.svg")
+    svg = ElementTree.parse(out / "figure.svg")
+    check(ElementTree.tostring(source.find(".//*[@id='peer']")) ==
+          ElementTree.tostring(svg.find(".//*[@id='peer']")), "local recolor preserves the other SVG swatch")
+    check(svg.find(".//*[@id='swatch']").get("fill") == "#008080", "local recolor updates the selected SVG swatch")
+    check("fill: #008080 !important" in svg.find(".//*[@id='inline']").get("style"),
+          "local recolor updates effective inline paint")
+    expected = [(0, 128, 128), (136, 136, 136)]
+    with Image.open(out / "figure.png").convert("RGB") as png:
+        colors = [png.getpixel((int(png.width * x), int(png.height * .43))) for x in (.25, .75)]
+        check(all(max(abs(a - b) for a, b in zip(actual, target)) < 4
+                  for actual, target in zip(colors, expected)),
+              "PNG shows the new paint and the unchanged peer (pixels %s)" % colors)
+        check(abs(png.width - 85.5 / 25.4 * 450) < 2, "edited PNG uses requested width and DPI")
+    with pymupdf.open(out / "figure.pdf") as pdf:
+        check(abs(pdf[0].rect.width * 25.4 / 72 - 85.5) < .01, "edited PDF uses requested print width")
+        check("Group A and Group B" in pdf[0].get_text(), "PDF text remains selectable")
+        image = pdf[0].get_pixmap()
+        colors = [image.pixel(int(image.width * x), int(image.height * .43)) for x in (.25, .75)]
+        check(all(max(abs(a - b) for a, b in zip(actual, target)) < 4
+                  for actual, target in zip(colors, expected)),
+              "PDF shows the new paint and the unchanged peer (pixels %s)" % colors)
+    check(svg.getroot().attrib == source.getroot().attrib, "editable SVG retains the original coordinate system")
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(result["export_artifact"].get("print_width_mm") == 85.5 and
+          result["export_artifact"]["dpi"] == 450, "result reports measured print width and requested DPI")
+    invalid = edit.replace("target: selected", "target: missing")
+    result = run(["edit"], env, invalid)
+    record = json.loads((out / "edit_record.json").read_text(encoding="utf-8"))
+    check(result.returncode == 1 and bool(record["versions"][-1]["refused"]),
+          "a missing recolor target is refused and recorded")
+    check(ElementTree.tostring(ElementTree.parse(out / "figure.svg").getroot()) ==
+          ElementTree.tostring(svg.getroot()), "the refused request preserves the previous edit")
+
+
+def check_output_contract(tmp, check):
+    base = Path(tmp) / "typed-contract"
+    inp, out = base / "input", base / "out"
+    inp.mkdir(parents=True)
+    (inp / "source.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100" viewBox="0 0 240 100">'
+        '<text id="label" x="20" y="60" font-size="24">Before</text></svg>', encoding="utf-8")
+    (inp / "figure-workorder.json").write_text(
+        '{"mode":"edit","source_svg":"source.svg"}', encoding="utf-8")
+    env = dict(os.environ, FIGCTL_INPUT=str(inp), FIGCTL_WORK=str(base / "work"), FIGCTL_OUT=str(out))
+    fields = {"case_id": "string", "status": "string", "editable_source": "string",
+              "export_artifact": "array", "content_map": "object", "compliance_checks": "array",
+              "exceptions": "array"}
+    properties = {key: {"type": kind} for key, kind in fields.items()}
+    schema = {"type": "object", "properties": properties, "required": list(fields)}
+    case = {"case_id": "typed-contract", "output_contract": schema}
+
+    def write_case():
+        (inp / "case.json").write_text(json.dumps(case), encoding="utf-8")
+
+    write_case()
+    edit = ("=== edit label\nop: replace_text\ntarget: label\nold: Before\n"
+            "text: After\nreason: Update the supplied label\n")
+    for command, stdin in (("prepare", None), ("edit", edit)):
+        result = run([command], env, stdin)
+        check(result.returncode == 0, "contract test runs " + command)
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(result.get("status") == "success" and set(fields).issubset(result),
+          "JSON Schema uses its actual field names")
+    editable = result.get("editable_source")
+    exports = result.get("export_artifact")
+    check(isinstance(editable, str) and Path(editable).is_file() and
+          isinstance(exports, list) and {Path(p).suffix for p in exports} == {".png", ".pdf"} and
+          all(Path(p).is_file() for p in exports), "typed artifact fields name produced files")
+
+    properties["operator_note"] = {"type": "string"}
+    schema["required"].append("operator_note")
+    write_case()
+    check(run(["make"], env).returncode == 0, "missing mandatory field keeps the partial deliverable")
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(result.get("status") == "partial" and any("operator_note" in item for item in result.get("exceptions", [])),
+          "unavailable mandatory field is reported explicitly")
+    check((out / "figure.svg").is_file() and (out / "figure.pdf").is_file(), "partial result retains the files")
+
+    case["output_contract"] = [dict(name=key, type=kind) for key, kind in fields.items()]
+    case["output_contract"].append(dict(name="operator_note", type="string", required=False))
+    write_case()
+    check(run(["make"], env).returncode == 0, "typed field list rebuilds the result")
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(result.get("status") == "success" and "operator_note" not in result,
+          "unavailable optional typed field does not invalidate the result")
+
+    case["output_contract"] = dict(schema, required=list(fields))
+    properties["content_map"] = {"type": "integer"}
+    write_case()
+    check(run(["make"], env).returncode == 0, "incompatible field keeps the partial deliverable")
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(result.get("status") == "partial" and any("content_map" in item and "integer" in item
+          for item in result.get("exceptions", [])), "incompatible field type is reported explicitly")
+
+
 def main():
     exp = json.load(open(os.path.join(EX, "expected.json"), encoding="utf-8"))
     tmp = tempfile.mkdtemp(prefix="figctl_selftest_")
@@ -141,6 +261,8 @@ def main():
         cases = Path(EX) / "review-cases.json"
         if cases.exists():
             review_cases(json.loads(cases.read_text(encoding="utf-8")), tmp, check)
+        check_scoped_edit(tmp, check)
+        check_output_contract(tmp, check)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("selftest %s" % ("OK" if ok else "FAILED"))

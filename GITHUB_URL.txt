@@ -1,1 +1,1 @@
-https://github.com/EXIST-D/SH-pathway-figure-ledger
+https://github.com/EXIST-D/SH-pathway-figure-ledger/tree/v1.4.0

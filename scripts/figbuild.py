@@ -336,14 +336,99 @@ def diff_index(a, b):
     return {"added": added, "removed": removed, "changed": changed, "unchanged": same, "preserved_fraction": round(same / float(len(a)), 4) if a else 1.0}
 
 
-def contract_fields(case):
-    for k in ("output_contract", "outputContract"):
-        v = (case or {}).get(k)
-        if isinstance(v, list) and v:
-            return [str(x) for x in v]
-        if isinstance(v, dict) and v:
-            return list(v.keys())
-    return ["case_id", "status", "editable_source", "export_artifact", "content_map", "compliance_checks", "exceptions"]
+DEFAULT_CONTRACT = ("case_id", "status", "editable_source", "export_artifact",
+                    "content_map", "compliance_checks", "exceptions")
+
+
+def contract_rules(case):
+    schema = (case or {}).get("output_contract") or (case or {}).get("outputContract")
+    if isinstance(schema, dict):
+        properties = schema.get("properties")
+        if isinstance(properties, dict):
+            required = schema.get("required", [])
+            return {name: (properties.get(name), name in required)
+                    for name in dict.fromkeys([*properties, *required])}
+        return {name: (rule, True) for name, rule in schema.items()}
+    if isinstance(schema, list) and schema:
+        fields = {}
+        for item in schema:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                fields[item["name"]] = (item, item.get("required") is not False)
+            elif isinstance(item, str):
+                fields[item] = (None, True)
+        return fields
+    return dict.fromkeys(DEFAULT_CONTRACT, (None, True))
+
+
+def contract_value_types(rule):
+    kind = rule.get("type") if isinstance(rule, dict) else rule
+    allowed = ("string", "object", "array", "number", "integer", "boolean", "null")
+    if isinstance(kind, str):
+        return (kind,) if kind in allowed else ()
+    return tuple(item for item in kind if item in allowed) if isinstance(kind, list) else ()
+
+
+def contract_category(name):
+    words = set(re.findall(r"[a-z]+", name.lower()))
+    if words & {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}:
+        return "exceptions"
+    if words & {"render", "export", "pdf", "preview", "png"}:
+        return "export_artifact"
+    if words & {"editable", "svg", "diagram", "figure", "layered"}:
+        return "editable_source"
+    if words & {"evidence", "map", "mapping", "content", "provenance", "source", "sources", "record", "records"}:
+        return "content_map"
+    if words & {"compliance", "checks", "check", "validation"}:
+        return "compliance_checks"
+    return name
+
+
+def contract_result(case, values):
+    result = {"case_id": values["case_id"], "status": values["status"]}
+    missing, mismatches = [], []
+    json_types = {str: "string", dict: "object", list: "array", float: "number", int: "integer", bool: "boolean"}
+    for name, (rule, required) in contract_rules(case).items():
+        category = name if name in values else contract_category(name)
+        value = values.get(category)
+        types = contract_value_types(rule)
+        actual = json_types.get(type(value), "null")
+        compatible = actual in types or (actual == "integer" and "number" in types)
+        if types and not compatible and isinstance(value, dict):
+            # The standard object fields can also provide real paths for typed artifact fields.
+            if category == "editable_source":
+                paths = [value.get("svg")]
+            elif category == "export_artifact":
+                requested = [kind for kind in ("pdf", "png", "svg") if kind in name.lower().split("_")]
+                paths = [value.get(kind) for kind in (requested or ["pdf", "png"])]
+            elif category == "content_map":
+                paths = [value.get("file")] if "string" in types and os.path.isfile(value.get("file") or "") else []
+            else:
+                paths = []
+            paths = [path for path in paths if isinstance(path, str) and os.path.isfile(path)]
+            if paths and "array" in types:
+                value, compatible = paths, True
+            elif paths and "string" in types:
+                value, compatible = paths[0], True
+        if value is None:
+            if required and name not in ("case_id", "status"):
+                missing.append(name)
+        elif types and not compatible:
+            mismatches.append(name + " (expected " + " or ".join(types) + ")")
+            value = None
+        if name not in ("case_id", "status") and (value is not None or required):
+            result[name] = value
+
+    if missing:
+        values["exceptions"].append("[output_contract] Required fields lacking a result: " + ", ".join(missing))
+    if mismatches:
+        values["exceptions"].append("[output_contract] Fields with incompatible types: " + ", ".join(mismatches))
+    if missing or mismatches:
+        if result["status"] == "success":
+            result["status"] = "partial"
+        # Preserve diagnostics even when the contract omits the standard exceptions field.
+        if not isinstance(result.get("exceptions"), list):
+            result.setdefault("_contract_issues", values["exceptions"])
+    return result, missing + mismatches
 
 
 def now():

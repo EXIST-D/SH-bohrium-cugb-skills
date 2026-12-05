@@ -143,17 +143,52 @@ def apply_op(tree, op, index=None):
         return True, "added text %s" % el.get("id")
     if kind == "recolor":
         old, new = op.get("from", "").lower(), op.get("to", "")
-        if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", new):
+        if not old:
+            return False, "refused: specify the current colour in `from:`"
+        if not re.fullmatch(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", new):
             return False, "refused: `to:` must be a hex colour"
-        n = 0
-        for _, e in elements(tree):
-            for a in ("fill", "stroke"):
-                if (e.get(a) or "").lower() == old:
-                    e.set(a, new)
-                    n += 1
-        if not n:
+        scope = tree.getroot() if "target" not in op else find(tree, op["target"])
+        if scope is None:
+            return False, "refused: selected colour target not found"
+        if tree.xpath("//processing-instruction('xml-stylesheet')") or any(
+                local(el) == "style" and re.search(r"\b(?:fill|stroke)\s*:|@import", "".join(el.itertext()), re.I)
+                for el in tree.getroot().iter()):
+            return False, "refused: resolve stylesheet paint before applying a local recolor"
+        definitions = {"defs", "symbol", "marker", "clipPath", "mask", "pattern"}
+        candidates = [el for el in scope.iter()
+                      if local(el) in (*DRAWN, "tspan") and not
+                      any(local(parent) in definitions for parent in el.iterancestors())]
+        paint_rules = {prop: re.compile(r"(?:^|;)\s*" + prop +
+                       r"\s*:\s*([^;!]+?)(\s*!important)?\s*(?=;|$)", re.I)
+                       for prop in ("fill", "stroke")}
+        changes = []
+        for el in candidates:
+            style = el.get("style", "")
+            replacements = []
+            for prop, rule in paint_rules.items():
+                matches = list(rule.finditer(style))
+                if matches:
+                    effective = [match for match in matches if match[2]] or matches
+                    run = effective[-1]
+                    if run[1].strip().lower() == old:
+                        replacements.append(run.span(1))
+                elif (el.get(prop) or "").strip().lower() == old:
+                    changes.append((el, prop, new))
+            if replacements:
+                for start, stop in sorted(replacements, reverse=True):
+                    style = style[:start] + new + style[stop:]
+                changes.append((el, "style", style))
+        if not changes:
             return False, "refused: colour %s is not used" % old
-        return True, "recoloured %d attribute(s) %s -> %s" % (n, old, new)
+        selected_ids = {el.get("id") for el in candidates if el.get("id")}
+        selected = set(candidates)
+        if any((ref or "").removeprefix("#") in selected_ids for el in tree.getroot().iter()
+               if local(el) == "use" and el not in selected
+               for ref in (el.get("href"), el.get("{http://www.w3.org/1999/xlink}href"))):
+            return False, "refused: the selected subtree is also used outside the recolor target"
+        for el, prop, value in changes:
+            el.set(prop, value)
+        return True, "recoloured %d paint value(s) %s -> %s" % (len(changes), old, new)
     el = find(tree, op.get("target", ""))
     if el is None:
         return False, "refused: target '%s' not found (use `inventory` to list locators)" % op.get("target")
@@ -322,7 +357,7 @@ def _to_pdf_external(svg_path, out_pdf):
     return None
 
 
-def export(svg_path, out_pdf, out_png, dpi=300):
+def export(svg_path, out_pdf, out_png, dpi=300, width_mm=None):
     import pymupdf
     ext = _to_pdf_external(svg_path, out_pdf)
     if ext:
@@ -332,8 +367,24 @@ def export(svg_path, out_pdf, out_png, dpi=300):
         open(out_pdf, "wb").write(doc.convert_to_pdf())
         renderer = "pymupdf (SVG reader)"
         caveat = "no rsvg-convert / inkscape / LibreOffice found: pymupdf's SVG reader drew the export; it replaces fonts by Times, may drop dash patterns and misplace multi-run text - compare the PNG with the SVG in a browser before submitting"
-    d2 = pymupdf.open(out_pdf)
-    pix = d2[0].get_pixmap(dpi=dpi)
-    pix.save(out_png)
-    fonts = sorted({f[3] for f in d2[0].get_fonts()})
-    return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height], "caveat": caveat, "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}
+    if width_mm is not None:
+        target_width = width_mm * 72 / 25.4
+        scaled_path = out_pdf + ".scaled"
+        with pymupdf.open(out_pdf) as original:
+            size = original[0].rect
+            if abs(size.width - target_width) > .01:
+                with pymupdf.open() as scaled:
+                    page = scaled.new_page(width=target_width, height=size.height * target_width / size.width)
+                    page.show_pdf_page(page.rect, original, 0)
+                    scaled.save(scaled_path)
+        if os.path.isfile(scaled_path):
+            os.replace(scaled_path, out_pdf)
+    with pymupdf.open(out_pdf) as document:
+        page = document[0]
+        pix = page.get_pixmap(dpi=dpi)
+        pix.save(out_png)
+        fonts = sorted({f[3] for f in page.get_fonts()})
+        measured_width = round(page.rect.width * 25.4 / 72, 3)
+    return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height], "caveat": caveat,
+            "width_mm": measured_width,
+            "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}
