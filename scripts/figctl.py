@@ -335,7 +335,7 @@ CHECK_GROUPS = [
     ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
                                "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES"}),
-    ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
+    ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "STREAM_SEGMENT_OVERLAP", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
                              "VALUE_WIDE", "AXIS_LABEL_LONG", "AUTO_HORIZONTAL"}),
     ("contrast_and_print_size", {"LOW_CONTRAST", "SMALL_TEXT_AT_PRINT_SIZE", "TIGHT_MARGIN"}),
     ("png_export", {"BLANK_EXPORT", "INK_AT_EDGE"}),
@@ -641,6 +641,15 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
                                       nested_svg=bool(drawn and layout.get("nested_svg"))))
         values["content_map"]["memberships"] = hierarchy
     if spec["figure"].get("kind") in ("apparatus", "route", "flow"):
+        if "stream_overlaps" in facts:
+            overlaps = os.path.join(out, "stream_overlaps.csv")
+            columns = ("edge_a", "edge_b", "start_x", "start_y", "end_x", "end_y", "length_svg",
+                       "medium_a", "medium_b", "condition_a", "condition_b", "source_a", "source_b")
+            with open(overlaps, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(facts["stream_overlaps"])
+            values["content_map"]["stream_overlaps"] = overlaps
         register = os.path.join(out, "stream_register.csv")
         rendered = ((res.get("layout") or {}).get("edges") or {})
         labels = {n["id"]: T.plain(n["label"]) for n in spec["nodes"]}

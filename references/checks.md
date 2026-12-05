@@ -88,6 +88,7 @@ Every verification problem has a **level** (`error` = the element is left out of
 - `AXIS_LABEL_LONG` - axis label longer than the axis
 - `EDGE_CROSSINGS` - edge crossings (info)
 - `EDGE_THROUGH_NODE` - an edge passes through a node
+- `STREAM_SEGMENT_OVERLAP` - two stream strokes share a positive-length span in the exported SVG. See `stream_overlaps.csv` for the measured span and conditions, then verify any common line against the source.
 - `GROUPS_OVERLAP` - sibling groups overlap
 - `ITEM_LONG` - claim card needs > 7 lines
 - `LABEL_CROWDED` - axis label does not fit its slot

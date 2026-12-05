@@ -12,6 +12,7 @@ import csv
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 
@@ -193,6 +194,66 @@ def export_all(sc, spec, out_dir, name="figure", width_mm=None):
     return {"svg": svg_path, "png": png_path, "pdf": pdf_path, "source": os.path.join(out_dir, name + ".source.json"), "dpi": dpi, "png_size": list(im.size), "pdf_fonts": pdfinfo, "image": im}
 
 
+def _shared_segment(start, end, first, last):
+    """Find the positive-length common span of two SVG strokes' centre lines."""
+    length = math.dist(start, end)
+    if length < 0.05:
+        return None
+    dx, dy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+    other = [(x - start[0], y - start[1]) for x, y in (first, last)]
+    if any(abs(x * dy - y * dx) > 0.02 for x, y in other):
+        return None
+    lo, hi = sorted(x * dx + y * dy for x, y in other)
+    lo, hi = max(0.0, lo), min(length, hi)
+    if hi - lo <= 0.05:
+        return None
+    return tuple((round(start[0] + t * dx, 3), round(start[1] + t * dy, 3)) for t in (lo, hi))
+
+
+def stream_overlaps(tree, edges):
+    """Audit rendered stream strokes rather than inferring topology at intersections."""
+    from itertools import combinations
+
+    ids = {el.get("id"): el for el in tree.iter() if el.get("id")}
+    strokes = []
+    for edge in edges:
+        if edge["type"] not in ("material_flow", "signal_flow", "energy_flow"):
+            continue
+        key = "edge-" + edge["id"]
+        line = ids.get(key + "-line")
+        if line is None:
+            if key in ids:
+                raise ValueError("%s has no rendered stroke" % key)
+            continue
+        try:
+            tag = line.tag.rsplit("}", 1)[-1]
+            if tag == "polyline":
+                values = [float(token) for token in re.split(r"[\s,]+", line.get("points", "").strip())]
+            elif tag == "line":
+                values = [float(line.get(axis + end, "0")) for end in "12" for axis in "xy"]
+            else:
+                raise ValueError("expected line or polyline")
+            if len(values) < 4 or len(values) % 2 or not all(map(math.isfinite, values)):
+                raise ValueError("expected at least two finite coordinate pairs")
+            pts = list(zip(values[::2], values[1::2]))
+        except ValueError as exc:
+            raise ValueError("%s has invalid stroke geometry: %s" % (key, exc)) from exc
+        strokes.append((key, edge, list(zip(pts, pts[1:]))))
+    shared = []
+    for (key_a, a, segments_a), (key_b, b, segments_b) in combinations(strokes, 2):
+        for p, q in segments_a:
+            for r, s in segments_b:
+                span = _shared_segment(p, q, r, s)
+                if span:
+                    shared.append({"edge_a": key_a, "edge_b": key_b, "start_x": span[0][0],
+                                   "start_y": span[0][1], "end_x": span[1][0], "end_y": span[1][1],
+                                   "length_svg": round(math.dist(*span), 3), "medium_a": a["type"],
+                                   "medium_b": b["type"], "condition_a": a.get("condition") or "",
+                                   "condition_b": b.get("condition") or "",
+                                   "source_a": " ".join(a["anchors"]), "source_b": " ".join(b["anchors"])})
+    return shared
+
+
 def export_checks(sc, spec, exp, width_mm):
     out, facts = [], {}
     fig = spec["figure"]
@@ -235,6 +296,13 @@ def export_checks(sc, spec, exp, width_mm):
             out.append(issue("error", "SVG_NO_TEXT", "svg", "the SVG has no <text> elements: labels would not be editable"))
         if len(layers) < 2:
             out.append(issue("warn", "SVG_FEW_LAYERS", "svg", "only %d layer(s)" % len(layers)))
+        if fig.get("kind") in ("apparatus", "route", "flow"):
+            rows = stream_overlaps(tree, spec["edges"])
+            facts["stream_overlaps"] = rows
+            pairs = sorted({(row["edge_a"], row["edge_b"]) for row in rows})
+            for a, b in pairs:
+                out.append(issue("warn", "STREAM_SEGMENT_OVERLAP", "svg",
+                                 "%s and %s share a drawn segment. Check the source for a common line or separate their paths." % (a, b)))
     except Exception as e:  # noqa: BLE001
         out.append(issue("error", "SVG_INVALID", "svg", "the SVG does not parse: %s" % str(e)[:100]))
     # fonts and scripts
