@@ -747,14 +747,31 @@ def describe_sources(idx, info, notes):
             ex = [r[t["header"].index(h)] for r in t["rows"][:4]]
             P("   column %-20s unit %-8s e.g. %s" % (h, t["units"].get(h) or "-", ", ".join(ex)))
     for sv in info["svgs"]:
-        t = svgedit.load(sv)
-        P("\nSVG input: %s %s" % (os.path.basename(sv), json.dumps(svgedit.stats(t))))
+        try:
+            t = svgedit.load_edit_svg(sv)
+        except (OSError, ValueError) as error:
+            P("\nSVG input: %s unreadable (%s)" % (os.path.basename(sv), error))
+        else:
+            P("\nSVG input: %s %s" % (os.path.basename(sv), json.dumps(svgedit.stats(t))))
     for n in notes:
         P("note: " + str(n))
 
 
 def requested_svg(paths, wo, task, inp):
     """Prefer the work order's named original over other SVGs such as logos."""
+    if isinstance(wo, dict) and "source_svg" in wo:
+        supplied = wo["source_svg"]
+        if not isinstance(supplied, str) or not supplied.strip():
+            raise ValueError("workorder.source_svg must be an input-relative SVG path")
+        name = os.path.normpath(supplied.strip().replace("\\", "/"))
+        if os.path.isabs(name) or name == ".." or name.startswith(".." + os.sep):
+            raise ValueError("workorder.source_svg must stay inside the input directory: " + supplied)
+        matches = [p for p in paths if os.path.relpath(p, inp) == name]
+        if not matches and "/" not in supplied and "\\" not in supplied:
+            matches = [p for p in paths if os.path.basename(p) == name]
+        if len(matches) != 1:
+            raise ValueError("workorder.source_svg is missing or ambiguous: " + supplied)
+        return matches[0]
     request = json.dumps(wo or {}, ensure_ascii=False).replace("\\\\", "/").casefold()
     for text in (request, (task or "").casefold()):
         for name in (lambda p: os.path.relpath(p, inp).replace(os.sep, "/"), os.path.basename):
@@ -776,6 +793,8 @@ def wants_svg_edit(wo, task):
                 return True
             if mode in ("build", "create", "generate", "draw", "new", "生成", "新建"):
                 return False
+        if "source_svg" in wo:
+            return True
     return match((task or "") + " " + json.dumps(wo or {}, ensure_ascii=False))
 
 
@@ -803,12 +822,10 @@ def cmd_prepare(a):
     idx, info, notes = build_index(a, refresh_pdf=True)
     P("(sources indexed in %.0fs)" % (time.time() - t0))
     describe_sources(idx, info, notes)
-    mode = "edit" if info["svgs"] and wants_svg_edit(wo, task) else "build"
-    src = requested_svg(info["svgs"], wo, task, inp)
-    if mode == "edit" and not src:
-        P("Multiple input SVGs. Set source_svg in the workorder or use prepare --source-svg with an input-relative path.")
-        if not getattr(a, "source_svg", None):
-            return 2
+    wants_edit = wants_svg_edit(wo, task)
+    explicit_source = isinstance(wo, dict) and "source_svg" in wo
+    mode = "edit" if wants_edit and (info["svgs"] or explicit_source) else "build"
+    src = None
     if getattr(a, "source_svg", None):
         requested = os.path.abspath(os.path.join(inp, a.source_svg))
         if requested not in [os.path.abspath(p) for p in info["svgs"]]:
@@ -816,6 +833,21 @@ def cmd_prepare(a):
             return 2
         src = requested
         mode = "edit"
+    elif mode == "edit" or not explicit_source:
+        try:
+            src = requested_svg(info["svgs"], wo, task, inp)
+        except ValueError as error:
+            P(str(error))
+            return 2
+    if mode == "edit" and not src:
+        P("Multiple input SVGs. Set source_svg in the workorder or use prepare --source-svg with an input-relative path.")
+        return 2
+    if mode == "edit":
+        try:
+            svgedit.load_edit_svg(src)
+        except (OSError, ValueError) as error:
+            P("Selected source SVG is unreadable: %s (%s)" % (os.path.relpath(src, inp), error))
+            return 2
     st["mode"] = mode
     save_state(w, st)
     if src:
