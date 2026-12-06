@@ -494,6 +494,21 @@ def abstract(spec, index, fig, cfgs):
     cells = []
     datamaps = {}
     all_nodes, all_edges = [], []
+    diagram_elements = {"node": {}, "edge": {}}
+    panel_ids = {panel["id"] for panel in panels}
+    node_panels = {node["id"]: node.get("group") for node in spec["nodes"]}
+    for node, panel in node_panels.items():
+        if panel not in panel_ids:
+            issues.append(issue("error", "PANEL_NODE_UNASSIGNED", "node " + node,
+                                "assign the workflow node to a panel using group: <panel id>"))
+    for edge in spec["edges"]:
+        origin, target = (node_panels.get(edge[end]) for end in ("from", "to"))
+        if origin not in panel_ids or target not in panel_ids:
+            issues.append(issue("error", "PANEL_EDGE_UNASSIGNED", "edge " + edge["id"],
+                                "both workflow endpoints must be assigned to a panel"))
+        elif origin != target:
+            issues.append(issue("error", "PANEL_EDGE_CROSSING", "edge " + edge["id"],
+                                "place both endpoints in one panel to draw this workflow link"))
     image_records = {}
     for k, p in enumerate(panels):
         role = (p.get("role") or p.get("kind") or "other").lower()
@@ -570,7 +585,7 @@ def abstract(spec, index, fig, cfgs):
             pe = [e for e in spec["edges"] if e["from"] in {n["id"] for n in pn} and e["to"] in {n["id"] for n in pn}]
             sub = {"figure": {"kind": "schematic", "font": 13, "max_node_w": int(inner - 40), "mode": "tb", "lang": fig.get("lang", "en")}, "groups": [], "nodes": [dict(n, group=None) for n in pn], "edges": pe, "legend": {"show": False}}
             ssc, lay, info = FD.draw(sub, {"min_width": 0, "margin": 14, "gap_y": 36, "max_w": int(inner - 40)})
-            body.append(("diagram", (ssc, pn, pe), ssc.h + 8, None))
+            body.append(("diagram", ssc, ssc.h + 8, None))
             all_nodes += pn
             all_edges += pe
         title_lines = T.wrap(p.get("title") or p["id"], pw - 58, fs + 3, "bold")
@@ -660,8 +675,14 @@ def abstract(spec, index, fig, cfgs):
                     prefix, chart_scene = payload
                     S.place(sc, chart_scene, x + (pw - chart_scene.w) / 2.0, yy, prefix)
                 elif kind == "diagram":
-                    ssc, pn, pe = payload
-                    S.place(sc, ssc, x + (pw - ssc.w) / 2.0, yy, "d%s-" % p["id"])
+                    diagram = payload
+                    prefix = "d%s-" % p["id"]
+                    S.place(sc, diagram, x + (pw - diagram.w) / 2.0, yy, prefix)
+                    for element in diagram.walk():
+                        role = element.get("role")
+                        if element["t"] == "g" and role in diagram_elements:
+                            key = element["id"][len(role) + 1:]
+                            diagram_elements[role][key] = {"panel": p["id"], "element": prefix + element["id"]}
                 yy += h + 10
             pos.append({"panel": p["id"], "box": [x, y, pw, hh]})
         y += rowh[r] + gap
@@ -679,7 +700,8 @@ def abstract(spec, index, fig, cfgs):
             poly = [(x + 6, ym - 14), (x + gap - 6, ym), (x + 6, ym + 14)]
             sc.add("flow", S.polygon("flow-%d-%d" % (j + 1, j + 2), poly, fill="#555555", role="reading-order"))
     # legend for diagram nodes/edges
-    info = {"canvas": [W, H], "panels": pos, "legend_items": [], "source_images": image_records}
+    info = {"canvas": [W, H], "panels": pos, "legend_items": [], "source_images": image_records,
+            "diagram_elements": diagram_elements}
     if all_nodes or all_edges:
         kinds, types = FD.used_legend(all_nodes, all_edges)
         items = [("node", k, FD.KIND_LABEL[k], FD.NODE_STYLE.get(k, FD.DEFAULT_NODE)) for k in kinds] + [("edge", t, FD.EDGE_LABEL[t], FD.EDGE_STYLE[t]) for t in types]

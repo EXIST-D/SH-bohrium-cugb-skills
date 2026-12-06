@@ -548,6 +548,8 @@ def write_source_map(out, rows):
                 head += "  %s -%s-> %s" % (r["from"], r["relation"], r["to"])
             if r.get("rendered") is False:
                 head += " (omitted from figure)"
+            if r.get("element"):
+                head += " · SVG id `%s` (panel `%s`)" % (r["element"], r["panel"])
             if r["type"] == "mark":
                 head += "  %s / %s = %s %s%s" % (r.get("series"), r.get("category"), r.get("value"), r.get("unit") or "", (" +- " + str(r["error"]) + " (" + str(r.get("error_kind")) + ")") if r.get("error") else "")
             fh.write("- **%s**%s\n" % (head, "  FLAGS: " + ", ".join(r["flags"]) if r.get("flags") else ""))
@@ -620,6 +622,12 @@ def write_result(a, spec, idx, res, sc, exp, issues, facts, notes, constraints, 
         for entries, name in ((ent, "nodes"), (rel, "edges")):
             for entry in entries:
                 entry["rendered"] = entry["id"] in layout.get(name, {})
+    elif res.get("mode") == "abstract":
+        mapped = {(row["type"], row["id"]): row for row in rows if row["type"] in ("node", "edge")}
+        for entries, kind in ((ent, "node"), (rel, "edge")):
+            for entry in entries:
+                row = mapped.get((kind, entry["id"]), {})
+                entry.update(element=row.get("element"), panel=row.get("panel"), rendered=row.get("rendered", False))
     svg = exp["svg"] if exp else None
     values = {
         "case_id": case_id,

@@ -77,7 +77,7 @@ Your own wording: `generic: yes` (allowed, listed in `exceptions`). A deliberate
 * **Claim cards** are bullet lines `- text | source: @E010.2 @fig:3`; checked: anchors exist, numbers and units of the text are in the cited text, entity-like names (GENE1, p53, Wnx7 ...) occur there, and at least a third of the content words are supported (`CLAIM_WEAK_SUPPORT`).
 * **Key numbers**: `- 47 | value: 47 % | label: viability under Drug Q2 | source: @D:viability#r3cViability`: the big number and its unit must be in the cited text or the table cell (and header).
 * **Charts in a panel**: `chart: c1` in the panel block embeds the chart defined by `=== chart c1` (rebuilt at the panel width so its text keeps its size; all chart checks apply). `datamap.csv` identifies the panel and chart and points to the actual mark in the delivered SVG, including when a chart is placed in two panels.
-* **Mini diagram in a panel**: `node` blocks with `group: <panel id>` and the edges between them are drawn as a vertical flow inside the panel and verified like any pathway / schematic.
+* **Mini diagram in a panel**: give each workflow node `group: <panel id>`. Two endpoints in the same panel form a vertical flow link, with its rendered SVG ID and source anchor in the content map. Unassigned nodes and cross-panel links appear as omissions with a diagnostic. For a cross-panel link, place its endpoints in one mini diagram or use the panel reading order for the presentation sequence.
 * **Length**: more than 7 lines in a card is `ITEM_LONG`; more than 4 panels in one row makes the text small (print-size check).
 
 ## Editing

@@ -292,6 +292,13 @@ def source_map(spec, index, res, issues):
             row["rendered"] = row["id"] in layout.get(row["type"] + "s", {})
     scene = res.get("scene")
     rendered_ids = {element["id"] for element in scene.walk()} if scene is not None else set()
+    if res.get("mode") == "abstract":
+        by_type = res["info"]["diagram_elements"]
+        for row in rows:
+            if row["type"] in by_type:
+                placed = by_type[row["type"]].get(row["id"], {})
+                element = placed.get("element")
+                row.update(element=element, panel=placed.get("panel"), rendered=element in rendered_ids)
     for cid, dm in (res.get("datamap") or {}).items():
         for m in dm:
             row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
