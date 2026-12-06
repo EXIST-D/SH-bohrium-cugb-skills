@@ -966,6 +966,9 @@ def cmd_spec(a):
 
 
 def cmd_check(a):
+    _, work, _ = dirs(a)
+    if load_state(work).get("mode") == "edit":
+        return make_edit(a)
     do_build(a, final=False)
     return 0
 
