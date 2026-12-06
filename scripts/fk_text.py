@@ -110,11 +110,15 @@ def width(text, size, style="normal"):
     return total
 
 
-def wrap(text, max_w, size, style="normal"):
+def wrap(text, max_w, size, style="normal", markup=False):
     """greedy wrap on spaces (CJK anywhere); returns lines; a single over-long word stays on its own line"""
     lines = []
     for para in str(text).split("\n"):
-        toks = re.findall(r"[㐀-鿿豈-﫿]|[^\s㐀-鿿豈-﫿]+|\s+", para)
+        if markup:
+            token = r"\*[^*]+\*|_\{[^}]*\}|\^\{[^}]*\}|[^\s㐀-鿿豈-﫿]"
+            toks = re.findall(r"[㐀-鿿豈-﫿]|(?:" + token + r")+|\s+", para)
+        else:
+            toks = re.findall(r"[㐀-鿿豈-﫿]|[^\s㐀-鿿豈-﫿]+|\s+", para)
         # keep a number and its unit together ("50 mL/min", "450 °C", "(n = 3)") so a line never ends between them
         merged = []
         for t in toks:
@@ -131,7 +135,9 @@ def wrap(text, max_w, size, style="normal"):
                     cur += " "
                 continue
             trial = cur + t
-            if width(trial.rstrip(), size, style) <= max_w or not cur.strip():
+            measured = (runs_width(parse_runs(trial.rstrip(), style == "italic"), size) if markup
+                        else width(trial.rstrip(), size, style))
+            if measured <= max_w or not cur.strip():
                 cur = trial
             else:
                 lines.append(cur.rstrip())
