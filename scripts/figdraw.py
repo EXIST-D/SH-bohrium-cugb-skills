@@ -138,16 +138,20 @@ def draw(spec, opts=None):
     if o["mode"] == "hierarchy" and (edges or not groups):
         o["mode"] = "tb"
     title = fig.get("title", "")
-    o["title_h"] = 44 if title else 0
+    title_size, title_line_height = o["font"] + 5, 1.25
     for n in nodes:
         if n.get("kind") == "gene" and n.get("italic") is None:
             n["italic"] = True
     bands = [g for g in groups if g.get("kind") in ("compartment", "band", "lane")]
     o["band_label_w"] = 0
-    o.setdefault("min_width", max(560, (T.width(title, o["font"] + 5) + 90) if title else 0))
+    o.setdefault("min_width", 560)
     if fig.get("kind") == "schematic" and groups and not edges and not bands and not fig.get("mode"):
         o["mode"] = "hierarchy"
-        o["min_width"] = max(300, T.width(title, o["font"] + 5) + 40)
+        o["min_width"] = 300
+    if title and fig.get("kind") != "schematic":
+        o["min_width"] = max(o["min_width"], T.width(title, title_size, "bold") + 90)
+    title_lines = T.wrap(title, o["min_width"] - 40, title_size, "bold", markup=True) if title else []
+    o["title_h"] = 44 + (len(title_lines) - 1) * title_size * title_line_height if title else 0
     lay = LY.layout(nodes, edges, groups, o)
     if (fig.get("kind") in ("apparatus", "flow", "route") and not fig.get("mode") and
             not fig.get("direction") and not bands and fig.get("width_mm")):
@@ -182,8 +186,11 @@ def draw(spec, opts=None):
     # ---- edges
     occupied = [S.text_box(obj) for obj in sc.walk() if obj["t"] == "text"]
     occupied += [(b["x"], b["y"], b["x"]+b["w"], b["y"]+b["h"]) for b in lay["nodes"].values()]
+    title_text = None
     if title:
-        occupied.append((0, 4, W, 35))
+        title_text = S.text("title", W / 2.0, 30, title, size=title_size, fill="#111",
+                            weight="bold", lines=title_lines, lh=title_line_height)
+        occupied.append(S.text_box(title_text))
     paths = [segment for r in lay["edges"].values() for segment in zip(r["pts"], r["pts"][1:])]
     device_ports = {}
     for e in edges:
@@ -303,8 +310,8 @@ def draw(spec, opts=None):
                     layer.remove(el)
         lay["nested_svg"] = True
     # ---- title and legend
-    if title:
-        sc.add("title", S.text("title", W / 2.0, 30, title, size=size + 5, fill="#111", weight="bold"))
+    if title_text:
+        sc.add("title", title_text)
     info = {"legend_items": [], "canvas": [W, H]}
     leg = spec.get("legend") or {}
     if leg.get("show", True) and (nodes or edges):
