@@ -541,8 +541,12 @@ def export(svg_path, out_pdf, out_png, dpi=300, width_mm=None):
         pix.save(out_png)
         fonts = sorted({f[3] for f in page.get_fonts()})
         measured_width = round(page.rect.width * 25.4 / 72, 3)
+        measured_sizes = [span["size"] for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES)["blocks"]
+                          if block["type"] == 0 for line in block["lines"] for span in line["spans"]
+                          if span["text"].strip() and span["size"] > 0]
     return {"renderer": renderer, "pdf_fonts": fonts, "size_px": [pix.width, pix.height], "caveat": caveat,
             "width_mm": measured_width,
+            "min_text_pt": round(min(measured_sizes), 3) if measured_sizes else None,
             "fonts_substituted": any(f.startswith("Times") for f in fonts) and renderer.startswith("pymupdf")}
 
 

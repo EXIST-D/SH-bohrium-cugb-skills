@@ -1357,6 +1357,19 @@ def make_edit(a, quiet=False):
             issues.append(FB.issue("error", "SVG_PRINT_EXPORT_FAILED", "export", str(exc)[:150]))
         if "eps" in requested and "eps" not in extra:
             issues.append(FB.issue("error", "SVG_EPS_UNAVAILABLE", "export", "The requested EPS could not be produced"))
+    min_font = constraints.get("min_font_pt")
+    actual_font = (facts.get("export") or {}).get("min_text_pt")
+    font_check = None
+    if min_font is not None:
+        if actual_font is None:
+            detail = "No selectable PDF text was available to measure against the %.2f pt minimum" % min_font
+            code = "SVG_PRINT_FONT_UNVERIFIED"
+        else:
+            detail = "Smallest measured PDF text %.2f pt; requested minimum %.2f pt" % (actual_font, min_font)
+            code = "SVG_PRINT_TEXT_TOO_SMALL" if actual_font + 0.01 < min_font else None
+        if code:
+            issues.append(FB.issue("error", code, "pdf", detail))
+        font_check = {"check": "edit_print_font_size", "status": "fail" if code else "pass", "detail": detail}
     t_cur = svgedit.load_edit_svg(final_svg)
     protection = None
     try:
@@ -1443,12 +1456,15 @@ def make_edit(a, quiet=False):
                                  "Exported " + ", ".join(sorted(extra))})
     if protection:
         checks.append(protection)
+    if font_check:
+        checks.append(font_check)
     if region_proof:
         checks.append({"check": "svg_edit_regions", "status": region_proof["status"], "detail": region_proof["detail"]})
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
               "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": delivered_hash, "edit_record": os.path.join(out, "edit_record.md")},
               "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "extra": extra or None,
                                   "print_width_mm": (facts.get("export") or {}).get("width_mm"),
+                                  "min_text_pt_at_print_width": actual_font,
                                   "renderer": (facts.get("export") or {}).get("renderer"),
                                   "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
