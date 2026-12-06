@@ -51,6 +51,8 @@ Abstract cards, source-image captions and scale labels wrap at a font size chose
 ## === panel <id>   (graphical abstract)
 `title`; `role` problem | method | result | conclusion | context; `order`; `chart: <chart id>`; bullet lines `- text | source: @E010.2 @fig:3` (claim card) or `- 47 | value: 47 % | label: what it measures | source: @D:t#r3cVal` (key number).
 Numbers and entity names in a numeric card's rendered `label` need support from its cited anchors. The source map records the verified caption displayed under the value.
+
+Key numbers match cited measurements by exact decimal value, so `2.50e-3 mm` can cite a cell containing `0.0025` in a millimeter column. Decimal commas are accepted, and groups of three digits after a comma follow the table reader's thousands-separator convention. The editable card retains the requested notation.
 When citing a measurement and its context from the same table, cite cells from one measurement row. Use an explicit `compare` card to derive values from separate rows.
 `node` blocks with `group: <panel id>` and the `edge` blocks between them are drawn as a small flow inside the panel.
 

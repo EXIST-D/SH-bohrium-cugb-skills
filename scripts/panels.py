@@ -71,6 +71,35 @@ def compose_charts(built, cols=None, gap=28, letters=True, bg="#ffffff", title=N
 
 
 # ------------------------------------------------------------------------------------------------ graphical abstract
+def measurement_decimal(value):
+    """Read a numeric literal exactly, using the same comma convention as tables."""
+    value = value.strip().replace("−", "-")
+    match = re.fullmatch(
+        r"([-+]?(?:[0-9]+(?:[.,][0-9]+)*|\.[0-9]+))([eE][-+]?[0-9]+)?",
+        value,
+    )
+    if not match:
+        return None
+    mantissa, exponent = match.groups()
+    if re.fullmatch(r"[-+]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?", mantissa):
+        mantissa = mantissa.replace(",", "")
+    elif re.fullmatch(r"[-+]?[0-9]+,[0-9]+", mantissa):
+        mantissa = mantissa.replace(",", ".")
+    elif not re.fullmatch(r"[-+]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)", mantissa):
+        return None
+    try:
+        return Decimal(mantissa + (exponent or ""))
+    except DecimalException:
+        return None
+
+
+def measurement_values(text):
+    text = nlib.CITE_RE.sub(" ", nlib.norm(text))
+    return {measurement_decimal(literal) for literal in
+            re.findall(r"(?<![A-Za-z0-9_.])[-+]?(?:[0-9]+(?:[.,][0-9]+)*|\.[0-9]+)"
+                       r"(?:[eE][-+]?[0-9]+)?(?![0-9]|[.,][0-9.])", text)}
+
+
 def parse_item(raw):
     """'- text | source: @E003.1 @fig:2 | value: 62 % | kind: generic'  ->  dict"""
     parts = [p.strip() for p in raw.split("|")]
@@ -84,7 +113,7 @@ def parse_item(raw):
         if k in ("source", "src"):
             it["anchors"] += re.findall(r"@([\w:.\-#]+)", v)
         elif k == "value":
-            mv = re.match(r"^\s*([-+−]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?)\s*(.*)$", v)
+            mv = re.match(r"^\s*([-+−]?[0-9.][0-9.,]*(?:[eE][-+−]?[0-9]+)?)\s*(.*)$", v)
             if mv:
                 it["value"], it["unit"] = mv.group(1), mv.group(2).strip() or None
             else:
@@ -219,9 +248,11 @@ def verify_item(it, where, index):
         if n not in ev_nums:
             out.append(issue("error", "NUMBER_NOT_IN_SOURCE", where, "number %s in '%s' is not in the cited text" % (n, wording[:60])))
     if it.get("value") is not None:
-        vn = nlib.norm_num(it["value"])
+        vn = measurement_decimal(it["value"])
+        if vn is None:
+            return out + [issue("error", "CALLOUT_VALUE_INVALID", where, "give one numeric literal and its measurement unit")]
         matched_cells = [c for c in cells if
-            nlib.norm_num(c["text"].strip()) == vn and
+            measurement_decimal(c["text"]) == vn and
             (not it.get("unit") or "".join(it["unit"].split()) == "".join((c.get("unit") or "").split()))
         ]
         if cells and not matched_cells:
@@ -249,9 +280,9 @@ def verify_item(it, where, index):
                     else:
                         labels.append(column.strip() + " = " + value)
                 it["caption"] = " · ".join([it.get("label") or matched_cells[0]["header"], *labels])
-        if re.match(r"^[-+−]?\d", str(it["value"])) and vn not in ev_nums:
+        if not cells and vn not in measurement_values(txt):
             out.append(issue("error", "VALUE_NOT_IN_SOURCE", where, "value %s is not in the cited text" % it["value"]))
-        elif it.get("unit") and not re.search(re.escape(it["unit"].strip()), txt, re.I) and not re.search(re.escape(re.sub(r"\s+", "", it["unit"])), re.sub(r"\s+", "", txt), re.I):
+        elif not cells and it.get("unit") and not re.search(re.escape(it["unit"].strip()), txt, re.I) and not re.search(re.escape(re.sub(r"\s+", "", it["unit"])), re.sub(r"\s+", "", txt), re.I):
             out.append(issue("error", "UNIT_NOT_IN_SOURCE", where, "unit '%s' of value %s does not occur in the cited text" % (it["unit"], it["value"])))
         it.setdefault("caption", displayed_label or it["text"])
     ents = []
