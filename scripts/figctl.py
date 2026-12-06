@@ -780,6 +780,10 @@ def cmd_prepare(a):
         os.makedirs(os.path.join(w, "edit"), exist_ok=True)
         original = os.path.join(w, "edit", "source.svg")
         changed = not os.path.isfile(original) or FB.sha(original) != FB.sha(src)
+        if changed:
+            st["edit_version"] = "v000"
+            st.pop("edit_last_event", None)
+            save_state(w, st)
         if changed and os.path.isfile(original):
             import tempfile
             archive = tempfile.mkdtemp(prefix="previous-svg-", dir=w)
@@ -812,6 +816,9 @@ def cmd_prepare(a):
             do_build(a, final=False, quiet=True)
         P("\nNEXT: read what matters (`figctl read E012 fig:2 D:table`), then submit the figure as blocks:  figctl spec <<'EOF' ... EOF   (see SKILL.md: block format).  Then `figctl make`.")
     else:
+        make_edit(a, quiet=True)
+        ready = jload(os.path.join(out, "result.json"), {}) or {}
+        P("\nCurrent SVG and export status are recorded in result.json (%s)." % ready.get("status", "unknown"))
         P("\nNEXT: `figctl inventory` to list elements, then `figctl edit <<'EOF'` with `=== edit` blocks, then `figctl make`.")
     log(w, "prepare (kind %s, mode %s)" % (kind, mode))
     P(elapsed_note(w))
@@ -934,6 +941,9 @@ def cmd_spec(a):
 
 
 def cmd_check(a):
+    _, w, _ = dirs(a)
+    if load_state(w).get("mode") == "edit":
+        return make_edit(a)
     do_build(a, final=False)
     return 0
 
@@ -946,11 +956,9 @@ def cmd_make(a):
     if getattr(a, "regions", None):
         P("--regions applies to an existing SVG in edit mode")
         return 2
-    res, issues = do_build(a, final=True, label=None)
+    do_build(a, final=True, label=None)
     res_json = jload(os.path.join(out, "result.json"))
     log(w, "make: status %s" % (res_json or {}).get("status"))
-    do_build(a, final=True, label=None, quiet=True)
-    res_json = jload(os.path.join(out, "result.json"))
     P("\nresult.json status: %s" % (res_json or {}).get("status"))
     for c in (res_json or {}).get("compliance_checks", []):
         P("  [%s] %s: %s" % (c["status"], c["check"], c["detail"][:150]))
@@ -999,8 +1007,41 @@ def cmd_status(a):
     return 0
 
 
+def svg_versions(w):
+    """Get the original and saved SVG editions in numeric order."""
+    folder = Path(w) / "edit"
+    paths = sorted(folder.glob("v*.svg"), key=lambda file: file.name)
+    numbered = {file.stem: file for file in paths
+                if re.fullmatch(r"v[0-9]{3,}", file.stem) and file.stem != "v000"}
+    return {"v000": folder / "source.svg",
+            **dict(sorted(numbered.items(), key=lambda row: int(row[0][1:])))}
+
+
+def active_svg_edits(records, version):
+    """Walk the ancestry of the delivered SVG, including older linear histories."""
+    by_version, previous = {}, "v000"
+    for item in records:
+        name = item["version"]
+        if name != "v000" and re.fullmatch(r"v[0-9]{3,}", name):
+            by_version[name] = (item.get("parent", previous), item)
+            previous = name
+    path = []
+    while version in by_version and len(path) < len(by_version):
+        version, item = by_version[version]
+        path.append(item)
+    return path[::-1]
+
+
 def cmd_versions(a):
     inp, w, out = dirs(a)
+    state = load_state(w)
+    if state.get("mode") == "edit":
+        paths = svg_versions(w)
+        active = state.get("edit_version", next(reversed(paths)))
+        for name, path in paths.items():
+            if path.is_file():
+                P("%s  %s%s" % (name, FB.sha(path)[:12], "  current" if name == active else ""))
+        return 0
     for v in list_versions(w):
         d = jload(os.path.join(vdir(w), v + ".json"))
         P("%s  %s  %s  %s" % (v, d["t"], d.get("label") or "", "; ".join(d.get("messages") or [])[:100]))
@@ -1009,6 +1050,21 @@ def cmd_versions(a):
 
 def cmd_diff(a):
     inp, w, out = dirs(a)
+    state = load_state(w)
+    if state.get("mode") == "edit":
+        paths = svg_versions(w)
+        current = state.get("edit_version", next(reversed(paths)))
+        v1, v2 = a.frm or "v000", a.to or current
+        if v1 not in paths or v2 not in paths:
+            P("Unknown SVG version. Run versions to list the available editions.")
+            return 1
+        d = svgedit.diff(svgedit.load_edit_svg(paths[v1]), svgedit.load_edit_svg(paths[v2]))
+        P("%s -> %s: %d added, %d removed, %d changed, %d unchanged" %
+          (v1, v2, len(d["added"]), len(d["removed"]), len(d["changed"]), d["unchanged"]))
+        for kind in ("added", "removed", "changed"):
+            if d[kind]:
+                P("  %s: %s" % (kind, ", ".join(d[kind][:25])))
+        return 0
     vs = list_versions(w)
     if len(vs) < 2:
         P("need at least two versions")
@@ -1025,6 +1081,22 @@ def cmd_diff(a):
 
 def cmd_rollback(a):
     inp, w, out = dirs(a)
+    state = load_state(w)
+    if state.get("mode") == "edit":
+        candidate = svg_versions(w).get(a.to)
+        if candidate is None or not candidate.is_file():
+            P("No such SVG version: %s" % a.to)
+            return 1
+        svgedit.load_edit_svg(candidate)
+        with TemporaryDirectory(prefix="svg-rollback-", dir=candidate.parent) as tmp:
+            trial = Path(tmp) / "current.svg"
+            shutil.copyfile(candidate, trial)
+            os.replace(trial, candidate.parent / "current.svg")
+        state["edit_version"] = a.to
+        state["edit_last_event"] = "rollback"
+        save_state(w, state)
+        log(w, "SVG rollback to %s" % a.to)
+        return make_edit(a)
     d = jload(os.path.join(vdir(w), a.to + ".json"))
     if not d:
         P("no such version: %s" % a.to)
@@ -1108,20 +1180,26 @@ def cmd_edit(a):
             refused.append({"id": op["id"], "message": msg})
             P("  REFUSED  %s: %s" % (op["id"], msg))
     recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
+    state = load_state(w)
+    versions = svg_versions(w)
+    parent = state.get("edit_version", next(reversed(versions)))
     version = "attempt-%03d" % (len(recs) + 1)
     if done:
         svgedit.save(tree, p)
-        vn = len(glob.glob(os.path.join(w, "edit", "v*.svg"))) + 1
-        shutil.copy(p, os.path.join(w, "edit", "v%03d.svg" % vn))
+        vn = int(next(reversed(versions))[1:]) + 1
         version = "v%03d" % vn
+        shutil.copy(p, os.path.join(w, "edit", version + ".svg"))
+        state["edit_version"] = version
     d = svgedit.diff(before, tree)
     log(w, "edit: %d op(s) applied, %d refused" % (len(done), len(refused)))
-    recs.append({"version": version, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
+    recs.append({"version": version, "parent": parent, "t": now(), "applied": done, "refused": refused, "diff": {k: (v[:30] if isinstance(v, list) else v) for k, v in d.items()}})
     jsave(os.path.join(w, "edit", "ops.json"), recs)
     P("  element diff: %d changed, %d added, %d removed" % (len(d["changed"]), len(d["added"]), len(d["removed"])))
-    st = load_state(w)
-    st["mode"] = "edit"
-    save_state(w, st)
+    state = load_state(w)
+    state["mode"] = "edit"
+    state["edit_version"] = version if done else parent
+    state["edit_last_event"] = "edit"
+    save_state(w, state)
     make_edit(a, quiet=True)
     P("  (deliverable updated in %s)" % out)
     P(elapsed_note(w))
@@ -1255,13 +1333,18 @@ def make_edit(a, quiet=False):
         issues.append(FB.issue("warn", "MANY_ELEMENTS_CHANGED", "svg", "only %.0f%% of the original leaf elements are untouched" % (100 * d["preserved_fraction"])))
     recs = jload(os.path.join(w, "edit", "ops.json"), []) or []
     refused = [r for v in recs for r in v["refused"]]
+    versions = svg_versions(w)
+    current_version = "v000" if chosen == src else st.get("edit_version", next(reversed(versions)))
+    active_versions = active_svg_edits(recs, current_version)
     rows = []
-    for v in recs:
+    for v in active_versions:
         for o in v["applied"]:
             rows.append({"type": "edit", "id": o["id"], "version": v["version"], "op": o["op"], "target": o["target"], "reason": o["reason"], "anchors": re.findall(r"@([\w:.\-#]+)", o.get("source") or ""), "message": o["message"]})
-    jsave(os.path.join(out, "edit_record.json"), {"source": os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": delivered_hash, "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
+    jsave(os.path.join(out, "edit_record.json"), {"source": os.path.basename(src), "source_sha256": FB.sha(src), "edited_sha256": delivered_hash,
+          "current_version": current_version, "versions": recs, "diff_vs_source": facts["diff_vs_source"]})
     with open(os.path.join(out, "edit_record.md"), "w", encoding="utf-8") as fh:
         fh.write("# Edit record (source-preserving)\n\nSource: `%s` (sha256 %s). Delivered: `figure.svg` (sha256 %s).\n\n" % (os.path.basename(src), FB.sha(src)[:16], delivered_hash[:16]))
+        fh.write("Delivered SVG version: %s.\n\n" % current_version)
         fh.write("Element-level diff vs the source: %d changed, %d added, %d removed; %d of %d leaf elements byte-identical (%.0f%%).\n\n" % (len(d["changed"]), len(d["added"]), len(d["removed"]), d["leaf_unchanged"], d["leaf_total_before"], 100 * d["preserved_fraction"]))
         for v in recs:
             fh.write("## %s (%s)\n" % (v["version"], v["t"]))
@@ -1277,8 +1360,8 @@ def make_edit(a, quiet=False):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
-    latest_refused = recs[-1]["refused"] if recs else []
-    applied = sum(len(v["applied"]) for v in recs)
+    latest_refused = recs[-1]["refused"] if recs and st.get("edit_last_event") != "rollback" else []
+    applied = len(rows)
     status = "partial" if errs or latest_refused or not applied or (facts.get("export") or {}).get("fonts_substituted") else "success"
     if not applied:
         exceptions.append("[edit] no edit has been applied yet: the deliverable is the unchanged source")
