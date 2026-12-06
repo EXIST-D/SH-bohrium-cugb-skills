@@ -133,8 +133,16 @@ class Axis:
 
     def ticks(self):
         if self.log:
-            a, b = int(round(math.log10(self.lo))), int(round(math.log10(self.hi)))
-            return [10.0 ** k for k in range(a, b + 1)], None
+            first = math.floor(math.log10(self.lo))
+            last = math.floor(math.log10(self.hi))
+            exponents = range(first, last + 1)
+            decades = [float("1e%d" % exponent) for exponent in exponents]
+            ticks = [value for value in decades if self.lo <= value <= self.hi]
+            if len(ticks) < 2:
+                graduations = [float("%de%d" % (mantissa, exponent)) for exponent in exponents
+                               for mantissa in (1, 2, 5)]
+                ticks = [value for value in graduations if self.lo <= value <= self.hi]
+            return (ticks if len(ticks) >= 2 else [self.lo, self.hi]), None
         step = nice_step(self.hi - self.lo, self.target)
         k0 = math.ceil(self.lo / step - 1e-9)
         k1 = math.floor(self.hi / step + 1e-9)
@@ -145,7 +153,9 @@ class Axis:
 def tick_label(v, step, log):
     if log:
         e = int(round(math.log10(v)))
-        return "10^{%d}" % e if abs(e) > 2 else ("%g" % v)
+        if abs(e) > 2 and v == float("1e%d" % e):
+            return "10^{%d}" % e
+        return repr(v).removesuffix(".0")
     return fmt_tick(v, step or 1)
 
 
