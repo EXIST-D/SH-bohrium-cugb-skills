@@ -226,6 +226,12 @@ def verify_item(it, where, index):
         ]
         if cells and not matched_cells:
             out.append(issue("error", "CALLOUT_CELL_MISMATCH", where, "the callout value and unit must come from the same cited cell"))
+        for name in sorted({cell["table"] for cell in matched_cells}):
+            rows = sorted({cell["row"] for cell in cells if cell["table"] == name})
+            if len(rows) > 1:
+                out.append(issue("error", "CALLOUT_ROW_MISMATCH", where,
+                                 "the measurement and its context must come from one row of %s; cited rows %s" %
+                                 (name, ", ".join(map(str, rows)))))
         if it.get("context"):
             records = {(cell["table"], cell["row"]) for cell in matched_cells}
             if len(records) != 1:
