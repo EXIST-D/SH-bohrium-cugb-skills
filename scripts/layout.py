@@ -617,7 +617,6 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
         obstacles = {nid: bb for nid, bb in boxes.items() if nid not in (e["from"], e["to"])}
         obstacles.update(headers or {})
         pts = [p, q]
-        through = [nid for nid, bb in obstacles.items() if _seg_hits_box(p, q, bb)]
         fixed_turn = (s1, s2) != (suggested_start, suggested_end)
         orth = e.get("route") == "orth" and abs(p[0] - q[0]) > 1 and abs(p[1] - q[1]) > 1
         if orth:
@@ -627,8 +626,9 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
             else:
                 mx = (p[0] + q[0]) / 2.0
                 pts = [p, (mx, p[1]), (mx, q[1]), q]
-        overlaps = any(shared_segment(i, j, aa, bb)
-                       for i, j in zip(pts, pts[1:]) for aa, bb in independent)
+        segments = list(zip(pts, pts[1:]))
+        through = [nid for nid, bb in obstacles.items() if any(_seg_hits_box(i, j, bb) for i, j in segments)]
+        overlaps = any(shared_segment(i, j, aa, bb) for i, j in segments for aa, bb in independent)
         if through or fixed_turn or overlaps:
             if s1 in ("b", "t"):
                 my = (p[1] + q[1]) / 2.0
