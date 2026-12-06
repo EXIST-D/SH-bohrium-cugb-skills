@@ -1314,7 +1314,7 @@ def make_edit(a, quiet=False):
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
-    issues, facts = [], {}
+    issues, facts, extra, extra_notes = [], {}, {}, []
     t_src = svgedit.load(src)
     try:
         t_cur = svgedit.load_edit_svg(p)
@@ -1325,8 +1325,8 @@ def make_edit(a, quiet=False):
                                "The source was delivered as a fallback: " + str(exc)[:150]))
     shutil.copy(chosen, final_svg)
     delivered_hash = FB.sha(final_svg)
-    _, case, order, _ = read_task_files(inp)
-    constraints = st.get("constraints") or {}
+    _, case, order, task = read_task_files(inp)
+    constraints = extract_constraints(case, order, task)
     dpi = int(constraints.get("dpi") or 300)
     try:
         with TemporaryDirectory(prefix="edited-svg-", dir=out) as tmp:
@@ -1340,6 +1340,23 @@ def make_edit(a, quiet=False):
         Path(pdf).unlink(missing_ok=True)
         Path(png).unlink(missing_ok=True)
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
+    for name in ("figure.tiff", "figure-cmyk.tiff", "figure.eps"):
+        (Path(out) / name).unlink(missing_ok=True)
+    requested = set(constraints["formats"])
+    print_requested = bool(requested & {"tif", "tiff", "eps"} or constraints.get("cmyk"))
+    if facts.get("export") and print_requested:
+        allowed = {"tiff": "figure.tiff", "tiff_cmyk": "figure-cmyk.tiff", "eps": "figure.eps"}
+        try:
+            with TemporaryDirectory(prefix="edited-print-", dir=out) as tmp:
+                files, extra_notes = extra_exports(constraints, {"png": png, "pdf": pdf, "dpi": dpi}, tmp)
+                for kind, path in files.items():
+                    destination = os.path.join(out, allowed[kind])
+                    os.replace(path, destination)
+                    extra[kind] = destination
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            issues.append(FB.issue("error", "SVG_PRINT_EXPORT_FAILED", "export", str(exc)[:150]))
+        if "eps" in requested and "eps" not in extra:
+            issues.append(FB.issue("error", "SVG_EPS_UNAVAILABLE", "export", "The requested EPS could not be produced"))
     t_cur = svgedit.load_edit_svg(final_svg)
     protection = None
     try:
@@ -1402,6 +1419,7 @@ def make_edit(a, quiet=False):
     exceptions += ["[refused edit] %s: %s" % (r["id"], r["message"]) for r in refused]
     if facts.get("export"):
         exceptions.append("[export] renderer %s: %s" % (facts["export"]["renderer"], facts["export"]["caveat"]))
+    exceptions.extend("[export] " + note for note in extra_notes)
     exceptions.append("[scope] the SVG was edited in place; scientific content beyond the edited elements was not re-verified against the sources")
     errs = [i for i in issues if i["level"] == "error"]
     latest_refused = recs[-1]["refused"] if recs and st.get("edit_last_event") != "rollback" else []
@@ -1413,13 +1431,23 @@ def make_edit(a, quiet=False):
               {"check": "text_editable", "status": "pass" if facts["stats_after"]["texts"] else "fail", "detail": "%d <text> elements" % facts["stats_after"]["texts"]},
               {"check": "edits_reasoned", "status": "fail" if latest_refused or not applied else "pass", "detail": "%d applied, %d refused across recorded attempts" % (applied, len(refused))},
               {"check": "png_pdf_export", "status": ("fail" if not facts.get("export") or any(i["code"] == "BLANK_EXPORT" for i in issues) else ("warn" if facts["export"].get("fonts_substituted") else "pass")), "detail": json.dumps(facts.get("export") or {}, ensure_ascii=False)[:220]}]
+    if print_requested:
+        expected = {"tiff"} if requested & {"tif", "tiff"} or constraints.get("cmyk") else set()
+        if constraints.get("cmyk"):
+            expected.add("tiff_cmyk")
+        if "eps" in requested:
+            expected.add("eps")
+        missing = expected - extra.keys()
+        checks.append({"check": "print_exports", "status": "fail" if missing else "pass",
+                       "detail": ("Missing " + ", ".join(sorted(missing))) if missing else
+                                 "Exported " + ", ".join(sorted(extra))})
     if protection:
         checks.append(protection)
     if region_proof:
         checks.append({"check": "svg_edit_regions", "status": region_proof["status"], "detail": region_proof["detail"]})
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
               "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": delivered_hash, "edit_record": os.path.join(out, "edit_record.md")},
-              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi,
+              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "extra": extra or None,
                                   "print_width_mm": (facts.get("export") or {}).get("width_mm"),
                                   "renderer": (facts.get("export") or {}).get("renderer"),
                                   "fonts": (facts.get("export") or {}).get("pdf_fonts")},
