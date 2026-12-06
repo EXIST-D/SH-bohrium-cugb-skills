@@ -153,7 +153,9 @@ def marker(id, shape, cx, cy, r, fill, stroke, src=None, val=None, unit=None):
     if shape == "square":
         el = S.rect(id, cx - r, cy - r, 2 * r, 2 * r, fill=fill, stroke=stroke, sw=1.2, src=src)
     elif shape == "triangle":
-        el = S.polygon(id, [(cx, cy - r * 1.15), (cx + r * 1.1, cy + r * 0.85), (cx - r * 1.1, cy + r * 0.85)], fill=fill, stroke=stroke, sw=1.2, src=src)
+        # Keep the axis location at the polygon bounds center used for readback.
+        el = S.polygon(id, [(cx, cy - r), (cx + r * 1.1, cy + r), (cx - r * 1.1, cy + r)],
+                       fill=fill, stroke=stroke, sw=1.2, src=src)
     elif shape == "diamond":
         el = S.polygon(id, [(cx, cy - r * 1.3), (cx + r * 1.1, cy), (cx, cy + r * 1.3), (cx - r * 1.1, cy)], fill=fill, stroke=stroke, sw=1.2, src=src)
     else:
