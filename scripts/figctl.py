@@ -23,6 +23,7 @@ import csv
 import domain_evidence
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -157,15 +158,35 @@ def detect_kind(case, wo, task, conf):
 def extract_constraints(case, wo, task):
     c = {}
     blob = " ".join([json.dumps(wo or {}, ensure_ascii=False), json.dumps(case or {}, ensure_ascii=False), task or ""])
-    m = re.search(r"(\d{2,3})\s*mm", blob)
-    if m:
-        c["width_mm"] = int(m.group(1))
-    m = re.search(r"(\d{3,4})\s*dpi", blob, re.I)
-    if m:
-        c["dpi"] = int(m.group(1))
-    m = re.search(r"(\d{1,2}(?:\.\d)?)\s*(?:pt|point)\b", blob, re.I)
-    if m:
-        c["min_font_pt"] = float(m.group(1))
+    measures = {
+        "width_mm": (("width_mm", "print_width_mm", "print_width"), r"mm|毫米"),
+        "dpi": (("dpi", "png_dpi", "resolution_dpi", "resolution"), r"dpi"),
+        "min_font_pt": (("min_font_pt", "minimum_font_pt", "min_font_size_pt"), r"pt|points?"),
+    }
+    sources = [wo, case]
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        for section in (source.get("export"), source.get("export_constraints"), source.get("constraints"), source):
+            if not isinstance(section, dict):
+                continue
+            for key, (aliases, unit) in measures.items():
+                for alias in aliases:
+                    raw = section.get(alias)
+                    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:" + unit + r")?\s*", str(raw), re.I)
+                    if not match:
+                        continue
+                    value = float(match[1])
+                    if math.isfinite(value) and value > 0 and (key != "dpi" or value.is_integer()):
+                        c.setdefault(key, int(value) if key == "dpi" else value)
+                        break
+    for key, (_, unit) in measures.items():
+        if key not in c:
+            match = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:" + unit + r")(?![a-z])", blob, re.I)
+            if match:
+                value = float(match[1])
+                if math.isfinite(value) and value > 0 and (key != "dpi" or value.is_integer()):
+                    c[key] = int(value) if key == "dpi" else value
     c["formats"] = sorted({f.lower() for f in re.findall(r"\b(svg|pdf|png|tiff?|eps)\b", blob, re.I)})
     if re.search(r"cmyk", blob, re.I):
         c["cmyk"] = True
