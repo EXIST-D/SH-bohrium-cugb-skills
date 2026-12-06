@@ -483,7 +483,14 @@ def abstract(spec, index, fig, cfgs):
     requested_fs = math.ceil(print_minimum * W * 25.4 / (72 * print_width)) if print_width > 0 else 13
     fs = max(13, min(20, requested_fs))
     sc = S.Scene(W, 100, bg=fig.get("bg", "#ffffff"), title=fig.get("title") or "Graphical abstract", lang=fig.get("lang", "en"))
-    y0 = pad + (46 if fig.get("title") else 0)
+    title = fig.get("title")
+    y0 = pad
+    if title:
+        title_size, line_height = fs + 7, 1.25
+        title_lines = T.wrap(title, W - 2 * pad, title_size, "bold")
+        y0 += 46 + (len(title_lines) - 1) * title_size * line_height
+        sc.add("title", S.text("title", W / 2.0, 34, title, size=title_size, fill="#111",
+                               weight="bold", lines=title_lines, lh=line_height))
     cells = []
     datamaps = {}
     all_nodes, all_edges = [], []
@@ -551,9 +558,13 @@ def abstract(spec, index, fig, cfgs):
                 c = dict(cfgs[cid], size="%dx%d" % (int(inner), int(min(inner * 1.0, 330))))
                 r = CH.build(cid, c, index, fig)
                 issues += r["issues"]
-                datamaps[cid] = r["datamap"]
                 if r["scene"] is not None:
-                    body.append(("chart", (cid, r), r["scene"].h + 8, None))
+                    chart_scene = r["scene"]
+                    prefix = "chart-panel-" + p["id"] + "-"
+                    datamaps.setdefault(cid, []).extend(
+                        dict(mark, element=prefix + mark["element"], panel=p["id"]) for mark in r["datamap"]
+                    )
+                    body.append(("chart", (prefix, chart_scene), chart_scene.h + 8, None))
         pn = [n for n in spec["nodes"] if n.get("group") == p["id"]]
         if pn:
             pe = [e for e in spec["edges"] if e["from"] in {n["id"] for n in pn} and e["to"] in {n["id"] for n in pn}]
@@ -576,8 +587,6 @@ def abstract(spec, index, fig, cfgs):
     rowh = [max(c["h"] for j, c in enumerate(cells) if j // cols == r) for r in range(rows)]
     H = y0 + sum(rowh) + gap * (rows - 1) + pad
     sc.h = float(H)
-    if fig.get("title"):
-        sc.add("title", S.text("title", W / 2.0, 34, fig["title"], size=fs + 7, fill="#111", weight="bold"))
     y = y0
     pos = []
     for r in range(rows):
@@ -648,8 +657,8 @@ def abstract(spec, index, fig, cfgs):
                     sc.add("cards", S.text(ident + "-caption", center, bottom + fs + 4,
                                            record["caption"], size=fs, fill="#222", lines=lines, src=loc))
                 elif kind == "chart":
-                    cid, rb = payload
-                    S.place(sc, rb["scene"], x + (pw - rb["scene"].w) / 2.0, yy, "p%s-" % cid)
+                    prefix, chart_scene = payload
+                    S.place(sc, chart_scene, x + (pw - chart_scene.w) / 2.0, yy, prefix)
                 elif kind == "diagram":
                     ssc, pn, pe = payload
                     S.place(sc, ssc, x + (pw - ssc.w) / 2.0, yy, "d%s-" % p["id"])

@@ -290,12 +290,16 @@ def source_map(spec, index, res, issues):
         layout = res.get("layout") or {}
         for row in rows:
             row["rendered"] = row["id"] in layout.get(row["type"] + "s", {})
-    for cid, dm in (res.get("datamap") or {}).items():
-        for m in dm:
-            rows.append({"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
-                         "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")})
     scene = res.get("scene")
     rendered_ids = {element["id"] for element in scene.walk()} if scene is not None else set()
+    for cid, dm in (res.get("datamap") or {}).items():
+        for m in dm:
+            row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
+                   "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")}
+            if "panel" in m:
+                row.update(panel=m["panel"], rendered=m["element"] in rendered_ids,
+                           sources=snippet(index, row["anchors"]))
+            rows.append(row)
     for p in spec["panels"]:
         if p.get("source_image"):
             record = (res.get("info") or {}).get("source_images", {}).get(p["id"], {})
@@ -329,9 +333,12 @@ def write_datamap(out_dir, datamap):
     rows = []
     for cid, dm in datamap.items():
         for m in dm:
-            rows.append({"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
-                         "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
-                         "sample_rows": m.get("sample_rows")})
+            row = {"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
+                   "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
+                   "sample_rows": m.get("sample_rows")}
+            if "panel" in m:
+                row["panel"] = m["panel"]
+            rows.append(row)
     if not rows:
         return None
     with open(os.path.join(out_dir, "datamap.json"), "w", encoding="utf-8") as fh:
