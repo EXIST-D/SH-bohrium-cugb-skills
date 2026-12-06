@@ -20,6 +20,8 @@ Inside a result panel, use a bullet such as `- Voltage change | compare: percent
 
 Set `source_image: measurement.png` on the panel and give its path relative to the inputs. Use `crop: 20, 10, 100, 70` for a region in pixel coordinates, with left, top, right and bottom in that order. For a PDF, set its physical `image_page` and give the crop in points. Set `image_caption` for editable caption text. The source map records the original file hash, the crop and whether it rendered. If the input includes a horizontal distance calibration specific to the bitmap and the crop needs a scale, set `scale_length: 10` with a real length in the calibration unit and `scale_source: @D:calibration#r1cDistance @D:calibration#r1cPixels`. The resulting editable bar sits immediately below the source image. Retain an existing valid scale and use this only when adding a new one is warranted.
 
+For a side-by-side comparison of the same physical field, select the two original bitmap crops from the work order and put their panels next to each other in the same row. Give both `comparison_group: paired-field`. Supply X-axis calibration in `scale_source`, Y-axis calibration in `scale_y_source` and the same physical `scale_length` in the corresponding source units. The calibration table must identify each file in `Image` and each direction in `Axis` (`X` or `Y`). Check the four anchors per image, field dimensions, image hashes and actual bar widths in `source_map.json` and the rendered PDF. Equal field size alone provides no evidence of image registration or the representativeness of the chosen crops.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

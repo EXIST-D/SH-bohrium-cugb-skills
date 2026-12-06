@@ -204,8 +204,9 @@ def _svg_el(e, ind, fam):
         op = ' opacity="%s"' % e["opacity"] if e.get("opacity", 1) != 1 else ""
         return '%s<rect id="%s" x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="%s"%s%s%s/>\n' % (sp, esc(e["id"]), e["x"], e["y"], e["w"], e["h"], e.get("rx", 0), e["fill"], _stroke_attrs(e), op, _attrs(e))
     if t == "image":
-        return ('%s<image id="%s" x="%.2f" y="%.2f" width="%.2f" height="%.2f" xlink:href="data:image/png;base64,%s"%s><title>%s</title></image>\n'
-                % (sp, esc(e["id"]), e["x"], e["y"], e["w"], e["h"], e["png_b64"], _attrs(e), esc(e.get("label") or "")))
+        aspect = '' if e.get("preserve_aspect", True) else ' preserveAspectRatio="none"'
+        return ('%s<image id="%s" x="%.2f" y="%.2f" width="%.2f" height="%.2f" xlink:href="data:image/png;base64,%s"%s%s><title>%s</title></image>\n'
+                % (sp, esc(e["id"]), e["x"], e["y"], e["w"], e["h"], e["png_b64"], aspect, _attrs(e), esc(e.get("label") or "")))
     if t == "line":
         return '%s<line id="%s" x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f"%s%s/>\n' % (sp, esc(e["id"]), e["x1"], e["y1"], e["x2"], e["y2"], _stroke_attrs(e), _attrs(e))
     if t == "poly":
@@ -417,7 +418,7 @@ def to_pdf(scene, path, width_mm=None):
             sh.finish(color=stroke, fill=fill, width=w if stroke else 0, dashes=dashes(e.get("dash")))
         elif t == "image":
             box = pymupdf.Rect(e["x"] * px, e["y"] * px, (e["x"] + e["w"]) * px, (e["y"] + e["h"]) * px)
-            page.insert_image(box, stream=base64.b64decode(e["png_b64"]), keep_proportion=True)
+            page.insert_image(box, stream=base64.b64decode(e["png_b64"]), keep_proportion=e.get("preserve_aspect", True))
             continue
         elif t == "text":
             for (x, y, s, size, style, color, weight, rot) in text_runs_layout(e):

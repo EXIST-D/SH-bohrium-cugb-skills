@@ -328,7 +328,8 @@ CHECK_GROUPS = [
                                     "INFLUENCE_AMBIGUOUS", "INFLUENCE_UNVERIFIED", "INFLUENCE_REVERSED", "INFLUENCE_NEGATED", "INFLUENCE_TENTATIVE", "INFLUENCE_NO_JOINT_CLAUSE", "STREAM_REVERSED", "STREAM_UNVERIFIED",
                                     "GENE_SYMBOL_CASE", "PROTEIN_ITALIC", "GENE_TO_GENE", "PART_OF_SAME_GROUP", "ORPHAN_NODE", "SELF_LOOP", "DUPLICATE_EDGE", "DUPLICATE_NODE"}),
     ("numbers_units_provenance", {"NUMBER_NOT_IN_SOURCE", "VALUE_NOT_IN_SOURCE", "CONDITION_UNIT_MISMATCH", "UNIT_NOT_IN_SOURCE", "UNIT_MISMATCH", "UNIT_MISSING", "UNIT_NOT_IN_TABLE", "ERROR_KIND_UNSTATED", "ERROR_KIND_NOT_IN_SOURCE",
-                                  "COMPARISON_INVALID", "CALLOUT_CELL_MISMATCH", "CALLOUT_ROW_AMBIGUOUS", "CALLOUT_CONTEXT_MISMATCH"}),
+                                  "COMPARISON_INVALID", "CALLOUT_CELL_MISMATCH", "CALLOUT_ROW_AMBIGUOUS", "CALLOUT_CONTEXT_MISMATCH",
+                                  "SOURCE_SCALE_INVALID", "SOURCE_COMPARISON_INVALID"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
                                "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES"}),
     ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
@@ -555,6 +556,13 @@ def write_source_map(out, rows):
                 fh.write("  - scale **%s**: %g source pixels using %g pixels per %g %s, SVG id %s\n" %
                          (calibration["label"], calibration["source_pixels"], calibration["calibration_pixels"],
                           calibration["calibration_distance"], calibration["unit"], calibration["element"]))
+            comparison = r.get("comparison")
+            if comparison:
+                if comparison["status"] == "equal":
+                    fh.write("  - equal field **%g × %g %s**, SVG id `%s`\n" %
+                             (*comparison["display_field"], comparison["display_unit"], comparison["label_element"]))
+                else:
+                    fh.write("  - equal field unverified: %s\n" % comparison["reason"])
             for s in r.get("sources") or []:
                 fh.write("  - `%s` (p.%s): %s\n" % (s["anchor"], s.get("page"), s.get("text", "(anchor not found)")))
             if not r.get("sources") and r.get("anchors"):

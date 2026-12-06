@@ -324,10 +324,13 @@ def source_image(panel, index):
             "png_b64": base64.b64encode(png).decode("ascii")}
 
 
-def source_scale(panel, image, index):
-    """Compute a physical scale from two calibrated values linked to this bitmap."""
-    record = image["record"]
-    anchors, quote = split_source(panel.get("scale_source", ""))
+LENGTH_MM = {"Å": 1e-7, "nm": 1e-6, "µm": 1e-3, "μm": 1e-3, "um": 1e-3,
+             "mm": 1, "cm": 10, "m": 1000}
+
+
+def bitmap_calibration(record, source, index, axis=None):
+    """Resolve paired distance and pixel cells tied to a specific source bitmap."""
+    anchors, quote = split_source(source)
     cells = [index.resolve(a) for a in anchors]
     if (record["crop_unit"] != "px" or len(cells) != 2 or quote
             or any(not cell or cell["kind"] != "cell" for cell in cells)):
@@ -336,7 +339,7 @@ def source_scale(panel, image, index):
     if (physical["table"], physical["row"]) != (pixels["table"], pixels["row"]):
         raise ValueError("both calibration values must come from the same record")
     unit = physical.get("unit")
-    if unit not in ("nm", "µm", "μm", "um", "mm", "cm", "m", "Å") or pixels.get("unit") not in ("px", "pixel", "pixels"):
+    if unit not in LENGTH_MM or pixels.get("unit") not in ("px", "pixel", "pixels"):
         raise ValueError("use source column headers with a physical length unit and an explicit pixel unit")
     source_table = index.table(physical["table"])
     columns = source_table["header"]
@@ -345,12 +348,29 @@ def source_scale(panel, image, index):
     row = source_table["rows"][physical["row"] - 1]
     if row[columns.index("Image")] != record["source_file"]:
         raise ValueError("calibration record is for a different image")
-    values = [panel.get("scale_length", ""), physical["text"], pixels["text"]]
+    if axis and ("Axis" not in columns or row[columns.index("Axis")].casefold() != axis):
+        raise ValueError("an equal-field comparison needs distinct X and Y calibration rows")
+    values = [physical["text"], pixels["text"]]
     if not all(CH.NUMERIC_TOKEN.fullmatch(v.strip()) and "," not in v for v in values):
-        raise ValueError("scale_length, calibrated distance, and pixel distance must be positive decimal numbers")
-    length, distance, pixel_count = map(CH.num, values)
-    if not all(v is not None and math.isfinite(v) and v > 0 for v in (length, distance, pixel_count)):
-        raise ValueError("scale_length, calibrated distance, and pixel distance must be positive and finite")
+        raise ValueError("calibrated distance and pixel distance must be positive decimal numbers")
+    distance, pixel_count = map(CH.num, values)
+    if not all(v is not None and math.isfinite(v) and v > 0 for v in (distance, pixel_count)):
+        raise ValueError("calibrated distance and pixel distance must be positive and finite")
+    return {"anchors": anchors, "unit": unit, "distance": distance, "pixels": pixel_count}
+
+
+def source_scale(panel, image, index):
+    """Compute an editable scale bar from a bitmap's horizontal calibration."""
+    record = image["record"]
+    calibration = bitmap_calibration(record, panel.get("scale_source", ""), index,
+                                     axis="x" if panel.get("comparison_group") else None)
+    unit, distance, pixel_count = calibration["unit"], calibration["distance"], calibration["pixels"]
+    raw_length = panel.get("scale_length", "").strip()
+    if not CH.NUMERIC_TOKEN.fullmatch(raw_length) or "," in raw_length:
+        raise ValueError("scale_length must be a positive decimal number")
+    length = CH.num(raw_length)
+    if length is None or not math.isfinite(length) or length <= 0:
+        raise ValueError("scale_length must be positive and finite")
     source_pixels = length * (pixel_count / distance)
     if not 0 < source_pixels <= record["pixels"][0]:
         raise ValueError("physical bar length is outside the width of this crop")
@@ -359,11 +379,89 @@ def source_scale(panel, image, index):
         raise ValueError("calibrated bar would be shorter than four display pixels")
     ident = "source-image-" + panel["id"]
     unit = unit.replace("μ", "µ")
-    label = "%s %s" % (values[0].strip().replace("−", "-"), unit)
+    label = "%s %s" % (raw_length.replace("−", "-"), unit)
     return {"element": ident + "-scale", "label_element": ident + "-scale-label",
-            "anchors": anchors, "length": length, "unit": unit, "label": label,
+            "anchors": calibration["anchors"], "length": length, "unit": unit, "label": label,
             "calibration_distance": distance, "calibration_pixels": pixel_count,
             "source_pixels": source_pixels, "display_px": display_w}
+
+
+def compare_images(cells, index, columns, max_width, max_height, fs, issues):
+    """Fit independently calibrated crops to the same field without changing their bytes."""
+    groups = {}
+    for j, cell in enumerate(cells):
+        name = (cell["p"].get("comparison_group") or "").strip()
+        if name:
+            groups.setdefault(name, []).append(j)
+    for name, members in groups.items():
+        pair = [cells[j] for j in members]
+        try:
+            if len(members) != 2 or members[1] != members[0] + 1 or members[0] // columns != members[1] // columns:
+                raise ValueError("place exactly two adjacent image panels in the same row")
+            images, fields, calibration_y, bars = [], [], [], []
+            for cell in pair:
+                image = cell["image"]
+                scale = image["record"].get("scale_bar") if image else None
+                if not scale:
+                    raise ValueError("each image needs a verified horizontal scale bar")
+                vertical = bitmap_calibration(image["record"], cell["p"].get("scale_y_source", ""), index, axis="y")
+                px_w, px_h = image["record"]["pixels"]
+                field_w = px_w * (scale["calibration_distance"] / scale["calibration_pixels"]) * LENGTH_MM[scale["unit"]]
+                field_h = px_h * (vertical["distance"] / vertical["pixels"]) * LENGTH_MM[vertical["unit"]]
+                if not all(math.isfinite(v) and v > 0 for v in (field_w, field_h)):
+                    raise ValueError("the image field needs finite, positive physical dimensions")
+                fields.append((field_w, field_h))
+                calibration_y.append(vertical)
+                bars.append(scale["length"] * LENGTH_MM[scale["unit"]])
+                images.append(image)
+            if not all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(*fields)):
+                raise ValueError("the selected images have different physical fields")
+            if not math.isclose(*bars, rel_tol=1e-6):
+                raise ValueError("the two scale bars must represent the same physical length")
+            fw, fh = fields[0]
+            ratio = min(max_width / fw, max_height / fh)
+            width, height = fw * ratio, fh * ratio
+            if not all(math.isfinite(v) and v >= 4 for v in (width, height)):
+                raise ValueError("the physical field cannot fit the panel legibly")
+            common_start = max(cell["head_h"] for cell in pair)
+            display_unit = images[0]["record"]["scale_bar"]["unit"]
+            display_field = [v / LENGTH_MM[display_unit] for v in (fw, fh)]
+            label = "Equal field: %g × %g %s" % (*display_field, display_unit)
+            label_lines = T.wrap(label, max_width, fs)
+            for cell, image, vertical in zip(pair, images, calibration_y):
+                old_height = image["h"]
+                image.update(w=width, h=height, comparison_label=label, comparison_lines=label_lines)
+                scale = image["record"]["scale_bar"]
+                scale["display_px"] = width * scale["source_pixels"] / image["record"]["pixels"][0]
+                image["record"]["comparison"] = {
+                    "group": name, "status": "equal", "field_mm": [fw, fh],
+                    "display_field": display_field, "display_unit": display_unit,
+                    "y_calibration": vertical, "display_px": [width, height],
+                    "label_element": "source-image-" + cell["p"]["id"] + "-comparison",
+                    "anchors": scale["anchors"] + vertical["anchors"],
+                }
+                entry = next(item for item in cell["body"] if item[0] == "source_image")
+                cell["body"].remove(entry)
+                lead = common_start - cell["head_h"]
+                image["comparison_offset"] = lead
+                added = lead + len(label_lines) * fs * 1.3 + 4
+                delta = height - old_height + added
+                cell["body"].insert(0, (entry[0], image, entry[2] + delta, entry[3]))
+                cell["h"] += delta
+        except ValueError as exc:
+            issues.append(issue("error", "SOURCE_COMPARISON_INVALID", "comparison " + name, str(exc)))
+            for cell in pair:
+                image = cell["image"]
+                if not image:
+                    continue
+                image["record"]["comparison"] = {"group": name, "status": "unverified", "reason": str(exc)}
+                label = "Equal field unverified"
+                lines = T.wrap(label, max_width, fs)
+                image.update(comparison_label=label, comparison_lines=lines)
+                extra = len(lines) * fs * 1.3 + 4
+                cell["body"] = [(kind, value, h + extra if value is image else h, text)
+                                for kind, value, h, text in cell["body"]]
+                cell["h"] += extra
 
 
 def abstract(spec, index, fig, cfgs):
@@ -399,6 +497,7 @@ def abstract(spec, index, fig, cfgs):
         p_anchors = p.get("anchors", [])
         inner = pw - 24
         body = []   # (kind, payload, height)
+        panel_image = None
         for it in items:
             where = "panel %s item '%s'" % (p["id"], it["text"][:30])
             iss = verify_item(it, where, index)
@@ -441,6 +540,7 @@ def abstract(spec, index, fig, cfgs):
                         extra_height = 2 * fs + 10
                 body.append(("source_image", asset, ih * ratio + len(lines) * fs * 1.3 + 14 + extra_height, lines))
                 image_records[p["id"]] = record
+                panel_image = asset
         elif p.get("scale_length") or p.get("scale_source"):
             issues.append(issue("error", "SOURCE_SCALE_INVALID", "panel " + p["id"], "scale requires a calibrated source_image"))
         if p.get("chart"):
@@ -465,12 +565,14 @@ def abstract(spec, index, fig, cfgs):
         title_lines = T.wrap(p.get("title") or p["id"], pw - 58, fs + 3, "bold")
         head_h = max(40, len(title_lines) * (fs+3) * 1.25 + 16)
         hgt = head_h + 12 + sum(b[2] + 10 for b in body) + 6
-        cells.append({"p": p, "role": role, "body": body, "h": hgt, "anchors": p_anchors, "head_h": head_h, "title_lines": title_lines})
+        cells.append({"p": p, "role": role, "body": body, "h": hgt, "anchors": p_anchors,
+                      "head_h": head_h, "title_lines": title_lines, "image": panel_image})
         if p_anchors:
             txt, bad = "", []
             for a in p_anchors:
                 if not index.resolve(a):
                     issues.append(issue("error", "BAD_ANCHOR", "panel " + p["id"], "anchor '%s' does not exist" % a))
+    compare_images(cells, index, cols, pw - 44, min(320, pw - 24), fs, issues)
     rowh = [max(c["h"] for j, c in enumerate(cells) if j // cols == r) for r in range(rows)]
     H = y0 + sum(rowh) + gap * (rows - 1) + pad
     sc.h = float(H)
@@ -517,10 +619,22 @@ def abstract(spec, index, fig, cfgs):
                     record = image["record"]
                     ident = "source-image-" + p["id"]
                     loc = record["source_file"] + (("#page=%d" % record["page"]) if record["page"] else "")
-                    sc.add("source-images", S.image(ident, x + (pw - image["w"]) / 2, yy, image["w"], image["h"],
-                                                   image["png_b64"], loc, record["caption"]))
                     center = x + pw / 2
-                    bottom = yy + image["h"]
+                    image_y = yy
+                    comparison = record.get("comparison", {})
+                    if image.get("comparison_label"):
+                        image_y += image.get("comparison_offset", 0)
+                        sc.add("cards", S.text(ident + "-comparison", center, image_y + fs,
+                                              image["comparison_label"], size=fs, fill="#222",
+                                              lines=image["comparison_lines"],
+                                              src=" ".join(comparison.get("anchors", [])) or None))
+                        image_y += len(image["comparison_lines"]) * fs * 1.3 + 4
+                    picture = S.image(ident, x + (pw - image["w"]) / 2, image_y, image["w"], image["h"],
+                                      image["png_b64"], loc, record["caption"])
+                    if comparison.get("status") == "equal":
+                        picture["preserve_aspect"] = False
+                    sc.add("source-images", picture)
+                    bottom = image_y + image["h"]
                     calibration = record.get("scale_bar")
                     if calibration:
                         half = calibration["display_px"] / 2
@@ -547,6 +661,9 @@ def abstract(spec, index, fig, cfgs):
         for c in range(cols - 1):
             j = r * cols + c
             if j + 1 >= n:
+                continue
+            pair = panels[j].get("comparison_group")
+            if pair and pair == panels[j + 1].get("comparison_group"):
                 continue
             x = pad + c * (pw + gap) + pw
             ym = y0 + sum(rowh[:r]) + gap * r + 60

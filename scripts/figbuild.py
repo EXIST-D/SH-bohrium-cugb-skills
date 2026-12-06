@@ -303,9 +303,11 @@ def source_map(spec, index, res, issues):
             row = {"type": "source_image", "id": ident, "panel": p["id"], "source_file": p["source_image"],
                    "rendered": ident in rendered_ids, **record}
             calibration = record.get("scale_bar")
-            if calibration:
-                row["anchors"] = calibration["anchors"]
-                row["sources"] = snippet(index, calibration["anchors"])
+            anchors = (record.get("comparison", {}).get("anchors")
+                       or (calibration or {}).get("anchors"))
+            if anchors:
+                row["anchors"] = anchors
+                row["sources"] = snippet(index, anchors)
             rows.append(row)
         for ordinal, it in enumerate(p.get("bullets", [])):
             pi = PN.parse_item(it)
