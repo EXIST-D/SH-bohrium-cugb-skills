@@ -135,8 +135,14 @@ def wrap(text, max_w, size, style="normal", markup=False):
                     cur += " "
                 continue
             trial = cur + t
-            measured = (runs_width(parse_runs(trial.rstrip(), style == "italic"), size) if markup
-                        else width(trial.rstrip(), size, style))
+            if markup:
+                runs = parse_runs(trial.rstrip(), style == "italic")
+                if style == "bold":
+                    runs = [(value, dict(formatting, style="bold") if formatting["style"] == "normal" else formatting)
+                            for value, formatting in runs]
+                measured = runs_width(runs, size)
+            else:
+                measured = width(trial.rstrip(), size, style)
             if measured <= max_w or not cur.strip():
                 cur = trial
             else:

@@ -37,4 +37,4 @@ description: 从设备清单、方法段或工单生成可编辑的装置与技�
 
 ## 交付
 
-按工单宽度打开最终 SVG、PNG、PDF，检查并行管线、条件文字、灰度线型、字号和字形。长工况及接口说明按原字号换行，沿用实际端口坐标。用 `source_map.json` 和 `edit_record.json` 将关键设备、流向与改动对应到材料。按实际 `case_id`、`output_contract` 和文件名检查 `/app/output/result.json`。对未证实的连接、被隔离的分支和导出异常记录具体影响。[规格语法](references/spec-format.md) · [安装与复测](README.md)
+按工单宽度打开最终 SVG、PNG、PDF，检查并行管线、条件文字、灰度线型、字号和字形。长标题、工况及接口说明按原字号换行，沿用实际端口坐标。用 `source_map.json` 和 `edit_record.json` 将关键设备、流向与改动对应到材料。按实际 `case_id`、`output_contract` 和文件名检查 `/app/output/result.json`。对未证实的连接、被隔离的分支和导出异常记录具体影响。[规格语法](references/spec-format.md) · [安装与复测](README.md)
