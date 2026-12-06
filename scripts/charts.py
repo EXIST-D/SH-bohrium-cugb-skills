@@ -169,6 +169,16 @@ def interpolate_colour(t, palette):
     return "#%02x%02x%02x" % tuple(int(round(x)) for x in c)
 
 
+def chart_heading(title, width, font_size):
+    if not title:
+        return None, 0
+    size, line_height = font_size + 4, 1.25
+    lines = T.wrap(title, width - 48, size, "bold")
+    return (S.text("chart-title", width / 2.0, 28, title, size=size, fill="#111",
+                   weight="bold", lines=lines, lh=line_height),
+            (len(lines) - 1) * size * line_height)
+
+
 # ------------------------------------------------------------------------------------------------ data
 def load(cfg, index, issues, cid):
     """-> dict(points, cats, series, ycols, units, table) or None"""
@@ -251,6 +261,7 @@ def load(cfg, index, issues, cid):
                 cats.append(xv)
             p = {"row": r, "series": sname, "x_raw": xv, "x": num(xv) if NUMERIC_TOKEN.match(xv.strip()) else None, "y_raw": raw, "y": num(raw) if NUMERIC_TOKEN.match(raw.strip()) else None,
                  "e_raw": row[ei] if ei is not None else None, "sig": row[gi] if gi is not None else None, "anchors": ["D:%s#r%dc%s" % (name, r, t["header"][yi])],
+                 "x_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][xi])) if xi is not None else None,
                  "e_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][ei])) if ei is not None else None, "g_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][gi])) if gi is not None else None, "ycol": yc}
             p["e"] = num(p["e_raw"]) if p["e_raw"] is not None and NUMERIC_TOKEN.fullmatch(p["e_raw"].strip()) else None
             if is_heat:
@@ -550,7 +561,9 @@ def build(cid, cfg, index, fig=None):
     explain_missing = "reported_missing" in missing_kinds
     track_height = 19 * len(track_labels) + (6 if track_labels else 0) + (20 if explain_missing else 0)
     horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
-    left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64 + track_height
+    heading, extra_title_height = chart_heading(cfg.get("title"), W, fs)
+    top = 52 + extra_title_height if heading else 24
+    left, right, bottom = 76, 24, 64 + track_height
     if xticks:
         half_label = math.ceil(max(T.width(fmt_tick(v, xtick_step), fs) for v in xticks) / 2) + 8
         right = max(right, half_label)
@@ -682,8 +695,8 @@ def build(cid, cfg, index, fig=None):
     if xlabel and not horiz:
         labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - leg_rows * 22 - track_height,
                            xlabel, size=fs + 2, fill="#111"))
-    if cfg.get("title"):
-        labs.append(S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold"))
+    if heading:
+        labs.append(heading)
     sc.add("labels", S.group("labels", labs, role="labels"))
     # ---------------- marks
     marks, errg, sigs, vals_t = [], [], [], []
@@ -718,7 +731,8 @@ def build(cid, cfg, index, fig=None):
                 cx = ax_c.f(p["x"]) if numeric_x else cpos(ci)
                 cy = ax_v.f(p["y"])
                 px, py = cx, cy
-                el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=src, val=p["y_raw"], unit=unit_y)
+                mark_source = src + " " + p["x_anchor"] if numeric_x and p["x_anchor"] else src
+                el = marker(mid, shape, cx, cy, 5.2, color[s], "#222", src=mark_source, val=p["y_raw"], unit=unit_y)
                 key = p["x"] if numeric_x else p["x_raw"]
                 line_by_category[key] = ((cx, cy), src)
                 marks.append(el)
@@ -745,8 +759,11 @@ def build(cid, cfg, index, fig=None):
             if cfg.get("values", "").lower() in ("yes", "true"):
                 tx, ty = (ax_v.f(upper) + 6 + (14 if p.get("sig") else 0), py + 4) if horiz else (px, min(ax_v.f(upper), py) - (22 if p.get("sig") else 7))
                 vals_t.append(S.text("value-%s-%d-%s" % (cid, si, suffix), tx, ty, p["y_raw"], size=fs - 1, fill="#222", anchor="start" if horiz else "middle", src=src))
-            datamap.append({"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
-                            "error_anchor": p.get("e_anchor"), "limit_cells": p.get("limit_cells"), "limits": p.get("limits"), "read_limits": recovered_bounds, "sig": p.get("sig"), "n": p.get("n")})
+            entry = {"element": mid, "anchor": src, "value": p["y_raw"], "unit": unit_y, "series": s, "category": p["x_raw"], "computed": p.get("computed"), "sample_rows": p.get("sample_rows"), "error": p.get("e_raw"), "error_kind": cfg.get("error_kind"), "error_computed": p.get("e_computed"),
+                     "error_anchor": p.get("e_anchor"), "limit_cells": p.get("limit_cells"), "limits": p.get("limits"), "read_limits": recovered_bounds, "sig": p.get("sig"), "n": p.get("n")}
+            if numeric_x and p["x_anchor"]:
+                entry.update(x_anchor=p["x_anchor"], x_value=p.get("x_label", p["x_raw"]), x_unit=unit_x)
+            datamap.append(entry)
         if typ == "line":
             # Only an explicit missing observation breaks the line. Series with
             # different sampling schedules need no interpolation at absent rows.
@@ -870,6 +887,15 @@ def recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x
         dm["recovered"] = got
         if bad:
             out.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "mark %s reads %.6g but the cell says %s" % (dm["element"], got, dm["value"])))
+        if dm.get("x_anchor"):
+            x_expected = num(dm["x_value"])
+            mark_bounds = S.bbox(el)
+            x_read = ax_c.inv((mark_bounds[0] + mark_bounds[2]) / 2)
+            dm["x_recovered"] = x_read
+            x_tolerance = (ax_c.hi - ax_c.lo) * (0.5 / abs(ax_c.p1 - ax_c.p0))
+            if abs(x_read - x_expected) > x_tolerance + max(math.ulp(x_read), math.ulp(x_expected)):
+                out.append(issue("error", "DATA_MAP_X_MISMATCH", "chart %s %s" % (cid, dm["x_anchor"]),
+                                 "mark %s reads %r on x but the cell says %s" % (dm["element"], x_read, dm["x_value"])))
     info["max_readback_error"] = worst
     if len(marks) != len(pts):
         out.append(issue("error", "MARK_COUNT", "chart " + cid, "%d marks for %d data points" % (len(marks), len(pts))))
@@ -957,7 +983,8 @@ def heat(cid, cfg, d, sc, issues, unit):
         return interpolate_colour(position, DIVERGING)
 
     left = 24 + max(T.width(r, fs) for r in rows_lab) + 10
-    top = 56 if cfg.get("title") else 30
+    heading, extra_title_height = chart_heading(cfg.get("title"), W, fs)
+    top = 56 + extra_title_height if heading else 30
     right, bottom = 110, 24 + 22 * 2 + (28 if has_missing else 0)
     center_label = "Centre: " + center_raw.replace("-", "−")
     if center is not None:
@@ -1049,8 +1076,8 @@ def heat(cid, cfg, d, sc, issues, unit):
         key_x += T.width(symbol + "  " + legend, fs) + 36
     sc.add("axes", S.group("axes", axg, role="axes"))
     sc.add("legend", S.group("legend", cb, role="legend", label="colour scale"))
-    if cfg.get("title"):
-        sc.add("labels", S.group("labels", [S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold")], role="labels"))
+    if heading:
+        sc.add("labels", S.group("labels", [heading], role="labels"))
     worst = 0.0
     for dm, el in zip(datamap, cells):
         if dm["observation_status"] == "measured" and el["fill"] != colour(num(dm["value"])):

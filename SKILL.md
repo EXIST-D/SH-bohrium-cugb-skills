@@ -26,6 +26,8 @@ Use `type: heat`, `x: Station`, `series: Period`, and `y: Signal` for a long tab
 
 For measured differences with a meaningful reference value, add `center:` inside those limits to use a diverging scale. For example, `center: 0` makes zero neutral in a signed matrix even when the limits are asymmetric. Keep the same limits and centre across comparable panels. Check the marked reference in the PDF and the scale and cell fills in `datamap.json`.
 
+Long chart titles wrap above the plotting area at the same font size. For numeric-x line and scatter plots, the data map includes the original x cell, value and unit alongside the x coordinate read back from the plotted mark. Check both axes when working from a numeric source table.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

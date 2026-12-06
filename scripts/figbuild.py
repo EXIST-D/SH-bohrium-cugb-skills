@@ -297,6 +297,10 @@ def source_map(spec, index, res, issues):
         for m in dm:
             row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": (m.get("anchor") or "").split(), "error": m.get("error"),
                    "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")}
+            if m.get("x_anchor"):
+                row.update(x_source_cell=m["x_anchor"], x_value_in_source=m["x_value"],
+                           x_unit=m["x_unit"], x_read_back_from_mark=m.get("x_recovered"))
+                row["anchors"].append(m["x_anchor"])
             if m.get("observation_status") == "scheduled_missing":
                 row.update(type="scheduled_missing", missing_reason=m["missing_reason"], missing_codes=m["missing_codes"],
                            observed_cells=m["observed_cells"], missing_definition=m["missing_definition"])
@@ -322,6 +326,7 @@ def write_datamap(out_dir, datamap):
         for m in dm:
             rows.append({"chart": cid, "element": m["element"], "source_cell": m["anchor"], "series": m.get("series"), "category": m.get("category"), "value_in_source": m.get("value"), "unit": m.get("unit"),
                          "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
+                         "x_source_cell": m.get("x_anchor"), "x_value_in_source": m.get("x_value"), "x_unit": m.get("x_unit"), "x_read_back_from_mark": m.get("x_recovered"),
                          "observation_status": m.get("observation_status", "measured"), "observed_cells": m.get("observed_cells"),
                          "missing_reason": m.get("missing_reason"), "missing_codes": m.get("missing_codes"), "missing_definition": m.get("missing_definition"),
                          "colour_scale": m.get("colour_scale"), "cell_fill": m.get("fill"),
