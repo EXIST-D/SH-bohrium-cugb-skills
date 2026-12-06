@@ -22,6 +22,8 @@ When several SVGs are supplied, use the workorder's `source_svg` field or `prepa
 
 Use a unique SVG object ID from `inventory` for each edit. An ID already used anywhere in the source, including in `defs`, cannot name a new label. If an inherited file repeats an ID, check the report and resolve that ambiguity before editing the named objects.
 
+The editor refuses to delete a subtree or rename an ID while its local fragment is still referenced by another SVG object. When changing a visible instance of a shared graphic, select that instance and use `retarget_use` with the expected current and replacement IDs. `check` also reports new unresolved fragments in SVGs edited outside the CLI.
+
 Use `set_text` to replace a whole label and keep its first positioned run. Use `replace_text` with an exact old substring for a local correction that preserves the other styled runs.
 
 For print delivery from an edited SVG, request TIFF, CMYK TIFF or EPS in the workorder. The export record lists files generated from the current PNG or PDF at the requested resolution and width. CMYK TIFF uses an unprofiled conversion and needs the printer's ICC profile for colour-critical delivery.

@@ -263,6 +263,36 @@ def replace_full_label(text, value):
                 text.remove(child)
 
 
+def local_fragments(elements):
+    """Collect SVG href and CSS url references to fragments in the same file."""
+    references = set()
+    for el in elements:
+        if not isinstance(el.tag, str):
+            continue
+        href = el.get("href", el.get(XLINK_HREF, "")).strip()
+        if href.startswith("#"):
+            references.add(href[1:])
+        values = ["".join(el.itertext())] if local(el) == "style" else el.attrib.values()
+        for value in values:
+            references.update(re.findall(r"""url\(\s*['"]?#([\w.:-]+)['"]?\s*\)""", value, re.I))
+    return references
+
+
+def references_outside(tree, target, identifiers, remove_subtree=False):
+    """Return local fragment IDs that the edit would leave unresolved."""
+    remaining = set(identifiers) - {None, ""}
+    if not remaining:
+        return []
+    excluded = set(target.iter()) if remove_subtree else set()
+    referenced = local_fragments(el for el in tree.getroot().iter() if el not in excluded)
+    return sorted(remaining & referenced)
+
+
+def missing_local_fragments(tree):
+    elements = list(tree.getroot().iter())
+    return local_fragments(elements) - {el.get("id") for el in elements}
+
+
 def apply_op(tree, op, index=None):
     """-> (ok, message).  Never leaves a half-applied change: the element is modified only after every check passed."""
     kind = (op.get("op") or "").lower()
@@ -434,6 +464,10 @@ def apply_op(tree, op, index=None):
         value = op.get("value", "")
         if name == "id" and any(node is not el for node in tree.xpath("//*[@id=$value]", value=value)):
             return False, "refused: SVG ID '%s' already exists" % value
+        if name == "id" and value != el.get("id"):
+            linked = references_outside(tree, el, [el.get("id")])
+            if linked:
+                return False, "refused: SVG ID '%s' is still referenced" % linked[0]
         el.set(name, value)
         el.set("data-edited-by", op["id"])
         return True, "%s@%s = %s" % (op["target"], name, op.get("value"))
@@ -447,6 +481,9 @@ def apply_op(tree, op, index=None):
         par = el.getparent()
         if par is None:
             return False, "refused: cannot delete the root"
+        linked = references_outside(tree, el, (child.get("id") for child in el.iter()), remove_subtree=True)
+        if linked:
+            return False, "refused: SVG object(s) still referenced outside the deletion: " + ", ".join(linked)
         par.remove(el)
         return True, "deleted %s" % op["target"]
     return False, "refused: unknown op '%s' (set_text, set_attr, recolor, move, delete, add_text)" % kind

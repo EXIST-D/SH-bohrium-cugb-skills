@@ -1371,6 +1371,10 @@ def make_edit(a, quiet=False):
             issues.append(FB.issue("error", code, "pdf", detail))
         font_check = {"check": "edit_print_font_size", "status": "fail" if code else "pass", "detail": detail}
     t_cur = svgedit.load_edit_svg(final_svg)
+    missing_fragments = svgedit.missing_local_fragments(t_cur) - svgedit.missing_local_fragments(t_src)
+    if missing_fragments:
+        detail = "Missing local SVG references after editing: " + ", ".join(sorted(missing_fragments))
+        issues.append(FB.issue("error", "SVG_LOCAL_REFERENCE_MISSING", "svg", detail))
     protection = None
     try:
         baseline = svgedit.protected_hashes(t_src, protected_ids(case, order))
