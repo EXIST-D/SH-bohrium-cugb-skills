@@ -26,6 +26,17 @@ def load(path):
     return etree.parse(path, parser)
 
 
+def load_edit_svg(path):
+    """Read an editable SVG before changing its current deliverable."""
+    try:
+        tree = load(path)
+    except etree.XMLSyntaxError as error:
+        raise ValueError("the working SVG cannot be parsed") from error
+    if tree.getroot().tag != SVGNS + "svg":
+        raise ValueError("the working file does not have an SVG root")
+    return tree
+
+
 def local(el):
     return etree.QName(el).localname if isinstance(el.tag, str) else ""
 

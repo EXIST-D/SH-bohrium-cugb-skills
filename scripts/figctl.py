@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1174,20 +1175,23 @@ def make_edit(a, quiet=False):
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
     plan = jload(os.path.join(w, "edit", "plan.json"))
-    proof, plan_error = None, None
-    if plan:
+    proof, plan_error, current_error = None, None, None
+    try:
+        current_tree = svgedit.load_edit_svg(p)
+    except (OSError, ValueError) as error:
+        current_error = str(error)
+    if plan and not current_error:
         try:
-            trial = svgedit.load(p)
-            proof = evaluate_plan(plan, trial, inp, w)
-            svgedit.save(trial, final_svg)
+            proof = evaluate_plan(plan, current_tree, inp, w)
+            svgedit.save(current_tree, final_svg)
         except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError) as error:
             plan_error = str(error)
             proof = None
     if proof is None:
-        shutil.copy(p, final_svg)
+        shutil.copy(src if current_error else p, final_svg)
     if plan:
         jsave(os.path.join(out, "figure.plan.json"), plan)
-        jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error})
+        jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error or current_error})
     else:
         for filename in ("figure.plan.json", "edit_proof.json"):
             artifact = os.path.join(out, filename)
@@ -1195,6 +1199,9 @@ def make_edit(a, quiet=False):
                 os.unlink(artifact)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    if current_error:
+        issues.append(FB.issue("error", "SVG_CURRENT_INVALID", "svg",
+                               "The unchanged source was delivered because the working SVG is unreadable: " + current_error))
     if plan_error:
         issues.append(FB.issue("error", "SVG_PLAN_REJECTED", "plan", plan_error))
     dpi = int((st.get("constraints") or {}).get("dpi") or 300)
@@ -1202,8 +1209,17 @@ def make_edit(a, quiet=False):
     marker_artwork = svgedit.uses_markers(t_cur)
     css_paint = svgedit.uses_css_paint(t_cur)
     try:
-        facts["export"] = svgedit.export(final_svg, pdf, png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"), browser=bool(proof) or marker_artwork or css_paint)
+        with TemporaryDirectory(prefix="svg-preview-", dir=out) as temp:
+            trial_pdf, trial_png = (os.path.join(temp, name) for name in ("figure.pdf", "figure.png"))
+            preview = svgedit.export(final_svg, trial_pdf, trial_png, dpi, plan_width=(st.get("constraints") or {}).get("width_mm"),
+                                     browser=bool(proof) or marker_artwork or css_paint)
+            os.replace(trial_pdf, pdf)
+            os.replace(trial_png, png)
+            facts["export"] = preview
     except Exception as e:  # noqa: BLE001
+        for path in (pdf, png):
+            if os.path.isfile(path):
+                os.unlink(path)
         issues.append(FB.issue("error", "SVG_EXPORT_FAILED", "export", "PDF/PNG export of the edited SVG failed: %s" % str(e)[:150]))
     marker_preview_unverified = marker_artwork and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
     css_preview_unverified = css_paint and (facts.get("export") or {}).get("renderer", "").startswith("pymupdf")
@@ -1213,7 +1229,7 @@ def make_edit(a, quiet=False):
         issues.append(FB.issue("warn", "MARKER_PREVIEW_UNVERIFIED", "export", "The fallback PDF renderer may omit SVG markers in both PDF and PNG. Inspect arrowheads or rerender with Chromium, Inkscape or librsvg."))
     d = svgedit.diff(t_src, t_cur)
     facts["stats_before"], facts["stats_after"], facts["diff_vs_source"] = svgedit.stats(t_src), svgedit.stats(t_cur), {k: (v[:40] if isinstance(v, list) else v) for k, v in d.items()}
-    if os.path.exists(png):
+    if facts.get("export"):
         from PIL import Image
         im = Image.open(png).convert("RGB")
         import numpy as np
@@ -1234,7 +1250,7 @@ def make_edit(a, quiet=False):
         recs.append({"version": "bound plan", "t": now(), "applied": applied, "refused": []})
     refused = [r for v in recs for r in v["refused"]]
     rows = []
-    for v in recs:
+    for v in recs if not current_error else []:
         for o in v["applied"]:
             rows.append({"type": "edit", "id": o["id"], "version": v["version"], "op": o["op"], "target": o["target"], "reason": o["reason"], "anchors": re.findall(r"@([\w:.\-#]+)", o.get("source") or ""), "message": o["message"]})
     if proof:
@@ -1272,7 +1288,7 @@ def make_edit(a, quiet=False):
                        "detail": "%d unselected elements retained across plan replay" % proof["unchanged_outside_selection"]})
     values = {"case_id": (case or {}).get("case_id") or (case or {}).get("id") or "unknown", "status": status,
               "editable_source": {"svg": final_svg, "source_svg": src, "format": "SVG edited in place", "sha256": final_hash, "edit_record": os.path.join(out, "edit_record.md")},
-              "export_artifact": {"png": png if os.path.exists(png) else None, "pdf": pdf if os.path.exists(pdf) else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
+              "export_artifact": {"png": png if facts.get("export") else None, "pdf": pdf if facts.get("export") else None, "svg": final_svg, "dpi": dpi, "renderer": (facts.get("export") or {}).get("renderer"), "fonts": (facts.get("export") or {}).get("pdf_fonts")},
               "content_map": {"file": os.path.join(out, "source_map.json"), "edits": rows},
               "compliance_checks": checks, "exceptions": exceptions}
     if plan:
@@ -1289,7 +1305,7 @@ def make_edit(a, quiet=False):
             P("  [%s] %s: %s" % (c["status"], c["check"], c["detail"][:140]))
         for e in exceptions[:10]:
             P("  - " + e[:200])
-    return 2 if plan_error else 0
+    return 2 if plan_error or current_error else 0
 
 
 def cmd_format(a):
