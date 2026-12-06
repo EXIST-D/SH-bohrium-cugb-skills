@@ -20,6 +20,10 @@ If a source reports lower and upper limits, set `low: Lower`, `high: Upper` and 
 
 If the inputs specify planned measurement times, set `schedule: D:planned` on a line chart. Use `schedule_x: Time` and, for a long table, `schedule_series: Group` to resolve differing column names. A scheduled missing observation breaks its own series and appears in a separate no-reading track with the plan's cell in `datamap.json`. Each series follows its own schedule. Correct observations outside the plan before rebuilding. For a source-defined code such as `ND` meaning no measurement, use `missing_codes: ND` and `missing_source: @E012.1 || "ND means not sampled."` with the actual anchor and quote. A square marks a missing reading reported in the observations. A circle marks a planned slot with no source row. The map keeps the distinction, the original code, and both source locators. A code for a below-detection-limit observation needs separate treatment.
 
+### Drawing a matrix with missing observations
+
+Use `type: heat`, `x: Station`, `series: Period`, and `y: Signal` for a long table. For a wide table list its value headers in `y:` and omit `series:`. The matrix keeps source rows that report only missing cells. A measured zero uses the numeric colour scale, a hatched cell points to a reported missing cell, and a dotted cell marks a row/column combination with no record. Confirm the original code and anchors in `datamap.json`, and check the actual PDF legend before delivery. `order:` and `column_order:` can move selected source labels to the front. Set `ymin:` and `ymax:` to the same limits across panels when their colour scales must be comparable.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

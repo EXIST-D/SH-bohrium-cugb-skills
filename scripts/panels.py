@@ -32,7 +32,7 @@ def compose_charts(built, cols=None, gap=28, letters=True, bg="#ffffff", title=N
     if not ok:
         return None, [issue("error", "NO_CHART", "figure", "no chart could be drawn")], {}
     n = len(ok)
-    cols = cols or (1 if n == 1 else 2 if n in (2, 4) else 3)
+    cols = min(n, cols or (1 if n == 1 else 2 if n in (2, 4) else 3))
     rows = (n + cols - 1) // cols
     cw = [max(r["scene"].w for k, (cid, r) in enumerate(ok) if k % cols == c) for c in range(cols)]
     rh = [max(r["scene"].h for k, (cid, r) in enumerate(ok) if k // cols == rr) for rr in range(rows)]
@@ -223,8 +223,9 @@ def abstract(spec, index, fig, cfgs):
                 c = dict(cfgs[cid], size="%dx%d" % (int(inner), int(min(inner * 1.0, 330))))
                 r = CH.build(cid, c, index, fig)
                 issues += r["issues"]
-                datamaps[cid] = r["datamap"]
                 if r["scene"] is not None:
+                    datamaps.setdefault(cid, []).extend(dict(mark, element="p%s-%s-%s" % (p["id"], cid, mark["element"]))
+                                                        for mark in r["datamap"])
                     body.append(("chart", (cid, r), r["scene"].h + 8, None))
         pn = [n for n in spec["nodes"] if n.get("group") == p["id"]]
         if pn:
@@ -286,7 +287,7 @@ def abstract(spec, index, fig, cfgs):
                     sc.add("cards", g)
                 elif kind == "chart":
                     cid, rb = payload
-                    S.place(sc, rb["scene"], x + (pw - rb["scene"].w) / 2.0, yy, "p%s-" % cid)
+                    S.place(sc, rb["scene"], x + (pw - rb["scene"].w) / 2.0, yy, "p%s-%s-" % (p["id"], cid))
                 elif kind == "diagram":
                     ssc, pn, pe = payload
                     S.place(sc, ssc, x + (pw - ssc.w) / 2.0, yy, "d%s-" % p["id"])

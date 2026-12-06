@@ -35,10 +35,11 @@ def declared_missing_codes(cfg, index):
     ref = index.resolve(anchors[0]) if len(anchors) == 1 else None
     boundary = r"[.;。；!?！？]"
     phrase = re.escape(norm(quote).rstrip(".;。；!?！？"))
-    if (cfg["type"] != "line" or not cfg.get("schedule") or not ref or not quote
+    supported = cfg["type"] == "heat" or (cfg["type"] == "line" and cfg.get("schedule"))
+    if (not supported or not ref or not quote
             or not re.search(r"(?:^|" + boundary + r"\s*)" + phrase + r"(?=$|" + boundary + ")", norm(ref["text"]))
             or not all(re.fullmatch(r"[\w-]+", code) and num(code) is None for code in codes)):
-        raise ValueError("missing_codes requires a scheduled line and one exact code-definition quote")
+        raise ValueError("missing_codes requires a heat map or scheduled line and one exact code-definition quote")
     clauses = re.split(r"[;；。!?！？]|\.\s+", norm(quote))
     english = r"\s*(?::|=|means|denotes|indicates)\s*(?:not (?:sampled|measured|collected|recorded|acquired)|no (?:reading|measurement|observation)|missing(?: observation| data| reading)?)"
     chinese = r"\s*(?::|=|表示|代表|指|为)\s*(?:未采样|未采集|未测量|未记录|无读数|缺测)"
@@ -171,9 +172,11 @@ def load(cfg, index, issues, cid):
         return None
     ycols = [c.strip() for c in re.split(r"[;,，]", cfg.get("y", "")) if c.strip()]
     xcol = cfg.get("x")
-    if cfg.get("type") == "heat":
+    is_heat = cfg["type"] == "heat"
+    if is_heat:
         xcol = xcol or t["header"][0]
-        ycols = ycols or [h for h in t["header"] if sq(h) != sq(xcol)]
+        if not ycols and not cfg.get("series"):
+            ycols = [h for h in t["header"] if col_index(t, h) != col_index(t, xcol)]
     err_kw = (cfg.get("agg") or "").lower() == "mean" and (cfg.get("error") or "").lower() in ("sd", "sem")
     columns = [cfg.get("low"), cfg.get("high")]
     if any(columns) and (not all(columns) or len(ycols) != 1 or cfg.get("error") or cfg.get("agg") or cfg.get("type") not in ("bar", "scatter", "line") or cfg.get("error_kind", "").lower() not in ("ci95", "range")):
@@ -199,6 +202,10 @@ def load(cfg, index, issues, cid):
                             "use separate panels for measurement columns with different or unspecified units"))
         return None
     xi, si = col_index(t, xcol), col_index(t, cfg.get("series"))
+    if is_heat and (xi is None or xi in yindices or (si is not None and si in [xi, *yindices])):
+        issues.append(issue("error", "HEAT_COLUMNS", "chart " + cid,
+                            "select distinct row and measurement columns, and a column-category field for long tables"))
+        return None
     ei = None if err_kw else col_index(t, cfg.get("error"))
     gi = col_index(t, cfg.get("sig"))
     if ei is not None:
@@ -220,7 +227,7 @@ def load(cfg, index, issues, cid):
         return None
     rows = t["rows"]
     pts, cats, series_names = [], [], []
-    gaps, observations = {}, {}
+    gaps, observations, heat_cells = {}, {}, {}
     for r, row in enumerate(rows, 1):
         xv = row[xi] if xi is not None else str(r)
         for yc, yi in zip(ycols, yindices):
@@ -234,6 +241,25 @@ def load(cfg, index, issues, cid):
                  "e_raw": row[ei] if ei is not None else None, "sig": row[gi] if gi is not None else None, "anchors": ["D:%s#r%dc%s" % (name, r, t["header"][yi])],
                  "e_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][ei])) if ei is not None else None, "g_anchor": ("D:%s#r%dc%s" % (name, r, t["header"][gi])) if gi is not None else None, "ycol": yc}
             p["e"] = num(p["e_raw"]) if p["e_raw"] is not None and NUMERIC_TOKEN.fullmatch(p["e_raw"].strip()) else None
+            if is_heat:
+                column = sname if si is not None else yc
+                if not xv.strip() or not column.strip():
+                    issues.append(issue("error", "HEAT_CELL_INVALID", "chart " + cid,
+                                        "row %d needs a nonblank row and column label" % r))
+                    return None
+                key = (xv, column)
+                if key in heat_cells:
+                    issues.append(issue("error", "DUPLICATE_CATEGORY", "chart " + cid,
+                                        "heat-map row %d repeats %s / %s" % (r, *key)))
+                    return None
+                if p["y"] is None and not missing:
+                    issues.append(issue("error", "HEAT_CELL_INVALID", "chart " + cid,
+                                        "row %d contains a nonnumeric value with no explicit missing definition" % r))
+                    return None
+                if custom_missing:
+                    p["missing_definition"] = missing_definition
+                heat_cells[key] = p
+                continue
             if ei is not None and p["y"] is not None:
                 error_raw = p["e_raw"].strip()
                 if error_raw.casefold() in MISSING_VALUES:
@@ -289,6 +315,10 @@ def load(cfg, index, issues, cid):
     units = {"x": t["units"].get(t["header"][xi]) if xi is not None else None, "y": t["units"].get(t["header"][yindices[0]]),
              "e": t["units"].get(t["header"][ei]) if ei is not None else None}
     d = {"table": t, "name": name, "points": pts, "cats": cats, "series": series_names, "ycols": ycols, "xcol": xcol, "units": units, "xi": xi, "gaps": gaps}
+    if is_heat:
+        d["heat_cells"] = heat_cells
+        d["cats"] = list(dict.fromkeys(row for row, _ in heat_cells))
+        d["heat_columns"] = list(dict.fromkeys(col for _, col in heat_cells))
     if cfg.get("schedule") and not apply_schedule(cfg, index, d, observations, issues, cid):
         return None
     return d
@@ -412,26 +442,24 @@ def build(cid, cfg, index, fig=None):
     if d is None:
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
     blocked = {"scene": None, "datamap": [], "issues": issues, "info": {}}
-    if typ == "heat":
-        cells = set()
-        for point in d["points"]:
-            key = (point["x_raw"], point["ycol"])
-            if key in cells:
-                issues.append(issue("error", "DUPLICATE_CATEGORY", "chart " + cid,
-                                    "heat-map row %d repeats %s / %s" % (point["row"], *key)))
-                return blocked
-            cells.add(key)
-    else:
+    if typ != "heat":
         aggregate(cfg, d, issues, cid)
         if any(i["code"] == "DUPLICATE_CATEGORY" for i in issues):
             return blocked
-    order = [c.strip() for c in re.split(r"[;,，]", cfg.get("order", "")) if c.strip()]
-    if order:
-        miss = [o for o in order if o not in d["cats"]]
-        if miss:
-            issues.append(issue("error", "ORDER_UNKNOWN_CATEGORY", "chart " + cid, "order lists %s which are not categories in the data (%s)" % (", ".join(miss), ", ".join(d["cats"]))))
+    ordering = [("order", "cats")]
+    if typ == "heat":
+        ordering.append(("column_order", "heat_columns"))
+    for option, axis in ordering:
+        order = [c.strip() for c in re.split(r"[;,，]", cfg.get(option, "")) if c.strip()]
+        if not order:
+            continue
+        if len(order) != len(set(order)) or any(c not in d[axis] for c in order):
+            issues.append(issue("error", "ORDER_UNKNOWN_CATEGORY", "chart " + cid,
+                                "%s must contain distinct source labels (%s)" % (option, ", ".join(d[axis]))))
+            if typ == "heat":
+                return blocked
         else:
-            d["cats"] = order + [c for c in d["cats"] if c not in order]
+            d[axis] = order + [c for c in d[axis] if c not in order]
     W, H = 640, 420
     m = re.match(r"(\d+)\s*[x×]\s*(\d+)", cfg.get("size", ""))
     if m:
@@ -442,7 +470,7 @@ def build(cid, cfg, index, fig=None):
     sc = S.Scene(W, H, bg=(fig or {}).get("bg", "#ffffff"), title=cfg.get("title") or cid, lang=(fig or {}).get("lang", "en"))
     fs = 12
     pts, cats, series = d["points"], d["cats"], d["series"]
-    if not pts:
+    if typ != "heat" and not pts:
         issues.append(issue("error", "NO_DATA", "chart " + cid, "no numeric value to draw"))
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
     ns = len(series)
@@ -473,7 +501,7 @@ def build(cid, cfg, index, fig=None):
     if unit_x and xlabel and "(" + unit_x not in xlabel:
         xlabel = "%s (%s)" % (xlabel, unit_x)
     if typ == "heat":
-        return heat(cid, cfg, d, sc, issues, fig)
+        return heat(cid, cfg, d, sc, issues, unit_y)
     if cfg.get("error") and not cfg.get("error_kind") and not d.get("agg"):
         issues.append(issue("error", "ERROR_KIND_UNSTATED", "chart " + cid, "error bars are drawn but `error_kind:` (sd / sem / ci95 / range) is not stated: readers cannot know what they show"))
     if cfg.get("error_kind"):
@@ -845,50 +873,97 @@ def axis_bounds(cfg, lo, hi, issues, cid, log=False):
     return lo, hi
 
 
-def heat(cid, cfg, d, sc, issues, fig):
-    t = d["table"]
-    pts = d["points"]
-    rows_lab = []
-    for p in pts:
-        if p["x_raw"] not in rows_lab:
-            rows_lab.append(p["x_raw"])
-    cols = d["ycols"]
+def heat_missing_pattern(ident, x, y, w, h, state):
+    """Use the same editable strokes in SVG and both preview renderers."""
+    inset = 2
+    step = max(7, max(w, h) / 14)
+    x, y, w, h = x + inset, y + inset, w - 2 * inset, h - 2 * inset
+    kids = []
+    if state == "reported_missing":
+        for i in range(1, math.ceil((w + h) / step)):
+            offset = i * step
+            start, end = max(0, offset - h), min(w, offset)
+            kids.append(S.line("%s-hatch-%d" % (ident, i), x + start, y + offset - start,
+                               x + end, y + offset - end, stroke="#a0a7ae", sw=1,
+                               role="heat-missing-hatch"))
+    else:
+        rows, cols = max(1, math.floor(h / step)), max(1, math.floor(w / step))
+        for row in range(rows):
+            for col in range(cols):
+                kids.append(S.circle("%s-dot-%d-%d" % (ident, row, col), x + (col + .5) * w / cols,
+                                     y + (row + .5) * h / rows, 1, fill="#717c86", stroke="none",
+                                     role="heat-missing-dot"))
+    return S.group(ident + "-pattern", kids, role="heat-cell-status-pattern")
+
+
+def heat(cid, cfg, d, sc, issues, unit):
+    rows_lab, cols = d["cats"], d["heat_columns"]
+    table_cells = d["heat_cells"]
     W, H = sc.w, sc.h
     fs = 12
+    if not rows_lab or not cols:
+        issues.append(issue("error", "NO_DATA", "chart " + cid, "the heat-map source has no rows or columns"))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+    vals = [p["y"] for p in table_cells.values() if p["y"] is not None]
+    has_missing = len(vals) != len(rows_lab) * len(cols)
     left = 24 + max(T.width(r, fs) for r in rows_lab) + 10
     top = 56 if cfg.get("title") else 30
-    right, bottom = 110, 24 + 22 * 2
+    right, bottom = 110, 24 + 22 * 2 + (28 if has_missing else 0)
     cw = (W - left - right) / float(len(cols))
     ch = (H - top - bottom) / float(len(rows_lab))
-    vals = [p["y"] for p in pts]
-    lo, hi = min(vals), max(vals)
-    bounds = axis_bounds(cfg, lo, hi if hi > lo else lo + 1, issues, cid)
-    if bounds is None or not (bounds[0] <= lo <= hi <= bounds[1]):
-        if bounds is not None:
-            issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "the colour scale excludes measured values"))
-        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
-    lo, hi = bounds
+    if vals:
+        lo, hi = min(vals), max(vals)
+        bounds = axis_bounds(cfg, lo, hi if hi > lo else lo + 1, issues, cid)
+        if bounds is None or not (bounds[0] <= lo <= hi <= bounds[1]):
+            if bounds is not None:
+                issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "the colour scale excludes measured values"))
+            return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+        lo, hi = bounds
+    else:
+        lo, hi = None, None
+        issues.append(issue("warn", "NO_DATA", "chart " + cid, "no measured numbers; only the source-record status is drawn"))
     if cw < 12 or ch < 12:
         issues.append(issue("error", "CHART_AREA_INVALID", "chart " + cid, "increase the canvas size to fit the matrix and its labels"))
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
-    unit = d["units"]["y"] or cfg.get("unit")
-    if not unit:
+    if vals and not unit:
         issues.append(issue("warn", "UNIT_MISSING", "chart " + cid, "no unit for the colour scale: the colour bar is drawn without one"))
-    cells, datamap, lab = [], [], []
-    for p in pts:
-        ri, cj = rows_lab.index(p["x_raw"]), cols.index(p["ycol"])
-        x, y = left + cj * cw, top + ri * ch
-        t01 = (p["y"] - lo) / (hi - lo)
-        fill = viridis(t01)
-        el = S.rect("cell-%s-%d-%d" % (cid, ri, cj), x, y, cw, ch, fill=fill, stroke="#ffffff", sw=1.5, src=" ".join(p["anchors"]))
-        el["val"], el["unit"] = p["y_raw"], unit
-        cells.append(el)
-        rgb = S.hex_rgb(fill)
-        tcol = "#111111" if S.contrast(fill, "#111111") >= S.contrast(fill, "#ffffff") else "#ffffff"
-        if cw > T.width(p["y_raw"], fs) + 6 and ch > fs + 4:
-            lab.append(S.text("cellval-%s-%d-%d" % (cid, ri, cj), x + cw / 2.0, y + ch / 2.0 + 4, p["y_raw"], size=fs - 1, fill=tcol, src=" ".join(p["anchors"])))
-        datamap.append({"element": el["id"], "anchor": " ".join(p["anchors"]), "value": p["y_raw"], "unit": unit, "series": p["ycol"], "category": p["x_raw"], "fill": fill})
+    cells, patterns, datamap, lab = [], [], [], []
+    missing_styles = {"reported_missing": ("#e4e7eb", "NA", "Reported missing"),
+                      "absent_combination": ("#ffffff", "—", "No source record")}
+    seen_states = set()
+    for ri, row in enumerate(rows_lab):
+        for cj, col in enumerate(cols):
+            p = table_cells.get((row, col))
+            x, y = left + cj * cw, top + ri * ch
+            key = "%s-%d-%d" % (cid, ri, cj)
+            anchor = " ".join(p["anchors"]) if p else None
+            state = "measured" if p and p["y"] is not None else ("reported_missing" if p else "absent_combination")
+            seen_states.add(state)
+            dm = {"element": "cell-" + key, "anchor": anchor, "value": None, "unit": unit,
+                  "series": col, "category": row, "observation_status": state}
+            if state == "measured":
+                fill, label = viridis((p["y"] - lo) / (hi - lo)), p["y_raw"]
+                border = "#ffffff"
+                dm.update(value=label, fill=fill)
+            else:
+                fill, label, _ = missing_styles[state]
+                border = "#89939a"
+                dm.update(observed_cells=p["anchors"] if p else [],
+                          missing_reason=state, missing_codes=[p["y_raw"]] if p else [],
+                          missing_definition=p.get("missing_definition") if p else None)
+            el = S.rect(dm["element"], x, y, cw, ch, fill=fill, stroke=border, sw=1.2, src=anchor, role=state)
+            if state == "measured":
+                el["val"], el["unit"] = label, unit
+            else:
+                patterns.append(heat_missing_pattern(el["id"], x, y, cw, ch, state))
+            cells.append(el)
+            tcol = "#111111" if S.contrast(fill, "#111111") >= S.contrast(fill, "#ffffff") else "#ffffff"
+            if cw > T.width(label, fs) + 6 and ch > fs + 4:
+                lab.append(S.text("cellval-" + key, x + cw / 2.0, y + ch / 2.0 + 4, label, size=fs - 1, fill=tcol, src=anchor))
+            datamap.append(dm)
     sc.add("marks", S.group("marks-%s" % cid, cells, role="marks"))
+    if patterns:
+        sc.add("cell-status-patterns", S.group("cell-status-patterns", patterns))
     sc.add("values", S.group("values", lab, role="value-labels"))
     axg = []
     for ri, r in enumerate(rows_lab):
@@ -900,27 +975,36 @@ def heat(cid, cfg, d, sc, issues, fig):
         axg.append(S.text("collabel-%d" % cj, left + cj * cw + cw / 2.0, top + len(rows_lab) * ch + 18, c, size=fs, fill="#222", lines=lines))
     cb_x, cb_y, cb_h = W - right + 28, top, H - top - bottom
     steps = 40
-    cb = []
-    for k in range(steps):
-        cb.append(S.rect("cbar-%d" % k, cb_x, cb_y + cb_h * (1 - (k + 1) / float(steps)), 16, cb_h / float(steps) + 0.6, fill=viridis((k + 0.5) / steps), stroke="none"))
-    step = nice_step(hi - lo, 4)
-    v = math.ceil(lo / step - 1e-9) * step
-    while v <= hi + 1e-9:
-        yy = cb_y + cb_h * (1 - (v - lo) / (hi - lo))
-        cb.append(S.line("cbar-tick-%g" % v, cb_x + 16, yy, cb_x + 21, yy, stroke="#333", sw=1.2))
-        cb.append(S.text("cbar-label-%g" % v, cb_x + 25, yy + 4, fmt_tick(v, step), size=fs - 1, fill="#222", anchor="start"))
-        v += step
-    if unit:
-        cb.append(S.text("cbar-unit", cb_x, cb_y - 8, unit, size=fs, fill="#111", anchor="start"))
+    cb, legend_items = [], []
+    if vals:
+        legend_items.append({"label": "Colour scale", "unit": unit})
+        for k in range(steps):
+            cb.append(S.rect("cbar-%d" % k, cb_x, cb_y + cb_h * (1 - (k + 1) / float(steps)), 16, cb_h / float(steps) + 0.6, fill=viridis((k + 0.5) / steps), stroke="none"))
+        axis = Axis(lo, hi, cb_y + cb_h, cb_y, target=4)
+        ticks, step = axis.ticks()
+        for k, v in enumerate(ticks):
+            yy = axis.f(v)
+            cb.append(S.line("cbar-tick-%d" % k, cb_x + 16, yy, cb_x + 21, yy, stroke="#333", sw=1.2))
+            cb.append(S.text("cbar-label-%d" % k, cb_x + 25, yy + 4, fmt_tick(v, step), size=fs - 1, fill="#222", anchor="start"))
+        if unit:
+            cb.append(S.text("cbar-unit", cb_x, cb_y - 8, unit, size=fs, fill="#111", anchor="start"))
+    key_x = 24
+    for state, (fill, symbol, legend) in missing_styles.items():
+        if state not in seen_states:
+            continue
+        key = "key-" + state
+        legend_items.append({"label": legend, "style": state})
+        cb.append(S.rect(key, key_x, H - 26, 15, 15, fill=fill, stroke="#89939a", sw=1.2))
+        cb.append(heat_missing_pattern(key, key_x, H - 26, 15, 15, state))
+        cb.append(S.text("key-label-" + state, key_x + 21, H - 14, symbol + "  " + legend, size=fs, anchor="start"))
+        key_x += T.width(symbol + "  " + legend, fs) + 36
     sc.add("axes", S.group("axes", axg, role="axes"))
     sc.add("legend", S.group("legend", cb, role="legend", label="colour scale"))
     if cfg.get("title"):
         sc.add("labels", S.group("labels", [S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold")], role="labels"))
     worst = 0.0
     for dm, el in zip(datamap, cells):
-        want = num(dm["value"])
-        # the colour must be the scale's colour for that value
-        if el["fill"] != viridis((want - lo) / (hi - lo)):
+        if dm["observation_status"] == "measured" and el["fill"] != viridis((num(dm["value"]) - lo) / (hi - lo)):
             issues.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "cell colour does not match the scale for %s" % dm["value"]))
-    info = {"canvas": [W, H], "type": "heat", "legend": [], "axis": {"lo": lo, "hi": hi, "unit": unit}, "n_marks": len(cells), "n_points": len(pts), "max_readback_error": worst, "units": d["units"], "table": d["name"]}
+    info = {"canvas": [W, H], "type": "heat", "legend": legend_items, "axis": {"lo": lo, "hi": hi, "unit": unit}, "n_marks": len(cells), "n_points": len(vals), "max_readback_error": worst, "units": d["units"], "table": d["name"]}
     return {"scene": sc, "datamap": datamap, "issues": issues, "info": info}

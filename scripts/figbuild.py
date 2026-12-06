@@ -77,6 +77,9 @@ def build_scene(spec, index, default_kind="schematic"):
         else:
             out["scene"], iss, out["info"] = PN.compose_charts(built, cols=cols, bg=fig.get("bg", "#ffffff"), title=fig.get("title"))
             issues += iss
+            for cid in out["info"].get("panels", {}):
+                out["datamap"][cid] = [dict(mark, element="p%s-%s" % (cid, mark["element"]))
+                                       for mark in out["datamap"][cid]]
         return out
     out["mode"] = "draw"
     issues += fspec.verify_spec(spec, index)
@@ -292,12 +295,17 @@ def source_map(spec, index, res, issues):
             row["rendered"] = row["id"] in layout.get(row["type"] + "s", {})
     for cid, dm in (res.get("datamap") or {}).items():
         for m in dm:
-            row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": m["anchor"].split(), "error": m.get("error"),
+            row = {"type": "mark", "chart": cid, "id": m["element"], "series": m.get("series"), "category": m.get("category"), "value": m.get("value"), "unit": m.get("unit"), "anchors": (m.get("anchor") or "").split(), "error": m.get("error"),
                    "error_kind": m.get("error_kind"), "computed": m.get("computed"), "recovered": m.get("recovered")}
             if m.get("observation_status") == "scheduled_missing":
                 row.update(type="scheduled_missing", missing_reason=m["missing_reason"], missing_codes=m["missing_codes"],
                            observed_cells=m["observed_cells"], missing_definition=m["missing_definition"])
                 row["anchors"].extend(m["observed_cells"])
+                if m["missing_definition"]:
+                    row["anchors"].append(m["missing_definition"]["anchor"])
+            elif m.get("observation_status") in ("reported_missing", "absent_combination"):
+                row.update(type="heat_cell_missing", missing_reason=m["observation_status"],
+                           missing_codes=m["missing_codes"], missing_definition=m["missing_definition"])
                 if m["missing_definition"]:
                     row["anchors"].append(m["missing_definition"]["anchor"])
             rows.append(row)

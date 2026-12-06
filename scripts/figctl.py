@@ -328,7 +328,8 @@ CHECK_GROUPS = [
                                   "CHART_UNIT_MISMATCH", "UNCERTAINTY_INVALID", "UNCERTAINTY_MISSING"}),
     ("data_mapping_readback", {"DATA_MAP_MISMATCH", "MARK_COUNT", "MARK_MISSING", "AXIS_CLIPS_DATA", "BAR_NOT_ZERO_BASED", "LEGEND_MISMATCH", "DUPLICATE_CATEGORY", "EMPTY_VALUE", "VALUE_NOT_NUMERIC", "NO_DATA", "NO_Y", "LOG_NONPOSITIVE",
                                "ORDER_UNKNOWN_CATEGORY", "SCALE_SPAN", "TOO_MANY_SERIES", "AXIS_RANGE_INVALID", "BAD_YMIN", "BAD_YMAX", "CHART_COLUMNS_AMBIGUOUS",
-                               "SCHEDULE_INVALID", "SCHEDULE_OBSERVATION_INVALID", "OUTSIDE_SCHEDULE"}),
+                               "SCHEDULE_INVALID", "SCHEDULE_OBSERVATION_INVALID", "OUTSIDE_SCHEDULE",
+                               "HEAT_COLUMNS", "HEAT_CELL_INVALID", "MISSING_CODE_SOURCE_INVALID"}),
     ("layout_and_text_fit", {"TEXT_OUTSIDE_CANVAS", "TEXT_OVERFLOWS_BOX", "TEXT_OVERLAP", "NODE_OVERLAP", "GROUPS_OVERLAP", "EDGE_THROUGH_NODE", "EDGE_CROSSINGS", "LONG_LABEL", "LABEL_CROWDED", "NODE_WITHOUT_BAND", "ITEM_LONG", "PANEL_TITLE_LONG",
                              "VALUE_WIDE", "AXIS_LABEL_LONG", "AUTO_HORIZONTAL", "CHART_AREA_INVALID"}),
     ("contrast_and_print_size", {"LOW_CONTRAST", "SMALL_TEXT_AT_PRINT_SIZE", "TIGHT_MARGIN"}),
@@ -547,7 +548,7 @@ def write_source_map(out, rows):
                 head += " (omitted from figure)"
             if r["type"] == "mark":
                 head += "  %s / %s = %s %s%s" % (r.get("series"), r.get("category"), r.get("value"), r.get("unit") or "", (" +- " + str(r["error"]) + " (" + str(r.get("error_kind")) + ")") if r.get("error") else "")
-            elif r["type"] == "scheduled_missing":
+            elif r["type"] in ("scheduled_missing", "heat_cell_missing"):
                 head += "  %s / %s: %s" % (r["series"], r["category"], r["missing_reason"].replace("_", " "))
             fh.write("- **%s**%s\n" % (head, "  FLAGS: " + ", ".join(r["flags"]) if r.get("flags") else ""))
             definition = r.get("missing_definition")
