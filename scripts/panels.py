@@ -686,19 +686,30 @@ def abstract(spec, index, fig, cfgs):
                 yy += h + 10
             pos.append({"panel": p["id"], "box": [x, y, pw, hh]})
         y += rowh[r] + gap
-    # reading-order arrows between neighbours in a row
-    for r in range(rows):
-        for c in range(cols - 1):
-            j = r * cols + c
-            if j + 1 >= n:
-                continue
+    # Connect consecutive panels through the gutters, including row breaks.
+    for j, (current, following) in enumerate(zip(pos, pos[1:])):
+        x, y, w, h = current["box"]
+        nx, ny, nw, _ = following["box"]
+        ident = "flow-%d-%d" % (j + 1, j + 2)
+        if y == ny:
             pair = panels[j].get("comparison_group")
             if pair and pair == panels[j + 1].get("comparison_group"):
                 continue
-            x = pad + c * (pw + gap) + pw
-            ym = y0 + sum(rowh[:r]) + gap * r + 60
-            poly = [(x + 6, ym - 14), (x + gap - 6, ym), (x + 6, ym + 14)]
-            sc.add("flow", S.polygon("flow-%d-%d" % (j + 1, j + 2), poly, fill="#555555", role="reading-order"))
+            ym = y + min(60, h / 2)
+            poly = [(x + w + 6, ym - 14), (nx - 6, ym), (x + w + 6, ym + 14)]
+            sc.add("flow", S.polygon(ident, poly, fill="#555555", role="reading-order"))
+        else:
+            start_x, end_x = x + w / 2, nx + nw / 2
+            top, bottom = y + h, ny
+            mid = (top + bottom) / 2
+            tip_y, base_y = bottom - 6, bottom - 14
+            points = ([(start_x, top + 6), (start_x, mid), (end_x, mid), (end_x, base_y)]
+                      if start_x != end_x else [(start_x, top + 6), (end_x, base_y)])
+            pieces = [S.line(ident + "-line-%d" % i, *a, *b, stroke="#555555", sw=2.5)
+                      for i, (a, b) in enumerate(zip(points, points[1:]), 1)]
+            head = [(end_x - 6, base_y), (end_x, tip_y), (end_x + 6, base_y)]
+            pieces.append(S.polygon(ident + "-head", head, fill="#555555"))
+            sc.add("flow", S.group(ident, pieces, role="reading-order"))
     # legend for diagram nodes/edges
     info = {"canvas": [W, H], "panels": pos, "legend_items": [], "source_images": image_records,
             "diagram_elements": diagram_elements}
