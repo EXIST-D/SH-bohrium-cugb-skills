@@ -22,6 +22,8 @@ When several SVGs are supplied, use the workorder's `source_svg` field or `prepa
 
 Use a unique SVG object ID from `inventory` for each edit. An ID already used anywhere in the source, including in `defs`, cannot name a new label. If an inherited file repeats an ID, check the report and resolve that ambiguity before editing the named objects.
 
+Use `set_text` to replace a whole label and keep its first positioned run. Use `replace_text` with an exact old substring for a local correction that preserves the other styled runs.
+
 For print delivery from an edited SVG, request TIFF, CMYK TIFF or EPS in the workorder. The export record lists files generated from the current PNG or PDF at the requested resolution and width. CMYK TIFF uses an unprofiled conversion and needs the printer's ICC profile for colour-critical delivery.
 
 For a scoped SVG edit, use any `edit_regions` in the case or workorder. Each entry has an `id` and `box: [left, top, right, bottom]` normalized to the full, unchanged image (upper-left origin). If the input has no boxes, put workorder-approved inspection regions in a JSON file and run `figctl.py make --regions FILE`. Read `edit_region_report.json` and open its before, after and difference images. Every region must show a change, and the tool counts changed pixels outside their union. The source file and renderer must match the comparison baseline. For a single SVG `<use>` instance, `op: retarget_use` takes its exact `target` ID, current `old` ID, existing local `new` ID, and a `reason`. Other instances and shared definitions stay intact. See `references/checks.md` for the visual proof format and its scope.

@@ -244,6 +244,25 @@ def retarget_use(tree, instance, op):
     return "retargeted %s from #%s to #%s" % (op["target"], old, new)
 
 
+def replace_full_label(text, value):
+    """Replace visible label content, keeping the first positioned span if present."""
+    spans = [child for child in text if local(child) == "tspan"]
+    target = spans[0] if spans else text
+    for child in list(target):
+        if local(child) in ("title", "desc"):
+            child.tail = None
+        else:
+            target.remove(child)
+    target.text = value
+    if spans:
+        text.text = None
+        for child in list(text):
+            if child is target or local(child) in ("title", "desc"):
+                child.tail = None
+            else:
+                text.remove(child)
+
+
 def apply_op(tree, op, index=None):
     """-> (ok, message).  Never leaves a half-applied change: the element is modified only after every check passed."""
     kind = (op.get("op") or "").lower()
@@ -398,21 +417,14 @@ def apply_op(tree, op, index=None):
         if bad:
             return False, "refused: number(s) %s are in neither the old text nor a cited source" % ", ".join(bad)
         if kids:  # our own text groups: one run per styled piece; the first keeps the position
-            kids[0].text = new
+            replace_full_label(kids[0], new)
             for t in kids[1:]:
                 el.remove(t)
             if el.get("data-label") is not None:
                 el.set("data-label", new)
             el.set("data-edited-by", op["id"])
             return True, "text of %s: '%s' -> '%s' (position of the first run kept: re-centre with a move if the width changed)" % (op["target"], old[:40], new[:40])
-        tspans = [c for c in el if local(c) == "tspan"]
-        if tspans:
-            tspans[0].text = new
-            for t in tspans[1:]:
-                el.remove(t)
-            el.text = None
-        else:
-            el.text = new
+        replace_full_label(el, new)
         el.set("data-edited-by", op["id"])
         return True, "text of %s: '%s' -> '%s'" % (op["target"], old[:40], new[:40])
     if kind == "set_attr":
