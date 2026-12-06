@@ -38,4 +38,4 @@ description: 根据科研材料生成含层级、包含或方向关系的可编�
 
 ## 交付
 
-从 `/app/output` 打开 `figure.svg`、`figure.png`、`figure.pdf`。按目标印刷宽度检查包含边界、箭头指向、标签遮挡和字形。查看 `edit_record.json` 的实际差异。新绘图另有可重建的 `figure.source.json`。对照 `case_id` 与 `output_contract` 核对 `result.json`，按工单交付指定文件。对证据冲突、隔离对象、字体替换和未完成项记录具体影响。[规格语法](references/spec-format.md) · [安装与复测](README.md)
+从 `/app/output` 打开 `figure.svg`、`figure.png`、`figure.pdf`。按目标印刷宽度检查包含边界、箭头指向、标签遮挡和字形。长连线标签及其工况会以原字号换行，保留上下标和可编辑文本。查看 `edit_record.json` 的实际差异。新绘图另有可重建的 `figure.source.json`。对照 `case_id` 与 `output_contract` 核对 `result.json`，按工单交付指定文件。对证据冲突、隔离对象、字体替换和未完成项记录具体影响。[规格语法](references/spec-format.md) · [安装与复测](README.md)

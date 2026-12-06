@@ -85,10 +85,10 @@ def used_legend(nodes, edges, extra=None):
     return kinds, types
 
 
-def caption_position(route, width, font, occupied, paths, canvas):
+def caption_position(route, width, font, occupied, paths, canvas, line_count=1):
     """Choose a nearby free rectangle on either side of a routed segment."""
     segments = sorted(zip(route["pts"], route["pts"][1:]), key=lambda s: -math.dist(*s))
-    height = font * 1.25
+    height = font * 1.25 * line_count
     candidates = []
     for a, b in segments:
         for fraction in (0.5, 0.33, 0.67):
@@ -236,15 +236,18 @@ def draw(spec, opts=None):
             port_text = "to " + e["to_port"]
         caption = " / ".join(dict.fromkeys(x for x in (e.get("label"), e.get("condition"), port_text) if x))
         if caption:
-            lw = T.width(T.plain(caption), size - 2)
+            caption_font = size - 2
+            lines = T.wrap(caption, min(W - 16, max(180, W * .66)), caption_font, markup=True)
+            lw = max(T.runs_width(T.parse_runs(line), caption_font) for line in lines)
             if head == "arrow+P":
                 occupied.append((mx-10, my-10, mx+10, my+10))
-            box = caption_position(r, lw+6, size-2, occupied, paths, (W,H))
+            box = caption_position(r, lw+6, caption_font, occupied, paths, (W,H), line_count=len(lines))
             occupied.append(box)
             bgx, top = box[:2]
-            lx, ly, anc = bgx+3, top+(size-2)*0.95, "start"
-            kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, ly - (size - 2) * 0.95, lw + 6, (size - 2) * 1.25, fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
-            kids.append(S.text("edge-%s-label" % e["id"], lx, ly, caption, size=size - 2, fill="#333", anchor=anc))
+            kids.append(S.rect("edge-%s-label-bg" % e["id"], bgx, top, lw + 6, box[3] - top,
+                               fill=fig.get("bg", "#ffffff"), stroke="none", opacity=0.85))
+            kids.append(S.text("edge-%s-label" % e["id"], bgx+3, top+caption_font*.95, caption,
+                               size=caption_font, fill="#333", anchor="start", lines=lines))
         sc.add("edges", S.group("edge-" + e["id"], kids, src=" ".join(e.get("anchors") or []) or None, label="%s %s %s" % (e["from"], e["type"], e["to"]), role="edge"))
     # ---- nodes
     for n in nodes:
