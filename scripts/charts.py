@@ -7,6 +7,8 @@ Nothing here computes a statistic except an explicit `agg: mean` over duplicate 
 """
 from __future__ import annotations
 
+from collections import Counter
+from decimal import Decimal
 import math
 import re
 
@@ -19,6 +21,7 @@ from nlib import norm
 OKABE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#555555"]
 SHAPES = ["circle", "square", "triangle", "diamond", "circle", "square", "triangle", "diamond"]
 VIRIDIS = [(68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)]
+DIVERGING = [(33, 102, 172), (247, 247, 247), (178, 24, 43)]
 ERR_WORDS = {"sd": r"\bSD\b|standard deviation|s\.d\.", "sem": r"\bSEM\b|standard error|s\.e\.m", "ci95": r"95\s*%?\s*(?:CI|confidence)|confidence interval", "range": r"\brange\b|min.{0,6}max"}
 NUMERIC_TOKEN = re.compile(r"^[-+−]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+−]?\d+)?$")
 MISSING_VALUES = {"", "na", "n/a", "nan", "null", "—"}
@@ -81,20 +84,32 @@ def col_index(t, name):
 def nice_step(span, target=5):
     if span <= 0:
         return 1.0
-    raw = span / float(target)
-    mag = 10 ** math.floor(math.log10(raw))
+    raw = span / target or span
+    exponent = math.floor(math.log10(raw))
     for m in (1, 2, 2.5, 5, 10):
-        if raw <= m * mag:
-            return m * mag
-    return 10 * mag
+        candidate = float("%se%d" % (m, exponent))
+        if candidate >= raw:
+            return candidate
+    return float("1e%d" % (exponent + 1))
 
 
 def fmt_tick(v, step):
+    places = max(0, -Decimal(str(step)).normalize().as_tuple().exponent)
     if v != 0 and (abs(v) >= 1e6 or abs(v) < 1e-4):
-        return ("%.0e" % v).replace("e+0", "e").replace("e-0", "e-").replace("e+", "e")
-    dec = max(0, min(6, int(-math.floor(math.log10(step) + 1e-9)))) if step < 1 else 0
-    s = "%.*f" % (dec, v)
-    return s.replace("-", "−") if v < 0 else s
+        precision = min(16, max(0, math.floor(math.log10(abs(v))) + places))
+        mantissa, exponent = ("%.*e" % (precision, v)).split("e")
+        if "." in mantissa:
+            mantissa = mantissa.rstrip("0").rstrip(".")
+        return "%se%d" % (mantissa.replace("-", "−"), int(exponent))
+    if v == 0 and places > 6:
+        return "0"
+    return ("%.*f" % (places, v)).replace("-", "−")
+
+
+def tick_ids(values):
+    ids = ["%g" % v for v in values]
+    counts = Counter(ids)
+    return [short if counts[short] == 1 else repr(value) for short, value in zip(ids, values)]
 
 
 class Axis:
@@ -121,12 +136,9 @@ class Axis:
             return [10.0 ** k for k in range(a, b + 1)], None
         step = nice_step(self.hi - self.lo, self.target)
         k0 = math.ceil(self.lo / step - 1e-9)
-        out = []
-        v = k0 * step
-        while v <= self.hi + step * 1e-6:
-            out.append(round(v, 10))
-            v += step
-        return out, step
+        k1 = math.floor(self.hi / step + 1e-9)
+        exact_step = Decimal(str(step))
+        return list(dict.fromkeys(float(k * exact_step) for k in range(k0, k1 + 1))), step
 
 
 def tick_label(v, step, log):
@@ -149,11 +161,11 @@ def marker(id, shape, cx, cy, r, fill, stroke, src=None, val=None, unit=None):
     return el
 
 
-def viridis(t):
-    t = min(max(t, 0.0), 1.0) * (len(VIRIDIS) - 1)
-    i = min(int(t), len(VIRIDIS) - 2)
+def interpolate_colour(t, palette):
+    t = min(max(t, 0.0), 1.0) * (len(palette) - 1)
+    i = min(int(t), len(palette) - 2)
     f = t - i
-    c = [VIRIDIS[i][k] + (VIRIDIS[i + 1][k] - VIRIDIS[i][k]) * f for k in range(3)]
+    c = [a + (b - a) * f for a, b in zip(palette[i], palette[i + 1])]
     return "#%02x%02x%02x" % tuple(int(round(x)) for x in c)
 
 
@@ -516,6 +528,22 @@ def build(cid, cfg, index, fig=None):
     if numeric_x and any(num(c) is None for c in cats):
         issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid, "numeric x values must be finite"))
         return blocked
+    xbounds, xticks, xtick_step = None, [], None
+    if numeric_x:
+        xs = [num(c) for c in cats]
+        xlo, xhi = min(xs), max(xs)
+        if not math.isfinite(xhi - xlo):
+            issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid, "numeric x values exceed a finite plotting range"))
+            return blocked
+        xstep = nice_step(xhi - xlo)
+        xlo, xhi = math.floor(xlo / xstep + 1e-9) * xstep, math.ceil(xhi / xstep - 1e-9) * xstep
+        if xhi == xlo:
+            xhi += max(1, math.ulp(xlo))
+        if not math.isfinite(xhi) or not math.isfinite(xlo) or not math.isfinite(xhi - xlo):
+            issues.append(issue("error", "AXIS_RANGE_INVALID", "chart " + cid, "numeric x values exceed a finite plotting range"))
+            return blocked
+        xbounds = (xlo, xhi)
+        xticks, xtick_step = Axis(xlo, xhi, 0, 1).ticks()
     scheduled = d.get("scheduled_missing", {})
     track_labels = {s: ("%s: no reading" % s if s else "No reading") for s in scheduled}
     missing_kinds = {slot["reason"] for slots in scheduled.values() for slot in slots.values()}
@@ -523,6 +551,9 @@ def build(cid, cfg, index, fig=None):
     track_height = 19 * len(track_labels) + (6 if track_labels else 0) + (20 if explain_missing else 0)
     horiz = typ == "bar" and cfg.get("orient", "v").lower().startswith("h")
     left, right, top, bottom = 76, 24, 52 if cfg.get("title") else 24, 64 + track_height
+    if xticks:
+        half_label = math.ceil(max(T.width(fmt_tick(v, xtick_step), fs) for v in xticks) / 2) + 8
+        right = max(right, half_label)
     if track_labels:
         left = max(left, math.ceil(max(T.width(t, fs) for t in track_labels.values())) + 20)
     legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
@@ -570,7 +601,7 @@ def build(cid, cfg, index, fig=None):
     else:
         step = nice_step(hi - lo)
         lo, hi = math.floor(lo / step + 1e-9) * step, math.ceil(hi / step - 1e-9) * step
-        if hi - lo < 1e-12:
+        if hi == lo:
             hi = lo + 1
         if cfg.get("sig") or cfg.get("values", "").lower() in ("yes", "true"):
             hi += step * 0.6
@@ -578,7 +609,8 @@ def build(cid, cfg, index, fig=None):
     if bounds_override is None:
         return blocked
     lo, hi = bounds_override
-    clipped = [p for p in pts if min(bounds(p)) < lo - 1e-9 or max(bounds(p)) > hi + 1e-9]
+    axis_tol = max((hi - lo) * 1e-12, math.ulp(lo), math.ulp(hi))
+    clipped = [p for p in pts if min(bounds(p)) < lo - axis_tol or max(bounds(p)) > hi + axis_tol]
     if clipped:
         issues.append(issue("error", "AXIS_CLIPS_DATA", "chart " + cid, "%d value(s) lie outside the axis range %g..%g (e.g. row %d = %s): fix ymin / ymax" % (len(clipped), lo, hi, clipped[0]["row"], clipped[0]["y_raw"])))
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
@@ -595,16 +627,7 @@ def build(cid, cfg, index, fig=None):
     else:
         ax_v = Axis(lo, hi, top + ph, top, log, tgt)
     # category / x axis
-    if numeric_x:
-        xs = [num(c) for c in cats]
-        xlo, xhi = min(xs), max(xs)
-        xstep = nice_step(xhi - xlo) if xhi > xlo else 1
-        xlo, xhi = math.floor(xlo / xstep + 1e-9) * xstep, math.ceil(xhi / xstep - 1e-9) * xstep
-        if xhi == xlo:
-            xhi = xlo + 1
-        ax_c = Axis(xlo, xhi, left, left + pw)
-    else:
-        ax_c = None
+    ax_c = Axis(*xbounds, left, left + pw) if xbounds else None
     slot = (ph if horiz else pw) / float(len(cats))
 
     def cpos(i):
@@ -613,16 +636,16 @@ def build(cid, cfg, index, fig=None):
     # ---------------- axes, grid
     axg = []
     tvals, tstep = ax_v.ticks()
-    for tv in tvals:
+    for tv, tick_id in zip(tvals, tick_ids(tvals)):
         p = ax_v.f(tv)
         if horiz:
-            axg.append(S.line("grid-%g" % tv, p, top, p, top + ph, stroke="#E3E3E3", sw=0.8))
-            axg.append(S.line("tick-v-%g" % tv, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
-            axg.append(S.text("ticklabel-v-%g" % tv, p, top + ph + 20, tick_label(tv, tstep, log), size=fs, fill="#222"))
+            axg.append(S.line("grid-" + tick_id, p, top, p, top + ph, stroke="#E3E3E3", sw=0.8))
+            axg.append(S.line("tick-v-" + tick_id, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-v-" + tick_id, p, top + ph + 20, tick_label(tv, tstep, log), size=fs, fill="#222"))
         else:
-            axg.append(S.line("grid-%g" % tv, left, p, left + pw, p, stroke="#E3E3E3", sw=0.8))
-            axg.append(S.line("tick-v-%g" % tv, left - 5, p, left, p, stroke="#333", sw=1.2))
-            axg.append(S.text("ticklabel-v-%g" % tv, left - 9, p + 4, tick_label(tv, tstep, log), size=fs, fill="#222", anchor="end"))
+            axg.append(S.line("grid-" + tick_id, left, p, left + pw, p, stroke="#E3E3E3", sw=0.8))
+            axg.append(S.line("tick-v-" + tick_id, left - 5, p, left, p, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-v-" + tick_id, left - 9, p + 4, tick_label(tv, tstep, log), size=fs, fill="#222", anchor="end"))
     if horiz:
         axg.append(S.line("axis-cat", left, top, left, top + ph, stroke="#222", sw=1.6))
         axg.append(S.line("axis-val", left, top + ph, left + pw, top + ph, stroke="#222", sw=1.6))
@@ -630,11 +653,10 @@ def build(cid, cfg, index, fig=None):
         axg.append(S.line("axis-val", left, top, left, top + ph, stroke="#222", sw=1.6))
         axg.append(S.line("axis-cat", left, top + ph, left + pw, top + ph, stroke="#222", sw=1.6))
     if numeric_x:
-        cv, cstep = ax_c.ticks()
-        for tv in cv:
+        for tv, tick_id in zip(xticks, tick_ids(xticks)):
             p = ax_c.f(tv)
-            axg.append(S.line("tick-c-%g" % tv, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
-            axg.append(S.text("ticklabel-c-%g" % tv, p, top + ph + 20, fmt_tick(tv, cstep or 1), size=fs, fill="#222"))
+            axg.append(S.line("tick-c-" + tick_id, p, top + ph, p, top + ph + 5, stroke="#333", sw=1.2))
+            axg.append(S.text("ticklabel-c-" + tick_id, p, top + ph + 20, fmt_tick(tv, xtick_step), size=fs, fill="#222"))
     elif typ != "bar" or not horiz:
         for i, c in enumerate(cats):
             lines = T.wrap(c, slot - 8, fs)
@@ -817,7 +839,8 @@ def recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x
     out = []
     byid = {m["id"]: m for m in marks}
     worst = 0.0
-    px_per_unit = abs(ax_v.p1 - ax_v.p0) / max(abs(ax_v.hi - ax_v.lo), 1e-12)
+    axis_pixels = abs(ax_v.p1 - ax_v.p0)
+    axis_span = ax_v.hi - ax_v.lo
     for dm in datamap:
         el = byid.get(dm["element"])
         if el is None:
@@ -837,17 +860,17 @@ def recover(cid, sc, marks, datamap, ax_v, ax_c, horiz, typ, log, cfg, numeric_x
             ys = [p[1] for p in el["pts"]]
             got = ax_v.inv((min(ys) + max(ys)) / 2.0)
         if log:
-            err = abs(math.log10(got) - math.log10(want)) * px_per_unit if want > 0 else 0
-            tol = 0.6
-            bad = abs(math.log10(got) - math.log10(want)) > 0.6 / max(abs(ax_v.p1 - ax_v.p0) / (math.log10(ax_v.hi) - math.log10(ax_v.lo)), 1e-9)
+            err = abs(math.log10(got) - math.log10(want)) * axis_pixels / (math.log10(ax_v.hi) - math.log10(ax_v.lo))
+            bad = err > 0.6
         else:
             err = abs(got - want)
-            bad = err > 0.75 / px_per_unit * (1.5 if typ != "bar" else 1) + 1e-9 if el["t"] != "poly" else err > 2.0 / px_per_unit
+            tolerance = 2.0 if el["t"] == "poly" else (0.75 if typ == "bar" else 1.125)
+            bad = err > axis_span * (tolerance / axis_pixels) + max(math.ulp(got), math.ulp(want))
         worst = max(worst, err)
-        dm["recovered"] = round(got, 6)
+        dm["recovered"] = got
         if bad:
             out.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "mark %s reads %.6g but the cell says %s" % (dm["element"], got, dm["value"])))
-    info["max_readback_error"] = round(worst, 6)
+    info["max_readback_error"] = worst
     if len(marks) != len(pts):
         out.append(issue("error", "MARK_COUNT", "chart " + cid, "%d marks for %d data points" % (len(marks), len(pts))))
     leg = [x["label"] for x in info.get("legend", [])]
@@ -906,11 +929,8 @@ def heat(cid, cfg, d, sc, issues, unit):
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
     vals = [p["y"] for p in table_cells.values() if p["y"] is not None]
     has_missing = len(vals) != len(rows_lab) * len(cols)
-    left = 24 + max(T.width(r, fs) for r in rows_lab) + 10
-    top = 56 if cfg.get("title") else 30
-    right, bottom = 110, 24 + 22 * 2 + (28 if has_missing else 0)
-    cw = (W - left - right) / float(len(cols))
-    ch = (H - top - bottom) / float(len(rows_lab))
+    center_raw = str(cfg.get("center", "")).strip()
+    center = num(center_raw) if NUMERIC_TOKEN.fullmatch(center_raw) else None
     if vals:
         lo, hi = min(vals), max(vals)
         bounds = axis_bounds(cfg, lo, hi if hi > lo else lo + 1, issues, cid)
@@ -922,6 +942,28 @@ def heat(cid, cfg, d, sc, issues, unit):
     else:
         lo, hi = None, None
         issues.append(issue("warn", "NO_DATA", "chart " + cid, "no measured numbers; only the source-record status is drawn"))
+    if center_raw and (center is None or not vals or not lo < center < hi):
+        issues.append(issue("error", "HEAT_CENTER_INVALID", "chart " + cid,
+                            "the centre must be a finite number strictly inside the measured colour scale"))
+        return {"scene": None, "datamap": [], "issues": issues, "info": {}}
+
+    def colour(value):
+        if center is None:
+            return interpolate_colour((value - lo) / (hi - lo), VIRIDIS)
+        if value <= center:
+            position = 0.5 * (value - lo) / (center - lo)
+        else:
+            position = 0.5 + 0.5 * (value - center) / (hi - center)
+        return interpolate_colour(position, DIVERGING)
+
+    left = 24 + max(T.width(r, fs) for r in rows_lab) + 10
+    top = 56 if cfg.get("title") else 30
+    right, bottom = 110, 24 + 22 * 2 + (28 if has_missing else 0)
+    center_label = "Centre: " + center_raw.replace("-", "−")
+    if center is not None:
+        right = max(right, math.ceil(T.width(center_label, fs - 1)) + 60)
+    cw = (W - left - right) / float(len(cols))
+    ch = (H - top - bottom) / float(len(rows_lab))
     if cw < 12 or ch < 12:
         issues.append(issue("error", "CHART_AREA_INVALID", "chart " + cid, "increase the canvas size to fit the matrix and its labels"))
         return {"scene": None, "datamap": [], "issues": issues, "info": {}}
@@ -942,7 +984,7 @@ def heat(cid, cfg, d, sc, issues, unit):
             dm = {"element": "cell-" + key, "anchor": anchor, "value": None, "unit": unit,
                   "series": col, "category": row, "observation_status": state}
             if state == "measured":
-                fill, label = viridis((p["y"] - lo) / (hi - lo)), p["y_raw"]
+                fill, label = colour(p["y"]), p["y_raw"]
                 border = "#ffffff"
                 dm.update(value=label, fill=fill)
             else:
@@ -951,6 +993,7 @@ def heat(cid, cfg, d, sc, issues, unit):
                 dm.update(observed_cells=p["anchors"] if p else [],
                           missing_reason=state, missing_codes=[p["y_raw"]] if p else [],
                           missing_definition=p.get("missing_definition") if p else None)
+            dm["fill"] = fill
             el = S.rect(dm["element"], x, y, cw, ch, fill=fill, stroke=border, sw=1.2, src=anchor, role=state)
             if state == "measured":
                 el["val"], el["unit"] = label, unit
@@ -977,15 +1020,21 @@ def heat(cid, cfg, d, sc, issues, unit):
     steps = 40
     cb, legend_items = [], []
     if vals:
-        legend_items.append({"label": "Colour scale", "unit": unit})
+        legend_items.append({"label": "Colour scale", "unit": unit, "lo": lo, "hi": hi, "center": center})
         for k in range(steps):
-            cb.append(S.rect("cbar-%d" % k, cb_x, cb_y + cb_h * (1 - (k + 1) / float(steps)), 16, cb_h / float(steps) + 0.6, fill=viridis((k + 0.5) / steps), stroke="none"))
+            value = lo + (hi - lo) * ((k + 0.5) / steps)
+            cb.append(S.rect("cbar-%d" % k, cb_x, cb_y + cb_h * (1 - (k + 1) / float(steps)), 16, cb_h / float(steps) + 0.6, fill=colour(value), stroke="none"))
         axis = Axis(lo, hi, cb_y + cb_h, cb_y, target=4)
         ticks, step = axis.ticks()
-        for k, v in enumerate(ticks):
+        labels = [(value, fmt_tick(value, step)) for value in ticks]
+        if center is not None:
+            center_y = axis.f(center)
+            labels = [(value, label) for value, label in labels if abs(axis.f(value) - center_y) >= fs + 4]
+            labels.append((center, center_label))
+        for k, (v, label) in enumerate(labels):
             yy = axis.f(v)
             cb.append(S.line("cbar-tick-%d" % k, cb_x + 16, yy, cb_x + 21, yy, stroke="#333", sw=1.2))
-            cb.append(S.text("cbar-label-%d" % k, cb_x + 25, yy + 4, fmt_tick(v, step), size=fs - 1, fill="#222", anchor="start"))
+            cb.append(S.text("cbar-label-%d" % k, cb_x + 25, yy + 4, label, size=fs - 1, fill="#222", anchor="start"))
         if unit:
             cb.append(S.text("cbar-unit", cb_x, cb_y - 8, unit, size=fs, fill="#111", anchor="start"))
     key_x = 24
@@ -1004,7 +1053,10 @@ def heat(cid, cfg, d, sc, issues, unit):
         sc.add("labels", S.group("labels", [S.text("chart-title", W / 2.0, 28, cfg["title"], size=fs + 4, fill="#111", weight="bold")], role="labels"))
     worst = 0.0
     for dm, el in zip(datamap, cells):
-        if dm["observation_status"] == "measured" and el["fill"] != viridis((num(dm["value"]) - lo) / (hi - lo)):
+        if dm["observation_status"] == "measured" and el["fill"] != colour(num(dm["value"])):
             issues.append(issue("error", "DATA_MAP_MISMATCH", "chart %s %s" % (cid, dm["anchor"]), "cell colour does not match the scale for %s" % dm["value"]))
-    info = {"canvas": [W, H], "type": "heat", "legend": legend_items, "axis": {"lo": lo, "hi": hi, "unit": unit}, "n_marks": len(cells), "n_points": len(vals), "max_readback_error": worst, "units": d["units"], "table": d["name"]}
+    scale = {"lo": lo, "hi": hi, "unit": unit, "center": center}
+    for dm in datamap:
+        dm["colour_scale"] = scale
+    info = {"canvas": [W, H], "type": "heat", "legend": legend_items, "axis": scale, "n_marks": len(cells), "n_points": len(vals), "max_readback_error": worst, "units": d["units"], "table": d["name"]}
     return {"scene": sc, "datamap": datamap, "issues": issues, "info": info}

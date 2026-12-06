@@ -24,6 +24,8 @@ If the inputs specify planned measurement times, set `schedule: D:planned` on a 
 
 Use `type: heat`, `x: Station`, `series: Period`, and `y: Signal` for a long table. For a wide table list its value headers in `y:` and omit `series:`. The matrix keeps source rows that report only missing cells. A measured zero uses the numeric colour scale, a hatched cell points to a reported missing cell, and a dotted cell marks a row/column combination with no record. Confirm the original code and anchors in `datamap.json`, and check the actual PDF legend before delivery. `order:` and `column_order:` can move selected source labels to the front. Set `ymin:` and `ymax:` to the same limits across panels when their colour scales must be comparable.
 
+For measured differences with a meaningful reference value, add `center:` inside those limits to use a diverging scale. For example, `center: 0` makes zero neutral in a signed matrix even when the limits are asymmetric. Keep the same limits and centre across comparable panels. Check the marked reference in the PDF and the scale and cell fills in `datamap.json`.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|

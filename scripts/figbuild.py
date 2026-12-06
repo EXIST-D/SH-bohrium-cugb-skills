@@ -324,6 +324,7 @@ def write_datamap(out_dir, datamap):
                          "value_read_back_from_mark": m.get("recovered"), "error_bar": m.get("error"), "error_kind": m.get("error_kind"), "computed": m.get("computed") or m.get("error_computed"), "significance": m.get("sig"),
                          "observation_status": m.get("observation_status", "measured"), "observed_cells": m.get("observed_cells"),
                          "missing_reason": m.get("missing_reason"), "missing_codes": m.get("missing_codes"), "missing_definition": m.get("missing_definition"),
+                         "colour_scale": m.get("colour_scale"), "cell_fill": m.get("fill"),
                          "sample_rows": m.get("sample_rows"), "endpoint_cells": m.get("limit_cells"), "source_bounds": m.get("limits"), "bounds_read_back_from_stem": m.get("read_limits")})
     if not rows:
         return None
