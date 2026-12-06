@@ -1204,7 +1204,10 @@ def cmd_edit(a):
     done, refused = [], []
     for op in ops:
         trial = copy.deepcopy(tree)
-        ok, msg = svgedit.apply_op(trial, op, idx)
+        try:
+            ok, msg = svgedit.apply_op(trial, op, idx)
+        except ValueError as exc:
+            ok, msg = False, "refused: " + str(exc)
         if ok and baseline:
             try:
                 changed = check_protected(trial, baseline)

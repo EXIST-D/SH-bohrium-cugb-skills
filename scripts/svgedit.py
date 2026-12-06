@@ -65,10 +65,12 @@ def el_text(el):
 
 
 def find(tree, target):
-    for loc, el in elements(tree):
-        if loc == target or el.get("id") == target:
-            return el
-    return None
+    matches = tree.xpath("//*[@id=$target]", target=target)
+    if len(matches) > 1:
+        raise ValueError("SVG target '%s' is ambiguous: more than one object has that ID" % target)
+    if matches:
+        return matches[0] if local(matches[0]) in DRAWN else None
+    return next((el for loc, el in elements(tree) if loc == target), None)
 
 
 def h(el):
@@ -259,8 +261,11 @@ def apply_op(tree, op, index=None):
         bad = facts_check("", txt, anchors, index)
         if bad:
             return False, "refused: number(s) %s are not in a cited source: add `source: @anchor`" % ", ".join(bad)
+        new_id = op.get("new_id") or "added-%s" % op["id"]
+        if tree.xpath("//*[@id=$value]", value=new_id):
+            return False, "refused: SVG ID '%s' already exists" % new_id
         el = etree.SubElement(parent, SVGNS + "text")
-        el.set("id", op.get("new_id") or "added-%s" % op["id"])
+        el.set("id", new_id)
         for k, v in (("x", op.get("x", "0")), ("y", op.get("y", "0")), ("font-size", op.get("size", "14")), ("fill", op.get("fill", "#111111"))):
             el.set(k, str(v))
         el.set("data-added-by", op["id"])
@@ -414,7 +419,10 @@ def apply_op(tree, op, index=None):
         name = op.get("name")
         if not name or name.startswith("on") or name in ("href", "xlink:href"):
             return False, "refused: attribute '%s' may not be set" % name
-        el.set(name, op.get("value", ""))
+        value = op.get("value", "")
+        if name == "id" and any(node is not el for node in tree.xpath("//*[@id=$value]", value=value)):
+            return False, "refused: SVG ID '%s' already exists" % value
+        el.set(name, value)
         el.set("data-edited-by", op["id"])
         return True, "%s@%s = %s" % (op["target"], name, op.get("value"))
     if kind == "move":
