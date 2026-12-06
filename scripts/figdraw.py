@@ -325,20 +325,27 @@ def draw(spec, opts=None):
         for c in leg.get("extra", []):
             items.append(("custom", c.get("key", c.get("label")), c.get("label"), c))
         lf = size - 2
-        x, y, rowh = 24.0, H + 16, 26.0
+        left, right = 24.0, W - 24
+        label_offset, item_gap = 44, 22
+        row_height = 26.0
+        x, y, height = left, H + 16, row_height
         placed = []
-        maxx = W - 24
         for it in items:
-            w = 44 + T.width(it[2], lf) + 22
-            if x + w > maxx and x > 24:
-                x, y = 24.0, y + rowh
-            placed.append((it, x, y))
-            x += w
-        legend_h = (y + rowh) - H + 10
+            label = it[2]
+            available = right - left - label_offset
+            lines = T.wrap(label, available, lf, markup=True)
+            label_width = max(T.runs_width(T.parse_runs(line), lf) for line in lines)
+            item_width = label_offset + label_width + item_gap
+            if x + item_width > right and x > left:
+                x, y, height = left, y + height, row_height
+            placed.append((it, x, y, lines))
+            height = max(height, row_height + (len(lines) - 1) * lf * 1.25)
+            x += item_width
+        legend_h = (y + height) - H + 10
         newH = H + legend_h + 22
         sc.h = float(newH)
         leg_kids = [S.rect("legend-box", 12, H + 6, W - 24, legend_h, fill="#ffffff", stroke="#B7C3D3", sw=1.0, rx=6)]
-        for (kind, key, label, st), x, y in placed:
+        for (kind, key, label, st), x, y, label_lines in placed:
             if kind == "node":
                 fill, stroke, rx, _ = st
                 if key == "decision":
@@ -363,7 +370,8 @@ def draw(spec, opts=None):
                 leg_kids += lines
             else:
                 leg_kids.append(S.rect("legend-%s-swatch" % key, x, y + 3, 30, 17, fill=st.get("fill", "#ddd"), stroke=st.get("stroke", "#666"), sw=1.4, rx=4))
-            leg_kids.append(S.text("legend-%s-label" % key, x + 44, y + 16, label, size=lf, fill="#222", anchor="start"))
+            leg_kids.append(S.text("legend-%s-label" % key, x + label_offset, y + 16, label,
+                                   size=lf, fill="#222", anchor="start", lines=label_lines))
             info["legend_items"].append({"kind": kind, "key": key, "label": label})
         sc.add("legend", S.group("legend", leg_kids, role="legend", label="Legend"))
         info["canvas"] = [W, newH]
