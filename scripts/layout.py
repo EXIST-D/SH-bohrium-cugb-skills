@@ -694,12 +694,15 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
     return routes
 
 
-def _ccw(a, b, c):
-    return (c[1] - a[1]) * (b[0] - a[0]) > (b[1] - a[1]) * (c[0] - a[0])
-
-
 def _intersect(a, b, c, d):
-    return _ccw(a, c, d) != _ccw(b, c, d) and _ccw(a, b, c) != _ccw(a, b, d)
+    """Count crossings in both segment interiors. Shared ports and overlaps are audited separately."""
+    def orientation(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    def opposite(first, second):
+        return (first < -1e-8 and second > 1e-8) or (second < -1e-8 and first > 1e-8)
+
+    return opposite(orientation(a, b, c), orientation(a, b, d)) and opposite(orientation(c, d, a), orientation(c, d, b))
 
 
 def count_crossings(routes):

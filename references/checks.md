@@ -86,7 +86,7 @@ Every verification problem has a **level** (`error` = the element is left out of
 ## layout_and_text_fit
 - `AUTO_HORIZONTAL` - bars drawn horizontally because labels did not fit (info)
 - `AXIS_LABEL_LONG` - axis label longer than the axis
-- `EDGE_CROSSINGS` - edge crossings (info)
+- `EDGE_CROSSINGS` - intersections within both segments (info). Shared port endpoints and overlapping stretches are evaluated separately.
 - `EDGE_THROUGH_NODE` - an edge passes through a node
 - `STREAM_SEGMENT_OVERLAP` - two stream strokes share a positive-length span in the exported SVG. See `stream_overlaps.csv` for the measured span and conditions, then verify any common line against the source.
 - `GROUPS_OVERLAP` - sibling groups overlap
