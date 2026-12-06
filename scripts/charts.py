@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from decimal import Decimal
+from itertools import accumulate
 import math
 import re
 
@@ -570,13 +571,23 @@ def build(cid, cfg, index, fig=None):
     if track_labels:
         left = max(left, math.ceil(max(T.width(t, fs) for t in track_labels.values())) + 20)
     legend_bottom = ns > 1 and (cfg.get("legend", "").lower() == "bottom" or (W < 460 and cfg.get("legend", "").lower() != "right"))
-    leg_rows = 0
+    legend_height = 0
+    legend_line_height = 1.25
     if ns > 1 and not legend_bottom:
-        right += 16 + max(T.width(s, fs) for s in series) + 30
+        label_width = max(36, (W - left - right) * .45 - 46)
+        legend_lines = [T.wrap(s, label_width, fs) for s in series]
+        right += 46 + max(T.width(line, fs) for lines in legend_lines for line in lines)
+        legend_offsets = list(accumulate(
+            (24 + (len(lines) - 1) * fs * legend_line_height for lines in legend_lines), initial=0))
     elif legend_bottom:
         per_row = max(1, int((W - 24) // (max(T.width(s, fs) for s in series) + 52)))
-        leg_rows = (ns + per_row - 1) // per_row
-        bottom += leg_rows * 22 + 20
+        cell_width = (W - 24) / per_row
+        legend_lines = [T.wrap(s, cell_width - 40, fs) for s in series]
+        row_heights = [22 + (max(map(len, legend_lines[i:i + per_row])) - 1) * fs * legend_line_height
+                       for i in range(0, ns, per_row)]
+        legend_offsets = list(accumulate(row_heights, initial=0))
+        legend_height = legend_offsets[-1]
+        bottom += legend_height + 20
     # decide orientation and label fit for categorical axes
     pw = W - left - right
     if typ == "bar" and not horiz:
@@ -693,7 +704,7 @@ def build(cid, cfg, index, fig=None):
     labs = []
     if ylabel:
         if horiz:
-            labs.append(S.text("axis-label-val", left + pw / 2.0, H - 26 - leg_rows * 22, ylabel, size=fs + 2, fill="#111"))
+            labs.append(S.text("axis-label-val", left + pw / 2.0, H - 26 - legend_height, ylabel, size=fs + 2, fill="#111"))
         else:
             lw = T.width(T.plain(ylabel), fs + 2)
             if lw > ph:
@@ -701,7 +712,7 @@ def build(cid, cfg, index, fig=None):
             labs.append(S.text("axis-label-val", 20, top + ph / 2.0, ylabel, size=fs + 2, fill="#111"))
             labs[-1]["rot"] = -90
     if xlabel and not horiz:
-        labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - leg_rows * 22 - track_height,
+        labs.append(S.text("axis-label-cat", left + pw / 2.0, H - 26 - legend_height - track_height,
                            xlabel, size=fs + 2, fill="#111"))
     if heading:
         labs.append(heading)
@@ -799,21 +810,20 @@ def build(cid, cfg, index, fig=None):
     # ---------------- legend
     info = {"canvas": [W, H], "type": typ, "orient": "h" if horiz else "v", "legend": [], "axis": {"lo": lo, "hi": hi, "log": log, "unit": unit_y}, "error_kind": cfg.get("error_kind")}
     if ns > 1:
-        lx, ly = W - right + 14, top + 6
         kids = []
-        per_row = max(1, int((W - 24) // (max(T.width(s, fs) for s in series) + 52))) if legend_bottom else 1
-        cellw = (W - 24) / float(per_row) if legend_bottom else 0
-        for si, s in enumerate(series):
+        for si, (s, lines) in enumerate(zip(series, legend_lines)):
             if legend_bottom:
-                lx, y = 12 + (si % per_row) * cellw, H - 8 - leg_rows * 22 + (si // per_row) * 22 - 6
+                lx = 12 + (si % per_row) * cell_width
+                y = H - 14 - legend_height + legend_offsets[si // per_row]
             else:
-                y = ly + si * 24
+                lx, y = W - right + 14, top + 6 + legend_offsets[si]
             if typ == "bar":
                 kids.append(S.rect("legend-sw-%d" % si, lx, y, 16, 14, fill=color[s], stroke="#222", sw=0.8))
             else:
                 kids.append(S.line("legend-ln-%d" % si, lx - 2, y + 7, lx + 22, y + 7, stroke=color[s], sw=2.2)) if typ == "line" else None
                 kids.append(marker("legend-mk-%d" % si, SHAPES[si % len(SHAPES)], lx + 10, y + 7, 5.2, color[s], "#222"))
-            kids.append(S.text("legend-tx-%d" % si, lx + 30, y + 12, s, size=fs, fill="#111", anchor="start"))
+            kids.append(S.text("legend-tx-%d" % si, lx + 30, y + 12, s, size=fs, fill="#111",
+                               anchor="start", lines=lines, lh=legend_line_height))
             info["legend"].append({"label": s, "color": color[s]})
         sc.add("legend", S.group("legend", [k for k in kids if k], role="legend", label="legend"))
     elif series and series[0] and False:
@@ -823,7 +833,7 @@ def build(cid, cfg, index, fig=None):
     if scheduled:
         tracks = []
         for row, (s, slots) in enumerate(scheduled.items()):
-            y = H - 32 - leg_rows * 22 - track_height + 20 + row * 19
+            y = H - 32 - legend_height - track_height + 20 + row * 19
             tracks.append(S.text("missing-label-%d" % row, left - 10, y + 4, track_labels[s],
                                  size=fs, fill="#222", anchor="end"))
             for ordinal, (label, slot) in enumerate(sorted(slots.items(), key=lambda item: num(item[0]))):
@@ -842,7 +852,7 @@ def build(cid, cfg, index, fig=None):
                                 "missing_reason": slot["reason"], "missing_codes": slot["codes"],
                                 "missing_definition": slot["definition"]})
         if explain_missing:
-            legend_y = H - 22 - leg_rows * 22
+            legend_y = H - 22 - legend_height
             tracks.append(S.rect("key-reported-missing", left, legend_y - 7, 7, 7, fill="#fff", stroke="#222", sw=1.2))
             tracks.append(S.text("key-reported-missing-text", left + 12, legend_y, "Reported missing",
                                  size=fs, anchor="start"))

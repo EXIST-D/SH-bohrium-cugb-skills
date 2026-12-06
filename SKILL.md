@@ -28,6 +28,8 @@ For measured differences with a meaningful reference value, add `center:` inside
 
 Long chart titles wrap above the plotting area at the same font size. For numeric-x line and scatter plots, the data map includes the original x cell, value and unit alongside the x coordinate read back from the plotted mark. Check both axes when working from a numeric source table.
 
+Long series names wrap in right and bottom legends. Keep the full names from the source so each swatch and data mark can be matched to its series. Choose a bottom legend when the series list needs more vertical room.
+
 ## Budget: 64 model requests, 900 seconds - plan for about 8-12 requests
 | step | requests | what |
 |-|-|-|
