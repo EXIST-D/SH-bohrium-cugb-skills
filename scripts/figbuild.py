@@ -21,6 +21,7 @@ import fk_text as T
 import figdraw as FD
 import fspec
 import layout as LY
+from layout import shared_segment as _shared_segment
 import panels as PN
 import scene as S
 
@@ -192,22 +193,6 @@ def export_all(sc, spec, out_dir, name="figure", width_mm=None):
     with open(os.path.join(out_dir, name + ".source.json"), "w", encoding="utf-8") as fh:
         json.dump(spec, fh, ensure_ascii=False, indent=1, sort_keys=True)
     return {"svg": svg_path, "png": png_path, "pdf": pdf_path, "source": os.path.join(out_dir, name + ".source.json"), "dpi": dpi, "png_size": list(im.size), "pdf_fonts": pdfinfo, "image": im}
-
-
-def _shared_segment(start, end, first, last):
-    """Find the positive-length common span of two SVG strokes' centre lines."""
-    length = math.dist(start, end)
-    if length < 0.05:
-        return None
-    dx, dy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
-    other = [(x - start[0], y - start[1]) for x, y in (first, last)]
-    if any(abs(x * dy - y * dx) > 0.02 for x, y in other):
-        return None
-    lo, hi = sorted(x * dx + y * dy for x, y in other)
-    lo, hi = max(0.0, lo), min(length, hi)
-    if hi - lo <= 0.05:
-        return None
-    return tuple((round(start[0] + t * dx, 3), round(start[1] + t * dy, 3)) for t in (lo, hi))
 
 
 def stream_overlaps(tree, edges):

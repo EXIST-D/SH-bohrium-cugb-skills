@@ -538,6 +538,38 @@ def _anchor(b, side, k=0, n=1):
     return (b["x"], b["y"] + b["h"] * f)
 
 
+def shared_segment(start, end, first, last):
+    """Find the positive-length common span of two centre lines."""
+    length = math.dist(start, end)
+    if length < 0.05:
+        return None
+    dx, dy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+    other = [(x - start[0], y - start[1]) for x, y in (first, last)]
+    if any(abs(x * dy - y * dx) > 0.02 for x, y in other):
+        return None
+    lo, hi = sorted(x * dx + y * dy for x, y in other)
+    lo, hi = max(0.0, lo), min(length, hi)
+    if hi - lo <= 0.05:
+        return None
+    return tuple((round(start[0] + t * dx, 3), round(start[1] + t * dy, 3)) for t in (lo, hi))
+
+
+def _detours(p, q, start_side, end_side, a, b, spacing):
+    """Offer orthogonal routes with separate lanes and the original endpoints."""
+    def stub(point, side):
+        dx, dy = {"t": (0, -1), "b": (0, 1), "l": (-1, 0), "r": (1, 0)}[side]
+        return point[0] + dx * spacing, point[1] + dy * spacing
+
+    u, v = stub(p, start_side), stub(q, end_side)
+    yield [p, u, (u[0], v[1]), v, q]
+    yield [p, u, (v[0], u[1]), v, q]
+    margin = spacing + 6
+    for x in (min(a["x"], b["x"]) - margin, max(a["x"] + a["w"], b["x"] + b["w"]) + margin):
+        yield [p, u, (x, u[1]), (x, v[1]), v, q]
+    for y in (min(a["y"], b["y"]) - margin, max(a["y"] + a["h"], b["y"] + b["h"]) + margin):
+        yield [p, u, (u[0], y), (v[0], y), v, q]
+
+
 def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
     horizontal = mode == "lr"
     use = {}
@@ -567,6 +599,7 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
         if any(key[1] == "port" for key in keys):
             keys.sort()
     routes = {}
+    stream_routes = []
     lanes = {"n": 0}
     lane_step = 48 if any(e.get("label") for e in edges) else 22
     for e, suggested_start, suggested_end in plan:
@@ -576,12 +609,27 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
         k1, n1 = use[(e["from"], s1)].index(start), len(use[(e["from"], s1)])
         k2, n2 = use[(e["to"], s2)].index(end), len(use[(e["to"], s2)])
         p, q = _anchor(a, s1, k1, n1), _anchor(b, s2, k2, n2)
+        is_stream = o.get("physical_ports") and e["type"] in ("material_flow", "signal_flow", "energy_flow")
+        independent = []
+        if is_stream:
+            independent = [part for ports, segments in stream_routes if ports.isdisjoint((start, end))
+                           for part in segments]
         obstacles = {nid: bb for nid, bb in boxes.items() if nid not in (e["from"], e["to"])}
         obstacles.update(headers or {})
         pts = [p, q]
         through = [nid for nid, bb in obstacles.items() if _seg_hits_box(p, q, bb)]
         fixed_turn = (s1, s2) != (suggested_start, suggested_end)
-        if through or fixed_turn:
+        orth = e.get("route") == "orth" and abs(p[0] - q[0]) > 1 and abs(p[1] - q[1]) > 1
+        if orth:
+            if s1 in ("b", "t"):
+                my = (p[1] + q[1]) / 2.0
+                pts = [p, (p[0], my), (q[0], my), q]
+            else:
+                mx = (p[0] + q[0]) / 2.0
+                pts = [p, (mx, p[1]), (mx, q[1]), q]
+        overlaps = any(shared_segment(i, j, aa, bb)
+                       for i, j in zip(pts, pts[1:]) for aa, bb in independent)
+        if through or fixed_turn or overlaps:
             if s1 in ("b", "t"):
                 my = (p[1] + q[1]) / 2.0
                 cand = [[p, (p[0], my), (q[0], my), q]]
@@ -600,17 +648,11 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
                     for y in (min(a["y"], b["y"]) - off, max(a["y"] + a["h"], b["y"] + b["h"]) + off):
                         cand.append([p, (px, p[1]), (px, y), (qx, y), (qx, q[1]), q])
             if fixed_turn:
-                def stub(point, side):
-                    dx, dy = {"t": (0,-14), "b": (0,14), "l": (-14,0), "r": (14,0)}[side]
-                    return point[0]+dx, point[1]+dy
-                u, v = stub(p, s1), stub(q, s2)
-                cand = [[p, u, bend, v, q] for bend in ((u[0],v[1]), (v[0],u[1]))]
-                for x in (min(a["x"], b["x"])-20, max(a["x"]+a["w"], b["x"]+b["w"])+20):
-                    cand.append([p,u,(x,u[1]),(x,v[1]),v,q])
-                for y in (min(a["y"], b["y"])-20, max(a["y"]+a["h"], b["y"]+b["h"])+20):
-                    cand.append([p,u,(u[0],y),(v[0],y),v,q])
-            best = None
-            for c in cand:
+                cand = list(_detours(p, q, s1, s2, a, b, 14))
+            if overlaps and not through and not fixed_turn:
+                cand.insert(0, pts)
+
+            def score_candidate(c):
                 c = [pt for i, pt in enumerate(c) if i == 0 or pt != c[i-1]]
                 segments = list(zip(c, c[1:]))
                 hit = [nid for nid, bb in obstacles.items() if any(_seg_hits_box(i, j, bb) for i, j in segments)]
@@ -618,19 +660,23 @@ def route_edges(edges, boxes, o, mode, back, headers=None, bounds=None):
                 crosses = sum(_intersect(i, j, aa, bb) for r in routes.values() for aa, bb in zip(r["pts"], r["pts"][1:]) for i, j in segments)
                 clipped = [key for key, box in ((e["from"],a), (e["to"],b)) if not box.get("diamond")
                            and any(_seg_hits_box(i,j,box,pad=-.01) for i,j in segments)]
-                score = (bool(outside), len(clipped)+len(hit), crosses, sum(math.dist(i, j) for i, j in segments))
-                if best is None or score < best[0]:
-                    best = (score, c, hit+clipped)
+                shared = [span for i, j in segments for aa, bb in independent
+                          if (span := shared_segment(i, j, aa, bb))]
+                score = (bool(outside), len(clipped)+len(hit), sum(math.dist(*s) for s in shared),
+                         crosses, sum(math.dist(i, j) for i, j in segments))
+                return score, c, hit + clipped
+
+            best = min(map(score_candidate, cand), key=lambda candidate: candidate[0])
+            if best[0][2]:
+                # Keep the normal port stubs when their best route already clears independent streams.
+                detours = (c for spacing in (20, 26, 32) for c in _detours(p, q, s1, s2, a, b, spacing))
+                alternative = min(map(score_candidate, detours), key=lambda candidate: candidate[0])
+                best = min(best, alternative, key=lambda candidate: candidate[0])
             _, pts, through = best
             if len(pts) > 4:
                 lanes["n"] += 1
-        elif abs(p[0] - q[0]) > 1 and abs(p[1] - q[1]) > 1 and e.get("route") == "orth":
-            if s1 in ("b", "t"):
-                my = (p[1] + q[1]) / 2.0
-                pts = [p, (p[0], my), (q[0], my), q]
-            else:
-                mx = (p[0] + q[0]) / 2.0
-                pts = [p, (mx, p[1]), (mx, q[1]), q]
+        if is_stream:
+            stream_routes.append(({start, end}, list(zip(pts, pts[1:]))))
         mid = pts[len(pts) // 2] if len(pts) % 2 == 0 else pts[len(pts) // 2]
         if len(pts) == 2:
             mid = ((pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0)
