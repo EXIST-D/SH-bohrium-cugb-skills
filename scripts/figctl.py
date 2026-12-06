@@ -1207,28 +1207,33 @@ def make_edit(a, quiet=False):
     os.makedirs(out, exist_ok=True)
     final_svg = os.path.join(out, "figure.svg")
     plan = jload(os.path.join(w, "edit", "plan.json"))
-    proof, plan_error, protection_error = None, None, None
+    proof, plan_error, protection_error, current_error = None, None, None, None
     baseline = {}
     try:
-        baseline = edit_protection(inp, src, plan)
-        svgedit.check_protected(svgedit.load(p), baseline)
-    except ValueError as error:
-        protection_error = str(error)
-    if plan:
+        current_tree = svgedit.load_edit_svg(p)
+    except (OSError, ValueError) as error:
+        current_error = str(error)
+    if not current_error:
         try:
-            if protection_error:
-                raise ValueError(protection_error)
-            trial = svgedit.load(p)
-            proof = evaluate_plan(plan, trial, inp, w)
-            svgedit.save(trial, final_svg)
-        except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError) as error:
-            plan_error = str(error)
-            proof = None
+            baseline = edit_protection(inp, src, plan)
+            svgedit.check_protected(current_tree, baseline)
+        except ValueError as error:
+            protection_error = str(error)
+        if plan:
+            try:
+                if protection_error:
+                    raise ValueError(protection_error)
+                proof = evaluate_plan(plan, current_tree, inp, w)
+                svgedit.save(current_tree, final_svg)
+            except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError) as error:
+                plan_error = str(error)
+                proof = None
+    source_fallback = bool(current_error or protection_error)
     if proof is None:
-        shutil.copy(src if protection_error else p, final_svg)
+        shutil.copy(src if source_fallback else p, final_svg)
     if plan:
         jsave(os.path.join(out, "figure.plan.json"), plan)
-        jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error})
+        jsave(os.path.join(out, "edit_proof.json"), proof or {"error": plan_error or current_error})
     else:
         for filename in ("figure.plan.json", "edit_proof.json"):
             artifact = os.path.join(out, filename)
@@ -1236,6 +1241,9 @@ def make_edit(a, quiet=False):
                 os.unlink(artifact)
     pdf, png = os.path.join(out, "figure.pdf"), os.path.join(out, "figure.png")
     issues, facts = [], {}
+    if current_error:
+        issues.append(FB.issue("error", "SVG_CURRENT_INVALID", "svg",
+                               "The unchanged source was delivered because the working SVG is unreadable: " + current_error))
     if protection_error:
         issues.append(FB.issue("error", "SVG_PROTECTION_FAILED", "svg",
                                "The unchanged source was delivered because protection could not be verified: " + protection_error))
@@ -1287,7 +1295,7 @@ def make_edit(a, quiet=False):
         recs.append({"version": "bound plan", "t": now(), "applied": applied, "refused": []})
     refused = [r for v in recs for r in v["refused"]]
     rows = []
-    for v in recs:
+    for v in recs if not source_fallback else []:
         for o in v["applied"]:
             rows.append({"type": "edit", "id": o["id"], "version": v["version"], "op": o["op"], "target": o["target"], "reason": o["reason"], "anchors": re.findall(r"@([\w:.\-#]+)", o.get("source") or ""), "message": o["message"]})
     if proof:
@@ -1354,7 +1362,7 @@ def make_edit(a, quiet=False):
             P("  [%s] %s: %s" % (c["status"], c["check"], c["detail"][:140]))
         for e in exceptions[:10]:
             P("  - " + e[:200])
-    return 2 if plan_error or protection_error else 0
+    return 2 if plan_error or source_fallback else 0
 
 
 def cmd_format(a):
