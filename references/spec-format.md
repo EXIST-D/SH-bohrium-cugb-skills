@@ -50,6 +50,7 @@ Abstract cards, source-image captions and scale labels wrap at a font size chose
 
 ## === panel <id>   (graphical abstract)
 `title`; `role` problem | method | result | conclusion | context; `order`; `chart: <chart id>`; bullet lines `- text | source: @E010.2 @fig:3` (claim card) or `- 47 | value: 47 % | label: what it measures | source: @D:t#r3cVal` (key number).
+Numbers and entity names in a numeric card's rendered `label` need support from its cited anchors. The source map records the verified caption displayed under the value.
 `node` blocks with `group: <panel id>` and the `edge` blocks between them are drawn as a small flow inside the panel.
 
 For a paired result, set `compare: difference` or `compare: percent_change` on the bullet with two cells from the same measurement column, baseline first. Set `group` to the group column and list shared conditions in `match`, separated by semicolons. Use `ignore` for ancillary columns such as record IDs or uncertainty, and `places` for the displayed decimal places.

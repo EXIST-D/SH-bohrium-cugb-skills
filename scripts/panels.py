@@ -210,9 +210,14 @@ def verify_item(it, where, index):
     if not txt:
         return out
     ev_nums = set(nlib.numbers_ev(txt))
-    for n in [nlib.norm_num(m.group(0)) for m in re.finditer(r"(?<![A-Za-z0-9_.\-])\d+(?:[.,]\d+)?(?![A-Za-z0-9_\-])", it["text"])]:
+    displayed_label = (it.get("label") or "") if it.get("value") is not None else ""
+    body_numbers = [nlib.norm_num(match.group(0)) for match in
+                    re.finditer(r"(?<![A-Za-z0-9_.\-])\d+(?:[.,]\d+)?(?![A-Za-z0-9_\-])", it["text"])]
+    wordings = [(n, it["text"]) for n in body_numbers]
+    wordings.extend((n, displayed_label) for n in nlib.numbers(T.plain(displayed_label)))
+    for n, wording in dict.fromkeys(wordings):
         if n not in ev_nums:
-            out.append(issue("error", "NUMBER_NOT_IN_SOURCE", where, "number %s in '%s' is not in the cited text" % (n, it["text"][:60])))
+            out.append(issue("error", "NUMBER_NOT_IN_SOURCE", where, "number %s in '%s' is not in the cited text" % (n, wording[:60])))
     if it.get("value") is not None:
         vn = nlib.norm_num(it["value"])
         matched_cells = [c for c in cells if
@@ -242,8 +247,9 @@ def verify_item(it, where, index):
             out.append(issue("error", "VALUE_NOT_IN_SOURCE", where, "value %s is not in the cited text" % it["value"]))
         elif it.get("unit") and not re.search(re.escape(it["unit"].strip()), txt, re.I) and not re.search(re.escape(re.sub(r"\s+", "", it["unit"])), re.sub(r"\s+", "", txt), re.I):
             out.append(issue("error", "UNIT_NOT_IN_SOURCE", where, "unit '%s' of value %s does not occur in the cited text" % (it["unit"], it["value"])))
+        it.setdefault("caption", displayed_label or it["text"])
     ents = []
-    for m in fsrc.ENTITY.finditer(it["text"]):
+    for m in fsrc.ENTITY.finditer(T.plain(it["text"] + " " + displayed_label)):
         e = m.group(0)
         if e in ("DNA", "RNA", "ATP", "PDF", "SVG", "PNG", "The", "In"):
             continue
@@ -252,7 +258,7 @@ def verify_item(it, where, index):
         ents.append(e)
     miss = [e for e in dict.fromkeys(ents) if not re.search(r"(?<![A-Za-z0-9])" + re.escape(e) + r"(?![A-Za-z0-9])", txt, re.I)]
     if miss:
-        out.append(issue("error", "ENTITY_NOT_IN_SOURCE", where, "name(s) %s in '%s' do not occur in the cited text" % (", ".join(miss), it["text"][:60])))
+        out.append(issue("error", "ENTITY_NOT_IN_SOURCE", where, "name(s) %s in the card or its displayed label do not occur in the cited text" % ", ".join(miss)))
     cw = content_words(it["text"])
     if len(cw) >= 3:
         have = content_words(txt)

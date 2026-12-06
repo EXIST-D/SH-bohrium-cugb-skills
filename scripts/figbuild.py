@@ -330,6 +330,8 @@ def source_map(spec, index, res, issues):
                    "anchors": pi["anchors"], "sources": snippet(index, pi["anchors"]),
                    "verified": verified, "rendered": ident in rendered_ids,
                    "flags": [i["code"] for i in diagnostics]}
+            if verified and pi.get("caption"):
+                row["caption"] = pi["caption"]
             if "compare" in pi:
                 row.update(calculation=pi["compare"], caption=pi.get("caption"), derivation=pi.get("derivation"))
             rows.append(row)
