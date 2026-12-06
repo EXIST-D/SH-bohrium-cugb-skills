@@ -586,7 +586,9 @@ def build(cid, cfg, index, fig=None):
             horiz = True
             issues.append(issue("info", "AUTO_HORIZONTAL", "chart " + cid, "category labels do not fit under vertical bars: drawn as horizontal bars"))
     if horiz:
-        left = 24 + max(T.width(c, fs) for c in cats) + 16
+        label_width = max(0, (W - right - 40) * 0.48)
+        horizontal_labels = [T.wrap(c, label_width, fs) for c in cats]
+        left = 40 + max(T.width(line, fs) for lines in horizontal_labels for line in lines)
         pw = W - left - right
     ph = H - top - bottom
     if pw < 36 or ph < 36:
@@ -678,9 +680,15 @@ def build(cid, cfg, index, fig=None):
             axg.append(S.line("tick-c-%d" % i, cpos(i), top + ph, cpos(i), top + ph + 5, stroke="#333", sw=1.2))
             axg.append(S.text("ticklabel-c-%d" % i, cpos(i), top + ph + 20, c, size=fs, fill="#222", lines=lines))
     else:
-        for i, c in enumerate(cats):
+        line_height = 1.25
+        for i, (c, lines) in enumerate(zip(cats, horizontal_labels)):
             axg.append(S.line("tick-c-%d" % i, left - 5, cpos(i), left, cpos(i), stroke="#333", sw=1.2))
-            axg.append(S.text("ticklabel-c-%d" % i, left - 9, cpos(i) + 4, c, size=fs, fill="#222", anchor="end"))
+            if len(lines) * fs * line_height > slot:
+                issues.append(issue("warn", "LABEL_CROWDED", "chart " + cid,
+                                    "category label '%s' needs more height in its row: increase the chart height" % c))
+            baseline = cpos(i) + 4 - (len(lines) - 1) * fs * line_height / 2
+            axg.append(S.text("ticklabel-c-%d" % i, left - 9, baseline, c, size=fs,
+                              fill="#222", anchor="end", lines=lines, lh=line_height))
     sc.add("axes", S.group("axes", axg, role="axes", label="axes and ticks"))
     labs = []
     if ylabel:
