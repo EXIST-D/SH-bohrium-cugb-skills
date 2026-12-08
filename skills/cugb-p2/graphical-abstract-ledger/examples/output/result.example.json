@@ -1,0 +1,264 @@
+{
+ "case_id": "EX-ABSTRACT",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-title",
+   "layer-panels",
+   "layer-cards",
+   "layer-edges",
+   "layer-nodes",
+   "layer-axes",
+   "layer-labels",
+   "layer-marks",
+   "layer-errorbars",
+   "layer-legend",
+   "layer-flow"
+  ],
+  "sha256": "f5b10d7443c92fd6955c45cb5ae048a1a06f0cbc5597fbc65df0b099854c6677",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   2812,
+   1737
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "arial.ttf",
+   "arialbd.ttf"
+  ],
+  "min_text_pt_at_print_width": 6.2,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": "/app/output/datamap.csv",
+  "entities": [
+   {
+    "id": "wnx7",
+    "label": "Wnx7",
+    "kind": "protein",
+    "group": "p1",
+    "sources": [
+     "E002.1"
+    ]
+   },
+   {
+    "id": "frzl2",
+    "label": "Frzl2",
+    "kind": "protein",
+    "group": "p1",
+    "sources": [
+     "E002.1"
+    ]
+   },
+   {
+    "id": "dvlx",
+    "label": "Dvlx",
+    "kind": "protein",
+    "group": "p1",
+    "sources": [
+     "E002.2"
+    ]
+   }
+  ],
+  "relations": [
+   {
+    "id": "e1",
+    "from": "wnx7",
+    "to": "frzl2",
+    "type": "binds",
+    "confidence": null,
+    "sources": [
+     "E002.1"
+    ]
+   },
+   {
+    "id": "e2",
+    "from": "frzl2",
+    "to": "dvlx",
+    "type": "activates",
+    "confidence": null,
+    "sources": [
+     "E002.2"
+    ]
+   }
+  ],
+  "charts": [
+   "c1"
+  ],
+  "panels": [
+   "p1",
+   "p2",
+   "p3"
+  ],
+  "figure_kind": "abstract",
+  "mode": "abstract"
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "3 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[2812, 1737] px at 300 dpi, ink 54.6%, min text 6.2 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [675.0, 416.9] pt, fonts embedded: arial.ttf, arialbd.ttf, 28/29 labels selectable"
+  }
+ ],
+ "exceptions": [],
+ "_meta": {
+  "tool": "graphical-abstract-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-12-03T03:37:18Z",
+  "elapsed_s": 7,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     2812,
+     1737
+    ],
+    "ink_fraction": 0.5464,
+    "ink_bbox": [
+     37,
+     60,
+     2775,
+     1687
+    ],
+    "color_bins": 63,
+    "min_text_pt_at_print": 6.2
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     675.0,
+     416.9
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "arial.ttf",
+      "arialbd.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Regular"
+     ]
+    },
+    "labels": 29,
+    "labels_not_found_as_text": 1,
+    "vector_drawings": 78
+   },
+   "svg": {
+    "text_elements": 33,
+    "layers": [
+     "layer-title",
+     "layer-panels",
+     "layer-cards",
+     "layer-edges",
+     "layer-nodes",
+     "layer-axes",
+     "layer-labels",
+     "layer-marks",
+     "layer-errorbars",
+     "layer-legend",
+     "layer-flow"
+    ],
+    "ids": 177,
+    "duplicate_ids": [],
+    "data_src": 25
+   },
+   "fonts": {
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}

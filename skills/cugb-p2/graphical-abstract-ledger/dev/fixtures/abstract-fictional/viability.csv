@@ -1,0 +1,9 @@
+Compound,Cell line,Viability (%),SD (%),Sig
+Vehicle,A549,100,4.1,
+Drug Q1,A549,82,5.2,*
+Drug Q2,A549,47,6.0,**
+Drug Q3,A549,21,3.3,***
+Vehicle,HeLa,100,3.8,
+Drug Q1,HeLa,90,4.4,
+Drug Q2,HeLa,63,5.1,*
+Drug Q3,HeLa,35,4.9,**

@@ -1,0 +1,55 @@
+=== figure
+kind: abstract
+title: Fictional Wnx7 abstract (test)
+columns: 3
+=== chart c1
+type: bar
+data: D:viability
+x: Compound
+y: Viability
+series: Cell line
+error: SD
+error_kind: sd
+title: Cell viability
+=== panel p1
+title: Problem
+role: problem
+order: 1
+- Wnx7 binds the membrane receptor Frzl2 and switches on Dvlx | source: @E002.1 @E002.2
+=== node wnx7
+label: Wnx7
+kind: protein
+group: p1
+source: @E002.1
+=== node frzl2
+label: Frzl2
+kind: protein
+group: p1
+source: @E002.1
+=== node dvlx
+label: Dvlx
+kind: protein
+group: p1
+source: @E002.2
+=== edge e1
+from: wnx7
+to: frzl2
+type: binds
+source: @E002.1
+=== edge e2
+from: frzl2
+to: dvlx
+type: activates
+source: @E002.2
+=== panel p2
+title: Mechanism
+role: method
+order: 2
+- Dvlx inhibits the destruction complex Axn-GSK, so Bcat1 accumulates | source: @E003.1 @E003.2
+- Bcat1 enters the nucleus and activates MYCX with Tcf9 | source: @E004.1
+=== panel p3
+title: Result
+role: result
+order: 3
+chart: c1
+- 47 | value: 47 % | label: viability under Drug Q2 in A549 cells | source: @D:viability#r3cViability
