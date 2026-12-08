@@ -1,0 +1,10 @@
+=== node zz
+label: Zzzq9 server
+kind: process
+group: cloud
+source: @E002.3
+=== edge zze
+from: zz
+to: db
+type: flows
+source: @E003.2

@@ -1,0 +1,343 @@
+{
+ "case_id": "EX-SCHEMATIC",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-groups",
+   "layer-edges",
+   "layer-nodes",
+   "layer-title",
+   "layer-legend"
+  ],
+  "sha256": "af04900707430b162a282e0a1c85bd1d174f53d31e67de9010af0693836ebe44",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   2126,
+   3218
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "arial.ttf",
+   "arialbd.ttf"
+  ],
+  "min_text_pt_at_print_width": 11.8,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": null,
+  "entities": [
+   {
+    "id": "s",
+    "label": "Temperature sensors",
+    "kind": "device",
+    "group": "edge",
+    "sources": [
+     "E002.2",
+     "E003.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "g",
+    "label": "Gateway",
+    "kind": "device",
+    "group": "edge",
+    "sources": [
+     "E002.2",
+     "E003.1",
+     "E003.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "db",
+    "label": "Time-series database",
+    "kind": "process",
+    "group": "cloud",
+    "sources": [
+     "E002.3",
+     "E003.2",
+     "E003.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "an",
+    "label": "Analytics service",
+    "kind": "process",
+    "group": "cloud",
+    "sources": [
+     "E002.3",
+     "E003.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "op",
+    "label": "Operator",
+    "kind": "result",
+    "group": null,
+    "sources": [
+     "E003.3"
+    ],
+    "rendered": true
+   }
+  ],
+  "relations": [
+   {
+    "id": "e_s_g",
+    "from": "s",
+    "to": "g",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_g_db",
+    "from": "g",
+    "to": "db",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_db_an",
+    "from": "db",
+    "to": "an",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_an_op",
+    "from": "an",
+    "to": "op",
+    "type": "flows",
+    "confidence": null,
+    "sources": [
+     "E003.3"
+    ],
+    "rendered": true
+   }
+  ],
+  "charts": [],
+  "panels": [],
+  "figure_kind": "schematic",
+  "mode": "draw",
+  "memberships": [
+   {
+    "svg_id": "node-s",
+    "parent_id": "group-edge",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   },
+   {
+    "svg_id": "node-g",
+    "parent_id": "group-edge",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   },
+   {
+    "svg_id": "node-db",
+    "parent_id": "group-cloud",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   },
+   {
+    "svg_id": "node-an",
+    "parent_id": "group-cloud",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   },
+   {
+    "svg_id": "group-edge",
+    "parent_id": "group-platform",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   },
+   {
+    "svg_id": "group-cloud",
+    "parent_id": "group-platform",
+    "membership_source": null,
+    "rendered": true,
+    "nested_svg": true
+   }
+  ]
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "4 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[2126, 3218] px at 300 dpi, ink 7.5%, min text 11.8 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [510.2, 772.4] pt, fonts embedded: arial.ttf, arialbd.ttf, 17/17 labels selectable"
+  }
+ ],
+ "exceptions": [],
+ "_meta": {
+  "tool": "sci-schematic-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-12-04T11:51:31Z",
+  "elapsed_s": 5,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     2126,
+     3218
+    ],
+    "ink_fraction": 0.0753,
+    "ink_bbox": [
+     45,
+     58,
+     2080,
+     3157
+    ],
+    "color_bins": 42,
+    "min_text_pt_at_print": 11.8
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     510.2,
+     772.4
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "arial.ttf",
+      "arialbd.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Regular"
+     ]
+    },
+    "labels": 17,
+    "labels_not_found_as_text": 0,
+    "vector_drawings": 27
+   },
+   "svg": {
+    "text_elements": 17,
+    "layers": [
+     "layer-groups",
+     "layer-edges",
+     "layer-nodes",
+     "layer-title",
+     "layer-legend"
+    ],
+    "ids": 79,
+    "duplicate_ids": [],
+    "data_src": 12
+   },
+   "fonts": {
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}

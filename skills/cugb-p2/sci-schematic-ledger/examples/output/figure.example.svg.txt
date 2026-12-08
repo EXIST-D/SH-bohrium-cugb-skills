@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="180mm" height="272.491mm" viewBox="0 0 560.0000 847.7500" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
+  <title>Fictional monitoring platform (test)</title>
+  <desc></desc>
+  <rect id="background" x="0" y="0" width="560" height="847" fill="#ffffff"/>
+  <g id="layer-groups" inkscape:groupmode="layer" inkscape:label="groups">
+    <g id="group-platform" data-label="Monitoring platform" data-src="E002.1" data-role="group">
+      <rect id="group-platform-box" x="154.25" y="64.00" width="255.49" height="543.00" rx="10.00" fill="none" stroke="#8FA3BF" stroke-width="1.4" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="group-platform-label" data-label="Monitoring platform">
+        <text id="group-platform-label-r0" x="164.25" y="81.00" font-size="13.00" font-weight="bold" fill="#35506B" xml:space="preserve">Monitoring platform</text>
+      </g>
+      <g id="group-edge" data-label="Edge layer" data-src="E002.1" data-role="group">
+        <rect id="group-edge-box" x="177.01" y="110.00" width="209.97" height="205.50" rx="10.00" fill="none" stroke="#8FA3BF" stroke-width="1.4" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
+        <g id="group-edge-label" data-label="Edge layer">
+          <text id="group-edge-label-r0" x="187.01" y="127.00" font-size="13.00" font-weight="bold" fill="#35506B" xml:space="preserve">Edge layer</text>
+        </g>
+        <g id="edge-e_s_g" data-label="s flows g" data-src="E003.1" data-role="edge">
+          <line id="edge-e_s_g-line" x1="282.00" y1="192.75" x2="282.00" y2="244.75" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+          <polygon id="edge-e_s_g-head" points="282.00,256.75 277.50,244.75 286.50,244.75" fill="#1565C0" stroke="none"/>
+          <rect id="edge-e_s_g-label-bg" x="291.00" y="216.62" width="56.00" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+          <g id="edge-e_s_g-label" data-label="readings">
+            <text id="edge-e_s_g-label-r0" x="294.00" y="228.97" font-size="13.00" fill="#333" xml:space="preserve">readings</text>
+          </g>
+        </g>
+        <g id="node-s" data-label="Temperature sensors" data-src="E002.2 E003.1" data-role="node">
+          <rect id="node-s-box" x="199.01" y="156.00" width="165.97" height="36.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+          <g id="node-s-label" data-label="Temperature sensors">
+            <text id="node-s-label-r0" x="211.01" y="180.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Temperature sensors</text>
+          </g>
+        </g>
+        <g id="node-g" data-label="Gateway" data-src="E002.2 E003.1 E003.2" data-role="node">
+          <rect id="node-g-box" x="234.00" y="256.75" width="96.00" height="36.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+          <g id="node-g-label" data-label="Gateway">
+            <text id="node-g-label-r0" x="252.50" y="280.75" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Gateway</text>
+          </g>
+        </g>
+      </g>
+      <g id="group-cloud" data-label="Cloud layer" data-src="E002.1" data-role="group">
+        <rect id="group-cloud-box" x="176.25" y="379.50" width="211.49" height="205.50" rx="10.00" fill="none" stroke="#8FA3BF" stroke-width="1.4" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
+        <g id="group-cloud-label" data-label="Cloud layer">
+          <text id="group-cloud-label-r0" x="186.25" y="396.50" font-size="13.00" font-weight="bold" fill="#35506B" xml:space="preserve">Cloud layer</text>
+        </g>
+        <g id="edge-e_db_an" data-label="db flows an" data-src="E003.3" data-role="edge">
+          <line id="edge-e_db_an-line" x1="282.00" y1="462.25" x2="282.00" y2="514.25" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+          <polygon id="edge-e_db_an-head" points="282.00,526.25 277.50,514.25 286.50,514.25" fill="#1565C0" stroke="none"/>
+          <rect id="edge-e_db_an-label-bg" x="291.00" y="486.12" width="49.25" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+          <g id="edge-e_db_an-label" data-label="read by">
+            <text id="edge-e_db_an-label-r0" x="294.00" y="498.48" font-size="13.00" fill="#333" xml:space="preserve">read by</text>
+          </g>
+        </g>
+        <g id="node-db" data-label="Time-series database" data-src="E002.3 E003.2 E003.3" data-role="node">
+          <rect id="node-db-box" x="198.25" y="425.50" width="167.49" height="36.75" rx="6.00" fill="#E5F4EA" stroke="#2E7D32" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+          <g id="node-db-label" data-label="Time-series database">
+            <text id="node-db-label-r0" x="210.25" y="449.50" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Time-series database</text>
+          </g>
+        </g>
+        <g id="node-an" data-label="Analytics service" data-src="E002.3 E003.3" data-role="node">
+          <rect id="node-an-box" x="214.38" y="526.25" width="135.25" height="36.75" rx="6.00" fill="#E5F4EA" stroke="#2E7D32" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+          <g id="node-an-label" data-label="Analytics service">
+            <text id="node-an-label-r0" x="226.38" y="550.25" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Analytics service</text>
+          </g>
+        </g>
+      </g>
+      <g id="edge-e_g_db" data-label="g flows db" data-src="E003.2" data-role="edge">
+        <line id="edge-e_g_db-line" x1="282.00" y1="293.50" x2="282.00" y2="413.50" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+        <polygon id="edge-e_g_db-head" points="282.00,425.50 277.50,413.50 286.50,413.50" fill="#1565C0" stroke="none"/>
+        <rect id="edge-e_g_db-label-bg" x="291.00" y="351.38" width="51.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+        <g id="edge-e_g_db-label" data-label="uploads">
+          <text id="edge-e_g_db-label-r0" x="294.00" y="363.73" font-size="13.00" fill="#333" xml:space="preserve">uploads</text>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="layer-edges" inkscape:groupmode="layer" inkscape:label="edges">
+    <g id="edge-e_an_op" data-label="an flows op" data-src="E003.3" data-role="edge">
+      <line id="edge-e_an_op-line" x1="282.00" y1="563.00" x2="282.00" y2="659.00" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_an_op-head" points="282.00,671.00 277.50,659.00 286.50,659.00" fill="#1565C0" stroke="none"/>
+      <rect id="edge-e_an_op-label-bg" x="291.00" y="608.88" width="37.75" height="16.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_an_op-label" data-label="alerts">
+        <text id="edge-e_an_op-label-r0" x="294.00" y="621.23" font-size="13.00" fill="#333" xml:space="preserve">alerts</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-nodes" inkscape:groupmode="layer" inkscape:label="nodes">
+    <g id="node-op" data-label="Operator" data-src="E003.3" data-role="node">
+      <rect id="node-op-box" x="234.00" y="671.00" width="96.00" height="36.75" rx="8.00" fill="#FFF3E0" stroke="#EF6C00" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-op-label" data-label="Operator">
+        <text id="node-op-label-r0" x="252.50" y="695.00" font-size="15.00" fill="#1a1a1a" xml:space="preserve">Operator</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-title" inkscape:groupmode="layer" inkscape:label="title">
+    <g id="title" data-label="Fictional monitoring platform (test)">
+      <text id="title-r0" x="113.38" y="30.00" font-size="20.00" font-weight="bold" fill="#111" xml:space="preserve">Fictional monitoring platform (test)</text>
+    </g>
+  </g>
+  <g id="layer-legend" inkscape:groupmode="layer" inkscape:label="legend">
+    <g id="legend" data-label="Legend" data-role="legend">
+      <rect id="legend-box" x="12.00" y="753.75" width="536.00" height="78.00" rx="6.00" fill="#ffffff" stroke="#B7C3D3" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect id="legend-device-swatch" x="24.00" y="766.75" width="30.00" height="17.00" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-device-label" data-label="Device / unit">
+        <text id="legend-device-label-r0" x="68.00" y="779.75" font-size="13.00" fill="#222" xml:space="preserve">Device / unit</text>
+      </g>
+      <rect id="legend-process-swatch" x="161.50" y="766.75" width="30.00" height="17.00" rx="6.00" fill="#E5F4EA" stroke="#2E7D32" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-process-label" data-label="Process">
+        <text id="legend-process-label-r0" x="205.50" y="779.75" font-size="13.00" fill="#222" xml:space="preserve">Process</text>
+      </g>
+      <rect id="legend-result-swatch" x="274.50" y="766.75" width="30.00" height="17.00" rx="8.00" fill="#FFF3E0" stroke="#EF6C00" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-result-label" data-label="Result">
+        <text id="legend-result-label-r0" x="318.50" y="779.75" font-size="13.00" fill="#222" xml:space="preserve">Result</text>
+      </g>
+      <line id="legend-flows-line" x1="24.00" y1="800.75" x2="52.00" y2="800.75" stroke="#1565C0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="legend-flows-head" points="60.00,800.75 51.00,804.25 51.00,797.25" fill="#1565C0" stroke="none"/>
+      <g id="legend-flows-label" data-label="produces / flows to">
+        <text id="legend-flows-label-r0" x="68.00" y="805.75" font-size="13.00" fill="#222" xml:space="preserve">produces / flows to</text>
+      </g>
+    </g>
+  </g>
+</svg>

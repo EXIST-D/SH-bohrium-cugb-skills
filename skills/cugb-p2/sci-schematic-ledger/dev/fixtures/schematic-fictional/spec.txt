@@ -1,0 +1,16 @@
+=== figure
+kind: schematic
+title: Fictional monitoring platform (test)
+=== graph
+group platform | Monitoring platform | container | | | @E002.1
+group edge | Edge layer | container | | platform | @E002.1
+group cloud | Cloud layer | container | | platform | @E002.1
+node s | Temperature sensors | device | edge | @E002.2
+node g | Gateway | device | edge | @E002.2
+node db | Time-series database | process | cloud | @E002.3
+node an | Analytics service | process | cloud | @E002.3
+node op | Operator | result | | @E003.3
+s => g : readings @E003.1
+g => db : uploads @E003.2
+db => an : read by @E003.3
+an => op : alerts @E003.3
