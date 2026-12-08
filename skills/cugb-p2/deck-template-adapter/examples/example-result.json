@@ -1,0 +1,281 @@
+{
+ "case_id": "SYN-ex-adapt",
+ "status": "success",
+ "editable_source": {
+  "path": "/app/output/presentation.pptx",
+  "format": "pptx",
+  "sha256": "0ef4a618968a6b8114f3ddfcee3aa9ef1a99267cb9abdf402656032af1b54c83",
+  "slides": 6,
+  "mode": "adapt",
+  "starting_deck": "v000.pptx",
+  "versions": [
+   "v000",
+   "v001"
+  ],
+  "plan": "/app/output/plan.json",
+  "master_layouts_kept": true,
+  "template": "target-template.pptx",
+  "source_deck": "starting-deck.pptx",
+  "mapping": "/app/output/mapping.json"
+ },
+ "export_artifact": {
+  "pdf": "/app/output/presentation.pdf",
+  "preview_png_dir": "/app/output/preview",
+  "before_png_dir": "/app/output/before",
+  "pages": 6,
+  "renderer": "LibreOffice 26.8.3.1 861effc5289d539f15c4c18d1ba8579ffd78728",
+  "fonts_rendered": [
+   "Arial-BoldMT",
+   "ArialMT",
+   "Georgia",
+   "STSongti-SC-Regular"
+  ],
+  "fonts_requested": [
+   "Arial",
+   "Georgia",
+   "Songti SC"
+  ],
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/slide_evidence_map.json",
+  "markdown": "/app/output/slide_evidence_map.md",
+  "diff": "/app/output/diff.md",
+  "source_preservation": {
+   "untouched_slides_identical": 5,
+   "untouched_shapes_identical": 5,
+   "untouched_shapes_checked": 5
+  },
+  "slides": [
+   {
+    "slide": 1,
+    "id": "s1",
+    "status": "unchanged",
+    "title": "Soil moisture and landslide onset in an invented catchment",
+    "sources": []
+   },
+   {
+    "slide": 2,
+    "id": "s2",
+    "status": "edited",
+    "title": "Why soil moisture?",
+    "sources": []
+   },
+   {
+    "slide": 3,
+    "id": "s3",
+    "status": "unchanged",
+    "title": "Onset probability rises with soil moisture",
+    "sources": []
+   },
+   {
+    "slide": 4,
+    "id": "s4",
+    "status": "unchanged",
+    "title": "Sensor summary",
+    "sources": []
+   },
+   {
+    "slide": 5,
+    "id": "s5",
+    "status": "unchanged",
+    "title": "Events per month",
+    "sources": []
+   },
+   {
+    "slide": 6,
+    "id": "s6",
+    "status": "unchanged",
+    "title": "局限与下一步",
+    "sources": []
+   }
+  ],
+  "mapping": [
+   {
+    "source": "s1",
+    "kind": "title",
+    "layout": "Title Slide",
+    "fallbacks": []
+   },
+   {
+    "source": "s2",
+    "kind": "text",
+    "layout": "Two Content",
+    "fallbacks": []
+   },
+   {
+    "source": "s3",
+    "kind": "media",
+    "layout": "Title Only",
+    "fallbacks": []
+   },
+   {
+    "source": "s4",
+    "kind": "media",
+    "layout": "Title Only",
+    "fallbacks": []
+   },
+   {
+    "source": "s5",
+    "kind": "media",
+    "layout": "Title Only",
+    "fallbacks": []
+   },
+   {
+    "source": "s6",
+    "kind": "text",
+    "layout": "Title and Content",
+    "fallbacks": []
+   }
+  ],
+  "content_preservation": {
+   "missing_items": 0,
+   "slides_src": 6,
+   "slides_new": 6,
+   "removed_on_purpose": [
+    "s2: sensor depth 0.3 m; 15-minute sampling",
+    "s2: H2O content matters for failure",
+    "s2: Rainfall alone misses events after a wet fortnight. Say the 14-day win"
+   ]
+  }
+ },
+ "compliance_checks": [
+  {
+   "check": "starting_deck_opened",
+   "status": "pass",
+   "detail": "6 slides in the starting deck"
+  },
+  {
+   "check": "untouched_content_identical_to_start",
+   "status": "pass",
+   "detail": "5 untouched slides and 5 untouched shapes (of 5 checked) have the same XML as the starting deck"
+  },
+  {
+   "check": "facts_preserved_or_declared",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "new_numbers_have_a_source",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "required_terms_kept",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "every_edit_has_a_reason",
+   "status": "pass",
+   "detail": "0 edits without a reason"
+  },
+  {
+   "check": "all_requested_ops_applied",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "slide_count_matches_workorder",
+   "status": "pass",
+   "detail": "deck has 6 slides, workorder asks 6"
+  },
+  {
+   "check": "template_inherited_no_new_master",
+   "status": "pass",
+   "detail": "1 masters, layouts used: Title Only, Title Slide, Title and Content, Two Content"
+  },
+  {
+   "check": "pdf_page_count_equals_slides",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "no_text_overflow",
+   "status": "pass",
+   "detail": "0 text boxes could not be matched in the PDF (unverified)"
+  },
+  {
+   "check": "glyphs_visible_in_render",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "pictures_rendered",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "fonts_as_requested",
+   "status": "pass",
+   "detail": "rendered with: Arial-BoldMT, ArialMT, Georgia, STSongti-SC-Regular"
+  },
+  {
+   "check": "changed_slides_have_notes",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "version_history_kept",
+   "status": "pass",
+   "detail": "2 version(s)"
+  },
+  {
+   "check": "template_layouts_really_used",
+   "status": "pass",
+   "detail": "6 of 6 slides use a layout of the target template (Title Only, Title Slide, Title and Content, Two Content)"
+  },
+  {
+   "check": "placeholders_inherited",
+   "status": "pass",
+   "detail": "9 of 10 text shapes are placeholders; 0 placeholder geometry override(s)"
+  },
+  {
+   "check": "no_hardcoded_fonts_or_colours",
+   "status": "substituted",
+   "detail": "4 run(s) with an explicit font, 1 with an explicit colour, 2 with an explicit size (sizes are the fit steps)"
+  },
+  {
+   "check": "batch_consistency",
+   "status": "pass",
+   "detail": ""
+  },
+  {
+   "check": "content_preserved_from_source",
+   "status": "pass",
+   "detail": "0 missing item(s)"
+  },
+  {
+   "check": "export_matches_pptx_text",
+   "status": "pass",
+   "detail": "min share 0.91"
+  }
+ ],
+ "exceptions": [
+  "[content removed on purpose] s2: sensor depth 0.3 m; 15-minute sampling",
+  "[content removed on purpose] s2: H2O content matters for failure",
+  "[content removed on purpose] s2: Rainfall alone misses events after a wet fortnight. Say the 14-day win"
+ ],
+ "_meta": {
+  "tool": "deck-template-adapter",
+  "mode": "adapt",
+  "unfilled_fields": [],
+  "records": {
+   "change_log": "/app/output/change_log.md",
+   "version_history": "/app/output/version_history.json",
+   "diff": "/app/output/diff.md",
+   "claim_source_map": "/app/output/slide_evidence_map.json",
+   "time_plan": "/app/output/time_plan.md",
+   "plan": "/app/output/plan.json",
+   "mapping": "/app/output/mapping.md",
+   "deviations": "/app/output/deviations.md",
+   "inheritance_audit": "/app/output/inheritance_audit.json",
+   "consistency": "/app/output/consistency.md",
+   "content_preservation": "/app/output/content_preservation.md",
+   "export_parity": "/app/output/export_parity.md"
+  },
+  "generated_at": "(example)",
+  "elapsed_s": null
+ },
+ "_example_note": "EXAMPLE result.json of the adaptation example (an invented messy 4:3 deck, a self-made 16:9 template). It is not an organiser case and not a score."
+}

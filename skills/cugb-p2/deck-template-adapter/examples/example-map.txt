@@ -1,0 +1,5 @@
+=== map
+slide: s2
+layout: two
+reason: put the callout text next to the bullets instead of floating over them
+===
