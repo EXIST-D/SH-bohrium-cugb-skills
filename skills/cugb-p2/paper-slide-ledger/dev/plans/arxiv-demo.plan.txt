@@ -68,6 +68,6 @@ transition: To wrap up.
 role: conclusion
 title: Multi-level sensing makes a small CNN a strong detector
 - CNN performs better than STA/LTA and template matching on this dataset @E052.2
-- It can give detection results in real time once trained @E053.3
+- It can give detection results in real time once trained @E052.6
 notes: Close on the single message: use the geometry of the array, not just more data. Mention that the test is one network and one two-month window, so the claim is about this dataset. Invite questions on the training set or the comparison methods.
 === 

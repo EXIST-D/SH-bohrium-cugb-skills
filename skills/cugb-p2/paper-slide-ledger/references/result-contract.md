@@ -15,4 +15,6 @@ Written by `finalize` (and by every `make`), always, even when the run fails. Fi
 | other contract names | mapped by meaning (exceptions / evidence / render / checks / editable...); otherwise `null` and listed in `_meta.unfilled_fields` |
 | `_meta` | tool name, source pdf + sha256, change-log path, evidence-map path, unfilled fields, time |
 
-The evidence map is **read back from the delivered .pptx** (titles, bullets, source line, pictures, notes) and joined to the plan's anchors, so it describes the file, not the intention.
+The evidence map reads back the delivered PPTX and matches titles, bullets, media and complete speaker notes to the plan. Missing content is recorded on the slide's `issues` list. The compact result lists the sources for verified content. Finalization checks the saved PPTX and PDF fingerprints before advertising the exported PDF and PNGs. After an edit to the PPTX, run `render` and `finalize` again.
+
+For typed contracts, PPTX, PDF and evidence-map fields can specify a path string. Preview fields can specify an array of PNG paths. Unknown required fields remain `null`, appear in `_meta.unfilled_fields` and keep the result at `partial`.

@@ -51,7 +51,7 @@ python3 $SK/scripts/pslide.py make                     # build + render + finali
 `prepare` prints: the **raw workorder and case.json** (read them first: they fix slide count, mode, audience, language), the paper's section outline with ids, figures (with a kind hint) and tables, the template's layouts, and the strongest result/limitation sentences.
 
 ## The workflow
-1. **Read the printout of `prepare`.** The workorder wins over everything here: total slide count, audience, duration, mode, language, footer. If it names no slide count, aim at 8-12 slides for a 10-15 minute talk.
+1. **Read the printout of `prepare`.** Follow the workorder for slide count, audience, duration, mode, language and footer. Respect an exact count and stay within any stated maximum. For a one- to three-slide brief, give the main result a page and carry the remaining narrative in anchored speaker notes. If the workorder gives no count, aim at 8-12 slides for a 10-15 minute talk.
 2. **Find the paper's own line**, not its table of contents: the problem (and why it matters), the approach, the 2-4 pieces of evidence that carry the claim, the limits the authors state, the conclusion. Read `cues` first, then `read` the sections they sit in. Read the figure captions you plan to show (`read --fig fig:3`).
 3. **Send the storyline** (`=== story`, 5 lines) so the plan has an explicit spine, then the slides.
 4. **One claim per slide.** The title IS the claim (a sentence with a verb, <= 20 words), 2-4 bullets (<= 26 words each) that support it, one figure *or* one table. Move the rest to notes or a backup slide.
@@ -110,7 +110,7 @@ If the template lacks a layout the fallback is recorded in `result.json` -> `exc
 ## Outputs (`/app/output`)
 `presentation.pptx` (editable), `presentation.pdf`, `preview/slide-NN.png` (real renders), `plan.json`, `slide_evidence_map.json|md` (read back from the .pptx),
 `change_log.md`, `result.json` (every `output_contract` field of `/input/case.json`, plus `case_id`; fields it cannot fill are `null` and listed in `_meta.unfilled_fields`).
-`status`: `success` only if every check passed and a real render exists; `partial` (reasons in `exceptions`: auto-drafted slides left, failed checks, no renderer, wrong slide count);
+`status`: `success` requires a saved deck that matches the plan and an export verified against that same PPTX. `partial` lists remaining draft slides, failed checks, missing or stale exports and other gaps in `exceptions`.
 `failed` (no deck could be built); `cannot_determine` (no readable paper: missing / encrypted / no text even after OCR). Never report success you did not verify.
 
 ## Exceptions you must report instead of hiding

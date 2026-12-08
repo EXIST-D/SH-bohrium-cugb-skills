@@ -6,6 +6,7 @@ Status is 'success' only when every check passed; otherwise 'partial' (or 'faile
 """
 from __future__ import annotations
 
+from collections import Counter
 import datetime
 import hashlib
 import json
@@ -15,6 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from build import notes_text  # noqa: E402
 import evid  # noqa: E402
 import plan as planlib  # noqa: E402
 import paper_chart  # noqa: E402
@@ -30,29 +32,95 @@ def sha(path):
         return None
 
 
-def contract_fields(case):
-    oc = evid_find(case, ["output_contract", "outputContract", "output_schema"]) if case else None
-    fields = []
+def contract_rules(case):
+    contract = evid_find(case, ["output_contract", "outputContract", "output_schema"])
+    if isinstance(contract, dict):
+        properties = contract.get("properties")
+        if isinstance(properties, dict):
+            required = contract.get("required") or []
+            return {name: (properties.get(name), name in required)
+                    for name in dict.fromkeys([*properties, *required])}
+        for key in ("fields", "required", "required_fields"):
+            if isinstance(contract.get(key), (dict, list)):
+                contract = contract[key]
+                break
+    if isinstance(contract, dict) and contract:
+        return {name: (rule, True) for name, rule in contract.items()
+                if name not in {"type", "description", "title", "version", "schema", "$schema"}}
+    if isinstance(contract, list):
+        rules = {}
+        for item in contract:
+            if isinstance(item, str):
+                rules[item] = (None, True)
+            elif isinstance(item, dict):
+                name = item.get("name") or item.get("field") or item.get("key")
+                if isinstance(name, str):
+                    rules[name] = (item, item.get("required") is not False)
+        if rules:
+            return rules
+    return dict.fromkeys(DEFAULT_FIELDS, (None, True))
 
-    def add(x):
-        if isinstance(x, str) and x not in fields:
-            fields.append(x)
-    if isinstance(oc, list):
-        for it in oc:
-            add(it if isinstance(it, str) else (it.get("name") or it.get("field") or it.get("key")) if isinstance(it, dict) else None)
-    elif isinstance(oc, dict):
-        inner = oc.get("fields") or oc.get("required") or oc.get("properties") or oc.get("required_fields")
-        if isinstance(inner, list):
-            for it in inner:
-                add(it if isinstance(it, str) else (it.get("name") or it.get("field")) if isinstance(it, dict) else None)
-        elif isinstance(inner, dict):
-            for k in inner:
-                add(k)
-        else:
-            for k in oc:
-                if k not in ("type", "description", "title", "version", "schema", "$schema"):
-                    add(k)
-    return fields or list(DEFAULT_FIELDS)
+
+def artifact_paths(name, category, value):
+    if category == "editable_source":
+        candidates = [value.get("path")]
+    elif category == "content_map":
+        candidates = [value.get("file")]
+    elif category == "export_artifact":
+        words = set(re.findall(r"[a-z]+", name.lower()))
+        candidates = [] if words & {"png", "pngs", "images", "previews"} else [value.get("pdf")]
+        if "pdf" not in words:
+            candidates.extend(value.get("preview_pngs", []))
+    else:
+        candidates = []
+    return [path for path in candidates if isinstance(path, str) and os.path.isfile(path)]
+
+
+def apply_contract(case, values):
+    aliases = (
+        ("exceptions", {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}),
+        ("content_map", {"evidence", "map", "mapping", "content", "provenance"}),
+        ("export_artifact", {"render", "export", "pdf", "png", "preview"}),
+        ("compliance_checks", {"compliance", "checks", "check", "validation"}),
+        ("editable_source", {"editable", "pptx", "deck", "presentation", "source"}),
+    )
+    json_types = {str: "string", dict: "object", list: "array", int: "integer",
+                  float: "number", bool: "boolean"}
+    result = dict(values)
+    unfilled = []
+    for name, (rule, required) in contract_rules(case).items():
+        words = set(re.findall(r"[a-z]+", name.lower()))
+        category = name if name in values else next((key for key, terms in aliases if words & terms), name)
+        value = values.get(category)
+        kinds = rule.get("type") if isinstance(rule, dict) else rule
+        kinds = [kinds] if isinstance(kinds, str) else (kinds if isinstance(kinds, list) else [])
+        kinds = [kind for kind in kinds if kind in (*json_types.values(), "null")]
+        actual = json_types.get(type(value), "null")
+        fits = actual in kinds or (actual == "integer" and "number" in kinds)
+        if kinds and not fits and isinstance(value, dict):
+            paths = artifact_paths(name, category, value)
+            if paths and "array" in kinds:
+                value, fits = paths, True
+            elif paths and "string" in kinds:
+                value, fits = paths[0], True
+            elif not paths and ("array" in kinds or "string" in kinds) and category in {
+                    "editable_source", "export_artifact", "content_map"}:
+                value = None
+        if name == "exceptions" and value is None:
+            value, fits = values["exceptions"], False
+        if value is None and required:
+            unfilled.append(name)
+            values["exceptions"].append("[output_contract] Required field missing: " + name)
+        elif value is not None and kinds and not fits:
+            unfilled.append(name)
+            values["exceptions"].append("[output_contract] Incompatible field %s (expected %s)" %
+                                         (name, " or ".join(kinds)))
+            value = None
+        if name not in ("case_id", "status", "exceptions") and (value is not None or required):
+            result[name] = value
+    if unfilled and result["status"] == "success":
+        result["status"] = "partial"
+    return result, unfilled
 
 
 def evid_find(obj, names):
@@ -75,10 +143,11 @@ def evid_find(obj, names):
 def readback(pptx_path, expected_charts=None):
     """what the delivered file really contains, per slide"""
     from pptx import Presentation
+    from pptx.enum.shapes import PP_PLACEHOLDER
     prs = Presentation(pptx_path)
     out = []
     for i, sl in enumerate(prs.slides, 1):
-        rec = {"n": i, "title": "", "body": [], "source": "", "pictures": [], "tables": [], "notes": "", "layout": sl.slide_layout.name, "placeholders": 0}
+        rec = {"n": i, "title": "", "body": [], "source": "", "pictures": [], "tables": [], "table_cells": {}, "notes": "", "layout": sl.slide_layout.name, "placeholders": 0}
         expected = (expected_charts or {}).get(i)
         if expected:
             rec["paper_chart"] = dict(expected, verified=False)
@@ -90,6 +159,7 @@ def readback(pptx_path, expected_charts=None):
                 continue
             if getattr(sh, "has_table", False) and sh.has_table:
                 rec["tables"].append(sh.name)
+                rec["table_cells"][sh.name] = [[cell.text for cell in row.cells] for row in sh.table.rows]
                 continue
             if expected and sh.has_chart and sh.name == "Paper chart " + expected["anchor"]:
                 try:
@@ -102,7 +172,7 @@ def readback(pptx_path, expected_charts=None):
             txt = sh.text_frame.text.strip()
             if not txt:
                 continue
-            if sh.is_placeholder and "TITLE" in str(sh.placeholder_format.type).upper():
+            if sh.is_placeholder and sh.placeholder_format.type in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE):
                 rec["title"] = txt
             elif sh.name == "Source line":
                 rec["source"] = txt
@@ -112,7 +182,7 @@ def readback(pptx_path, expected_charts=None):
                 continue
             else:
                 rec["body"] += [p.text.strip() for p in sh.text_frame.paragraphs if p.text.strip()]
-        if sl.has_notes_slide:
+        if sl.has_notes_slide and sl.notes_slide.notes_text_frame is not None:
             rec["notes"] = sl.notes_slide.notes_text_frame.text.strip()
         out.append(rec)
     return out
@@ -128,37 +198,96 @@ def locate(ix, a):
 
 
 def build_map(plan, ix, rb, build_rep):
-    rows = []
+    """Match planned objects to actual PowerPoint content on the corresponding slide."""
     rb_by = {r["n"]: r for r in rb}
-    slides = planlib.order_slides(plan["slides"])
-    for n, s in enumerate(slides, 1):
+    meta = plan.get("meta") or {}
+    rows = []
+    for n, s in enumerate(planlib.order_slides(plan["slides"]), 1):
         got = rb_by.get(n, {})
-        rows.append({"slide": n, "id": s["id"], "role": s["role"], "status": s.get("status", "model"), "title": got.get("title") or s["title"],
-                     "matches_plan": bool(got) and got.get("title", "").strip() == (s["title"] if s["role"] != "title" else got.get("title", "")).strip(),
-                     "bullets": [{"text": b["text"], "evidence": [locate(ix, a) for a in b["anchors"]], "derived": b.get("derived", False)} for b in s["bullets"]],
-                     "figure": ({"anchor": s["figure"]["anchor"], "kind": s["figure"].get("kind"), **locate(ix, s["figure"]["anchor"])} if s.get("figure") else None),
-                     "table": ({"anchor": s["table"]["anchor"], **locate(ix, s["table"]["anchor"])} if s.get("table") else None),
-                     "source_line": got.get("source", ""), "pictures_in_file": got.get("pictures", []), "tables_in_file": got.get("tables", []),
-                     "notes_in_file": bool(got.get("notes")), "layout": got.get("layout"), "issues": []})
+        title = (meta.get("title") or ix.ev.get("title") or s["title"]) if s["role"] == "title" else s["title"]
+        issues = []
+        if not got:
+            issues.append("slide is missing")
+        elif got["title"].strip() != title.strip():
+            issues.append("slide title differs from the plan")
+        available = Counter(got.get("body", []))
+        bullets = []
+        for b in s["bullets"]:
+            text = b["text"].strip()
+            present = bool(text and available[text])
+            if present:
+                available[text] -= 1
+            elif text:
+                issues.append("bullet absent from PPTX: " + text)
+            bullets.append({"text": b["text"], "in_file": present, "evidence": [locate(ix, a) for a in b["anchors"]],
+                            "derived": b.get("derived", False)})
+        expected_media = s.get("figure") or s.get("table")
+        media_found = None
+        if expected_media:
+            anchor = expected_media["anchor"]
+            if s.get("figure"):
+                media_found = "Figure " + anchor in got.get("pictures", [])
+            elif expected_media.get("mode") == "chart":
+                media_found = (got.get("paper_chart") or {}).get("verified", False)
+            else:
+                name = "Table " + anchor
+                cells = got.get("table_cells", {}).get(name)
+                if cells is None:
+                    media_found = expected_media.get("mode") != "native" and name in got.get("pictures", [])
+                else:
+                    source = (ix.tabs.get(anchor) or {}).get("rows") or []
+                    expected = [[str(cell).strip() if cell is not None else "" for cell in row] for row in source[:9]]
+                    width = max((len(row) for row in expected), default=0)
+                    expected = [row + [""] * (width - len(row)) for row in expected]
+                    media_found = bool(expected and [[cell.strip() for cell in row] for row in cells] == expected)
+            if not media_found:
+                issues.append("requested media absent or altered: " + anchor)
+        speaker_notes = got.get("notes", "")
+        expected_notes = notes_text(ix, s)
+        notes_match = speaker_notes.split() == expected_notes.split()
+        if not notes_match:
+            issues.append("speaker notes differ from the plan")
+        row = {"slide": n, "id": s["id"], "role": s["role"], "status": s.get("status", "model"),
+               "title": got.get("title", ""), "matches_plan": not issues,
+               "bullets": bullets,
+               "notes_evidence": [locate(ix, a) for a in s.get("source_extra", [])] if notes_match and speaker_notes else [],
+               "figure": ({**locate(ix, s["figure"]["anchor"]), "kind": s["figure"].get("kind"), "in_file": media_found} if s.get("figure") else None),
+               "table": ({**locate(ix, s["table"]["anchor"]), "in_file": media_found} if s.get("table") else None),
+               "source_line": got.get("source", ""), "pictures_in_file": got.get("pictures", []),
+               "tables_in_file": got.get("tables", []), "notes_in_file": bool(speaker_notes),
+               "layout": got.get("layout"), "issues": issues}
         if "paper_chart" in got:
-            rows[-1]["paper_chart"] = got["paper_chart"]
+            row["paper_chart"] = got["paper_chart"]
+        rows.append(row)
     return rows
 
 
 def md_map(rows):
     out = ["# Slide-level evidence map (generated from the delivered .pptx)", "", "| # | role | slide title | evidence (page) | figure/table | status |", "|-|-|-|-|-|-|"]
     for r in rows:
-        ev = []
-        for b in r["bullets"]:
-            for e in b["evidence"]:
-                if e.get("found"):
-                    ev.append("%s p.%s" % (e["anchor"], e.get("page")))
+        ev = ["%s p.%s" % (e["anchor"], e.get("page")) for e in verified_evidence(r)]
         fig = (r["figure"] or r["table"] or {})
-        out.append("| %d | %s | %s | %s | %s | %s |" % (r["slide"], r["role"], r["title"].replace("|", "/")[:70], "; ".join(dict.fromkeys(ev))[:90], ("%s (%s) p.%s" % (fig.get("anchor"), fig.get("kind", "table"), fig.get("page"))) if fig else "-", r["status"]))
+        out.append("| %d | %s | %s | %s | %s | %s |" % (r["slide"], r["role"], r["title"].replace("|", "/")[:70], "; ".join(dict.fromkeys(ev))[:90], ("%s (%s) p.%s" % (fig.get("anchor"), fig.get("kind", "table"), fig.get("page"))) if fig and fig.get("in_file") else "-", r["status"] if r["matches_plan"] else "needs review"))
     return "\n".join(out) + "\n"
 
 
-def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, auto_ids, rb):
+def verified_evidence(row):
+    citations = [e for bullet in row["bullets"] if bullet["in_file"] for e in bullet["evidence"]]
+    return [citation for citation in citations + row["notes_evidence"] if citation.get("found")]
+
+
+def content_summary(rows):
+    slides = []
+    for row in rows:
+        media = row["figure"] or row["table"] or {}
+        info = {key: row[key] for key in ("slide", "role", "title", "source_line")}
+        info["evidence"] = sorted({"%s (p.%s)" % (item["anchor"], item.get("page")) for item in verified_evidence(row)})
+        info["figure_or_table"] = media["anchor"] if media.get("in_file") else None
+        slides.append(info)
+    return slides
+
+
+def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, auto_ids, rb, n_main):
     def has(code, src):
         return [i for i in src if i["code"] == code]
     pi = plan_issues
@@ -166,8 +295,8 @@ def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, au
 
     def add(name, status, detail=""):
         out.append({"check": name, "status": status, "detail": detail})
-    total = (constraints or {}).get("total_slides")
-    add("slide_count_matches_workorder", "pass" if total and n_slides == total else ("unverified" if not total else "fail"), "deck has %d slides%s" % (n_slides, (", workorder asks %s" % total) if total else ", no slide count found in the workorder"))
+    count_ok, detail = planlib.slide_count_check(n_slides, n_main, constraints)
+    add("slide_count_matches_workorder", "pass" if count_ok is True else ("fail" if count_ok is False else "unverified"), detail)
     err_codes = {}
     for i in pi:
         if i["level"] == "error":
@@ -179,12 +308,15 @@ def checks_summary(plan_issues, render_rep, build_rep, constraints, n_slides, au
         add(name, "fail" if hit else "pass", "; ".join("%s on %s" % (c, ",".join(str(x) for x in s)) for c, s in hit))
     add("uses_template_layouts_and_theme", "pass" if build_rep and build_rep.get("layout_use") else "unverified", "layouts used: %s" % json.dumps((build_rep or {}).get("layout_use"), ensure_ascii=False))
     if render_rep and render_rep.get("ok", True) and render_rep.get("pages"):
+        add("render_matches_saved_deck", "pass", "PPTX and PDF fingerprints match the verified export")
         add("pdf_page_count_equals_slides", "pass" if not has("PAGE_COUNT", render_rep["issues"]) else "fail")
         add("no_text_overflow", "pass" if not (has("OVERFLOW", render_rep["issues"]) or has("OFF_PAGE", render_rep["issues"])) else "fail", "%d text boxes could not be matched in the PDF (unverified)" % render_rep.get("unverified_boxes", 0))
         add("glyphs_visible_in_render", "pass" if not has("GLYPH_BLANK", render_rep["issues"]) else "fail")
         add("pictures_rendered", "pass" if not has("PICTURE_MISSING", render_rep["issues"]) else "fail")
         add("fonts_as_requested", "pass" if not has("FONT_SUBSTITUTED", render_rep["issues"]) else "substituted", "rendered with: %s" % ", ".join(render_rep.get("fonts_rendered", [])[:6]))
     else:
+        if (render_rep or {}).get("stale"):
+            add("render_matches_saved_deck", "fail", render_rep["error"])
         add("render_preview", "unverified", (render_rep or {}).get("error", "no render was run"))
     add("no_auto_drafted_slides", "pass" if not auto_ids else "fail", ("auto-drafted: " + ", ".join(auto_ids)) if auto_ids else "")
     bad_back = [r["n"] for r in rb if not r["notes"]]
@@ -212,16 +344,29 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
         fh.write(md_map(rows))
     with open(os.path.join(out_dir, "plan.json"), "w", encoding="utf-8") as fh:
         json.dump({k: v for k, v in plan.items()}, fh, ensure_ascii=False, indent=1, default=lambda o: sorted(o) if isinstance(o, set) else str(o))
+    render_rep = dict(render_rep or {})
+    if render_rep.get("ok") and render_rep.get("pages"):
+        deck_sha = sha(pptx_path)
+        pdf_sha = sha(render_rep.get("pdf"))
+        if not deck_sha or not pdf_sha or deck_sha != render_rep.get("pptx_sha256") or pdf_sha != render_rep.get("pdf_sha256"):
+            render_rep.update(ok=False, pages=0, pdf=None, issues=[], stale=True,
+                              error="The current PPTX and PDF do not match the verified render. Run render again.")
     auto_ids = [s["id"] for s in plan["slides"] if s.get("status") == "auto"]
     n = len(plan["slides"])
-    checks = checks_summary(plan_issues, render_rep, build_rep, constraints, n, auto_ids, rb)
+    n_main = sum(s["role"] != "backup" for s in plan["slides"])
+    checks = checks_summary(plan_issues, render_rep, build_rep, constraints, n, auto_ids, rb, n_main)
     invalid_sources = [i for i in plan_issues if i["code"] == "CHART_SOURCE"]
     if expected_charts or invalid_sources:
         verified = {r["n"] for r in rb if (r.get("paper_chart") or {}).get("verified")}
         checks.append({"check": "paper_chart_cells_match_saved_chart_and_workbook",
                        "status": "pass" if verified == set(expected_charts) and not invalid_sources else "fail",
                        "detail": "Verified slides %s; invalid source requests %d." % (sorted(verified), len(invalid_sources))})
-    exceptions = []
+    mismatches = [row for row in rows if not row["matches_plan"]]
+    checks.append({"check": "saved_deck_matches_plan",
+                   "status": "pass" if have and len(rb) == n and not mismatches else ("fail" if have else "unverified"),
+                   "detail": ("; ".join("slide %d: %s" % (row["slide"], ", ".join(row["issues"])) for row in mismatches[:4])
+                              or "%d planned slides / %d PowerPoint slides" % (n, len(rb)))})
+    exceptions = ["[readback] slide %d: %s" % (row["slide"], "; ".join(row["issues"])) for row in mismatches]
     for i in plan_issues:
         if i["level"] in ("error", "warn"):
             exceptions.append("[%s] %s%s: %s" % (i["level"], i["code"], (" slide " + str(i["slide"])) if i.get("slide") else "", i["msg"]))
@@ -251,7 +396,9 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
         exceptions.append("[pdf] parser warning: %s" % (x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)[:160]))
     for x in ev.get("unparsed", [])[:5]:
         exceptions.append("[pdf] unparsed region: %s" % (x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)[:160]))
-    hard_fail = any(c["status"] == "fail" for c in checks)
+    hard_fail = (any(c["status"] == "fail" for c in checks)
+                 or any(issue["level"] == "error" for issue in plan_issues)
+                 or any(issue["level"] == "error" for issue in (render_rep or {}).get("issues", [])))
     if not parse_ok:
         status = "cannot_determine"
     elif not have:
@@ -268,33 +415,16 @@ def finalize(plan, ev, ix, constraints, case, pptx_path, render_rep, build_rep, 
         "case_id": case_id,
         "status": status,
         "editable_source": {"path": pptx_path if have else None, "format": "pptx", "plan": os.path.join(out_dir, "plan.json"), "slides": n, "template": (build_rep or {}).get("template"), "sha256": sha(pptx_path) if have else None},
-        "export_artifact": {"pdf": pdf, "preview_png_dir": os.path.join(out_dir, "preview") if render_rep and render_rep.get("pages") else None, "pages": (render_rep or {}).get("pages"), "renderer": (render_rep or {}).get("version"),
+        "export_artifact": {"pdf": pdf, "preview_png_dir": os.path.join(out_dir, "preview") if pdf else None,
+                            "preview_pngs": [slide["png"] for slide in render_rep.get("slides", [])] if pdf else [],
+                            "pages": (render_rep or {}).get("pages"), "renderer": (render_rep or {}).get("version"),
                             "fonts_rendered": (render_rep or {}).get("fonts_rendered"), "fonts_requested": (render_rep or {}).get("fonts_requested"), "rendered": bool(render_rep and render_rep.get("pages"))},
-        "content_map": {"file": mp, "markdown": os.path.join(out_dir, "slide_evidence_map.md"), "slides": [{"slide": r["slide"], "role": r["role"], "title": r["title"], "evidence": sorted({"%s (p.%s)" % (e["anchor"], e.get("page")) for b in r["bullets"] for e in b["evidence"] if e.get("found")}),
-                                                                                                          "figure_or_table": (r["figure"] or r["table"] or {}).get("anchor"), "source_line": r["source_line"]} for r in rows]},
+        "content_map": {"file": mp, "markdown": os.path.join(out_dir, "slide_evidence_map.md"), "slides": content_summary(rows)},
         "compliance_checks": checks,
         "exceptions": exceptions,
     }
-    fields = contract_fields(case)
-    res, unfilled = {}, []
-    for f in fields:
-        if f in values:
-            res[f] = values[f]
-            continue
-        w = set(re.split(r"[^a-z]+", f.lower()))
-        if w & {"exception", "exceptions", "limits", "limitation", "uncertainty", "warnings", "issues"}:
-            res[f] = values["exceptions"]
-        elif w & {"evidence", "map", "mapping", "content", "provenance"}:
-            res[f] = values["content_map"]
-        elif w & {"render", "export", "pdf", "preview"}:
-            res[f] = values["export_artifact"]
-        elif w & {"compliance", "checks", "check", "validation"}:
-            res[f] = values["compliance_checks"]
-        elif w & {"editable", "pptx", "deck", "presentation", "source"}:
-            res[f] = values["editable_source"]
-        else:
-            res[f], _ = None, unfilled.append(f)
-    res.setdefault("case_id", case_id)
+    res, unfilled = apply_contract(case, values)
+    status = res["status"]
     res["_meta"] = {"tool": "paper-slide-ledger", "source": source, "unfilled_fields": unfilled, "change_log": os.path.join(out_dir, "change_log.md"), "evidence_map": mp,
                     "generated_at": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "elapsed_s": (state or {}).get("elapsed_s")}
     with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as fh:

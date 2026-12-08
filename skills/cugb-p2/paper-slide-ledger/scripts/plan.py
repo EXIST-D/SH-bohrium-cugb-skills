@@ -311,6 +311,21 @@ def limits_from(constraints):
     return lim
 
 
+def slide_count_check(total, main, constraints):
+    """Evaluate the supplied limit or fixed count against the slide roles."""
+    constraints = constraints or {}
+    target = constraints.get("total_slides")
+    actual = "%d slides (%d main + %d backup)" % (total, main, total - main)
+    if not target:
+        return None, actual + ". No slide count found in the workorder."
+    scope = constraints.get("slide_count_scope", "all")
+    counted = main if scope == "main" else total
+    description = "main slides" if scope == "main" else "slides"
+    if constraints.get("slide_count_is_max"):
+        return counted <= target, "%s. Workorder allows up to %d %s." % (actual, target, description)
+    return counted == target or (scope == "either" and main == target), "%s. Workorder asks for %d %s." % (actual, target, description)
+
+
 def check_plan(plan, ix, constraints, limits):
     """plan-level checks: required roles, slide count, duplicates, coverage of the paper's main evidence."""
     issues = []
@@ -319,16 +334,20 @@ def check_plan(plan, ix, constraints, limits):
         issues.append({"slide": slide, "level": level, "code": code, "msg": msg})
     slides = plan["slides"]
     total = (constraints or {}).get("total_slides")
-    n_main = [x for x in slides if x["role"] != "backup"]
-    if total and len([x for x in slides if x["role"] != "backup"]) != total and len(slides) != total:
-        add("error", "SLIDE_COUNT", "workorder asks for %s slides, the plan has %d (%d main + %d backup)" % (total, len(slides), len(n_main), len(slides) - len(n_main)))
+    n_main = sum(x["role"] != "backup" for x in slides)
+    count_ok, detail = slide_count_check(len(slides), n_main, constraints)
+    if count_ok is False:
+        add("error", "SLIDE_COUNT", detail)
     roles = [x["role"] for x in slides]
     need = ["problem", "method", "result", "conclusion"] + (["limitation"] if not total or total >= 6 else [])
-    for r in need:
-        if r not in roles and not (r == "problem" and "context" in roles):
-            add("error", "MISSING_ROLE", "no '%s' slide: a talk about a paper needs problem, method, result, limitation and conclusion pages" % r)
-    if "limitation" in need and "limitation" not in roles:
-        pass
+    if total and total < len(need):
+        # Compact decks can cover multiple parts of the story on one page or in its notes.
+        if not set(roles).intersection((*MAIN_ROLES, "context")):
+            add("error", "MISSING_ROLE", "a compact deck needs at least one slide about the research")
+    else:
+        for r in need:
+            if r not in roles and not (r == "problem" and "context" in roles):
+                add("error", "MISSING_ROLE", "no '%s' slide: cover the complete research story" % r)
     ordered = order_slides(slides)
     for k, x in enumerate(ordered[:-1]):
         if x["role"] in MAIN_ROLES and not (x.get("transition") or "").strip():
