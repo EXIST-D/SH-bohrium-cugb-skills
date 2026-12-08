@@ -1,0 +1,9 @@
+=== node zz
+label: Zzzq9 valve
+kind: device
+source: @E002.1
+=== edge zze
+from: zz
+to: chamber
+type: flows
+source: @E002.1

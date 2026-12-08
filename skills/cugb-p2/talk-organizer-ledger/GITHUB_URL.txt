@@ -1,2 +1,1 @@
-https://github.com/EXIST-D/SH-talk-organizer-ledger
-SKILL.md
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p2/talk-organizer-ledger

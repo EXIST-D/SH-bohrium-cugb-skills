@@ -1,2 +1,1 @@
-https://github.com/EXIST-D/SH-nanopub-claim-builder
-SKILL.md
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p1/nanopub-claim-builder

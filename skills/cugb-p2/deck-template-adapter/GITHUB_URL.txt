@@ -1,2 +1,1 @@
-https://github.com/EXIST-D/SH-deck-template-adapter
-SKILL.md
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p2/deck-template-adapter

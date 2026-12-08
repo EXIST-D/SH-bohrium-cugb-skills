@@ -1,2 +1,1 @@
-https://github.com/EXIST-D/SH-citation-ledger
-SKILL.md
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p1/citation-ledger

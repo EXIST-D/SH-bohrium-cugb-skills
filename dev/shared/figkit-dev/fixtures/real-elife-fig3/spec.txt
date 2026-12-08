@@ -1,0 +1,20 @@
+=== figure
+kind: schematic
+title: Where fear-acquisition events activate the brain (behind Figure 3)
+=== graph
+group ev | Event contrasts during acquisition | container
+group cb | Cerebellum | container
+group cx | Cerebrum | container
+in ev: CS+, omission of the US
+in cb: lateral cerebellar hemispheres, lobules VI and Crus I, cerebellar nuclei, vermis
+in cx: insula
+CS+ -> lateral cerebellar hemispheres : higher than CS- @E035.1
+CS+ -> lobules VI and Crus I @E035.1 @E035.2 !ack E035.2 continues the CS+ > CS- result of E035.1
+omission of the US -> lateral cerebellar hemispheres @E039.1
+omission of the US -> vermis @E039.1
+omission of the US -> cerebellar nuclei @E039.1 @E039.5 !ack activation extended into the nuclei (E039.5)
+CS+ -> insula : anterior parts @E062.1
+omission of the US -> insula : anterior parts @E064.1
+=== graph
+node lch | lateral cerebellar hemispheres | process | cb | alias: cerebellar hemispheres
+omission of the US -> lch @E039.1

@@ -1,1 +1,1 @@
-https://github.com/EXIST-D/SH-sci-chart-ledger
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p2/sci-chart-ledger

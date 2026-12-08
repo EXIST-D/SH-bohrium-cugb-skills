@@ -1,1 +1,1 @@
-https://github.com/EXIST-D/SH-apparatus-route-ledger/tree/main
+https://github.com/EXIST-D/SH-bohrium-cugb-skills/tree/main/skills/cugb-p2/apparatus-route-ledger

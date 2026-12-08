@@ -8,3 +8,4 @@ __pycache__/
 .claude-sessions-LOCAL-ONLY/
 *.raw-LOCAL-ONLY.jsonl
 .DS_Store
+/.build/

@@ -1,0 +1,13 @@
+{
+ "case_id": "EX-APPARATUS",
+ "kind": "example-fictional-NOT-A-CASE",
+ "output_contract": [
+  "case_id",
+  "status",
+  "editable_source",
+  "export_artifact",
+  "content_map",
+  "compliance_checks",
+  "exceptions"
+ ]
+}

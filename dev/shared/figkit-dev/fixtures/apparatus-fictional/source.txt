@@ -1,0 +1,7 @@
+Fictional example for tests only (not a real paper).
+
+Nitrogen carrier gas from a gas cylinder passes through a mass flow controller (MFC) at 50 mL/min into a quartz sample chamber. The chamber is heated to 450 °C by a tube furnace and the temperature is monitored by a thermocouple. The outlet gas flows through a cold trap and is then analysed by a quadrupole mass spectrometer. The ion signal is recorded by a data-logging PC every 2 s.
+
+Samples were first dried at 60 °C for 12 h, then ground and sieved to 200 µm. The sieved powder was weighed (5 mg) and loaded into the chamber. After the run, the residue was weighed again and the mass loss was calculated.
+
+Carrier gas flows from the gas cylinder to the mass flow controller. Carrier gas flows from the mass flow controller to the sample chamber. Outlet gas flows from the chamber to the cold trap. Outlet gas flows from the cold trap to the mass spectrometer. The data-logging PC receives the ion signal from the mass spectrometer. The tube furnace transfers heat to the sample chamber.

@@ -1,0 +1,5 @@
+Fictional example for tests only (not a real paper).
+
+The monitoring platform consists of an edge layer and a cloud layer. The edge layer contains temperature sensors and a gateway. The cloud layer contains a time-series database and an analytics service.
+
+Temperature sensors send readings to the gateway. The gateway uploads the readings to the time-series database. The analytics service reads the time-series database and sends alerts to the operator.

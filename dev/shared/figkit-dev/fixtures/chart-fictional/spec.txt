@@ -1,0 +1,22 @@
+=== figure
+kind: chart
+columns: 2
+chart_size: 440x340
+width_mm: 180
+=== chart a
+type: bar
+data: D:viability
+x: Compound
+y: Viability
+series: Cell line
+error: SD
+error_kind: sd
+sig: Sig
+title: Viability (fictional)
+=== chart b
+type: line
+data: D:growth
+x: Time
+y: OD600
+series: Strain
+title: Growth (fictional)
