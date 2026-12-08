@@ -1,6 +1,6 @@
 # 维护统一 Skills 仓库
 
-GitHub 上的 `EXIST-D/SH-bohrium-cugb-skills` 是 19 个 Skill 的统一维护入口。原 19 个仓库保留作提交历史和赛时来源追溯。
+GitHub 上的 `EXIST-D/SH-bohrium-cugb-skills` 是 19 个 Skill 的统一维护入口。各 Skill 的原始提交可从总目录查阅。发布标签以 legacy/<原仓库名>/<版本> 保存在本仓库。
 
 ## 修改一道题
 
