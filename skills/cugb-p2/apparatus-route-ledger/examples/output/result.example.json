@@ -1,0 +1,371 @@
+{
+ "case_id": "EX-APPARATUS",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-groups",
+   "layer-edges",
+   "layer-nodes",
+   "layer-title",
+   "layer-legend"
+  ],
+  "sha256": "584c85ea5bc0bcd48cc46be5683c7e6634105a9fd852164acbb8e8ed125befb4",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   2126,
+   549
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "arial.ttf",
+   "arialbd.ttf"
+  ],
+  "min_text_pt_at_print_width": 6.1,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": null,
+  "entities": [
+   {
+    "id": "cyl",
+    "label": "Nitrogen gas cylinder",
+    "kind": "device",
+    "group": "gas",
+    "sources": [
+     "E002.1",
+     "E004.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "mfc",
+    "label": "Mass flow controller (50 mL/min)",
+    "kind": "device",
+    "group": "gas",
+    "sources": [
+     "E002.1",
+     "E004.1",
+     "E004.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "chamber",
+    "label": "Quartz sample chamber",
+    "kind": "device",
+    "group": "furnace",
+    "sources": [
+     "E002.1",
+     "E002.2",
+     "E004.6",
+     "E004.2",
+     "E004.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "tc",
+    "label": "Thermocouple",
+    "kind": "device",
+    "group": "furnace",
+    "sources": [
+     "E002.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "trap",
+    "label": "Cold trap",
+    "kind": "device",
+    "group": null,
+    "sources": [
+     "E002.3",
+     "E004.3",
+     "E004.4"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "ms",
+    "label": "Quadrupole mass spectrometer",
+    "kind": "device",
+    "group": null,
+    "sources": [
+     "E002.3",
+     "E004.4",
+     "E004.5"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "pc",
+    "label": "Data-logging PC (every 2 s)",
+    "kind": "device",
+    "group": null,
+    "sources": [
+     "E002.4",
+     "E004.5"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "heater",
+    "label": "Tube furnace",
+    "kind": "device",
+    "group": "furnace",
+    "sources": [
+     "E004.6"
+    ],
+    "rendered": true
+   }
+  ],
+  "relations": [
+   {
+    "id": "e_heater_chamber",
+    "from": "heater",
+    "to": "chamber",
+    "type": "energy_flow",
+    "confidence": null,
+    "sources": [
+     "E004.6"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_cyl_mfc",
+    "from": "cyl",
+    "to": "mfc",
+    "type": "material_flow",
+    "confidence": null,
+    "sources": [
+     "E004.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_mfc_chamber",
+    "from": "mfc",
+    "to": "chamber",
+    "type": "material_flow",
+    "confidence": null,
+    "sources": [
+     "E004.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_chamber_trap",
+    "from": "chamber",
+    "to": "trap",
+    "type": "material_flow",
+    "confidence": null,
+    "sources": [
+     "E004.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_trap_ms",
+    "from": "trap",
+    "to": "ms",
+    "type": "material_flow",
+    "confidence": null,
+    "sources": [
+     "E004.4"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_ms_pc",
+    "from": "ms",
+    "to": "pc",
+    "type": "signal_flow",
+    "confidence": null,
+    "sources": [
+     "E004.5"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_tc_chamber",
+    "from": "tc",
+    "to": "chamber",
+    "type": "association",
+    "confidence": null,
+    "sources": [
+     "E002.2"
+    ],
+    "rendered": true
+   }
+  ],
+  "charts": [],
+  "panels": [],
+  "figure_kind": "apparatus",
+  "mode": "draw",
+  "stream_register": "/app/output/stream_register.csv",
+  "stream_states": "/app/output/stream_states.csv",
+  "connection_ports": "/app/output/connection_ports.csv"
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "5 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[2126, 549] px at 300 dpi, ink 16.5%, min text 6.1 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [510.2, 131.7] pt, fonts embedded: arial.ttf, arialbd.ttf, 23/23 labels selectable"
+  }
+ ],
+ "exceptions": [],
+ "_meta": {
+  "tool": "apparatus-route-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-12-04T11:51:54Z",
+  "elapsed_s": 4,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     2126,
+     549
+    ],
+    "ink_fraction": 0.165,
+    "ink_bbox": [
+     18,
+     18,
+     2108,
+     525
+    ],
+    "color_bins": 44,
+    "min_text_pt_at_print": 6.1
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     510.2,
+     131.7
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "arial.ttf",
+      "arialbd.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Regular"
+     ]
+    },
+    "labels": 23,
+    "labels_not_found_as_text": 0,
+    "vector_drawings": 40
+   },
+   "svg": {
+    "text_elements": 30,
+    "layers": [
+     "layer-groups",
+     "layer-edges",
+     "layer-nodes",
+     "layer-title",
+     "layer-legend"
+    ],
+    "ids": 116,
+    "duplicate_ids": [],
+    "data_src": 15
+   },
+   "fonts": {
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "apparatus",
+  "source": [
+    "The Tank supplies water to the Basin.",
+    "The Display receives readings from the Sensor.",
+    "The Lamp delivers light to the Probe.",
+    "泵站将液体送入水槽。",
+    "The Sensor is sampled every 5 s and has a mass of 20 mg.",
+    "Tank supplies water to Basin and Sensor sends data to Display.",
+    "Tank does not supply water to Basin."
+  ],
+  "checks": [
+    ["water", "Tank", "material_flow", "Basin", 1, "", ""],
+    ["wrong_medium", "Tank", "signal_flow", "Basin", 1, "", "STREAM_UNVERIFIED"],
+    ["signal", "Sensor", "signal_flow", "Display", 2, "", ""],
+    ["reversed", "Display", "signal_flow", "Sensor", 2, "", "STREAM_REVERSED"],
+    ["light", "Lamp", "energy_flow", "Probe", 3, "", ""],
+    ["liquid", "泵站", "material_flow", "水槽", 4, "", ""],
+    ["spliced_medium", "Tank", "signal_flow", "Basin", 6, "", "STREAM_UNVERIFIED"],
+    ["no_transfer", "Tank", "material_flow", "Basin", 7, "", "STREAM_INACTIVE"]
+  ],
+  "conditions": [
+    ["supported", "Sensor (5 s)", ""],
+    ["swapped", "Sensor (5 mg)", "CONDITION_UNIT_MISMATCH"]
+  ]
+}

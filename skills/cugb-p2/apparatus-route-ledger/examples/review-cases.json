@@ -1,0 +1,33 @@
+{
+  "kind": "apparatus",
+  "source": [
+    "The Tank supplies water to the Basin.",
+    "The Display receives readings from the Sensor.",
+    "The Lamp delivers light to the Probe.",
+    "泵站将液体送入水槽。",
+    "The Sensor is sampled every 5 s and has a mass of 20 mg.",
+    "Tank supplies water to Basin and Sensor sends data to Display.",
+    "Tank does not supply water to Basin.",
+    "甲泵向乙槽输送液体。",
+    "甲槽从乙泵接收液体。",
+    "甲泵向乙槽旁的监视单元输送液体。"
+  ],
+  "checks": [
+    ["water", "Tank", "material_flow", "Basin", 1, "", ""],
+    ["wrong_medium", "Tank", "signal_flow", "Basin", 1, "", "STREAM_UNVERIFIED"],
+    ["signal", "Sensor", "signal_flow", "Display", 2, "", ""],
+    ["reversed", "Display", "signal_flow", "Sensor", 2, "", "STREAM_REVERSED"],
+    ["light", "Lamp", "energy_flow", "Probe", 3, "", ""],
+    ["liquid", "泵站", "material_flow", "水槽", 4, "", ""],
+    ["spliced_medium", "Tank", "signal_flow", "Basin", 6, "", "STREAM_UNVERIFIED"],
+    ["no_transfer", "Tank", "material_flow", "Basin", 7, "", "STREAM_INACTIVE"],
+    ["zh_destination_first", "甲泵", "material_flow", "乙槽", 8, "", ""],
+    ["zh_received", "乙泵", "material_flow", "甲槽", 9, "", ""],
+    ["zh_reversed", "甲槽", "material_flow", "乙泵", 9, "", "STREAM_REVERSED"],
+    ["zh_nearby", "甲泵", "material_flow", "乙槽", 10, "", "STREAM_UNVERIFIED"]
+  ],
+  "conditions": [
+    ["supported", "Sensor (5 s)", ""],
+    ["swapped", "Sensor (5 mg)", "CONDITION_UNIT_MISMATCH"]
+  ]
+}

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="180mm" height="46.4437mm" viewBox="0 0 1432.6383 369.6500" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" xml:lang="en">
+  <title>Fictional thermal analysis set-up (test)</title>
+  <desc></desc>
+  <rect id="background" x="0" y="0" width="1432" height="369" fill="#ffffff"/>
+  <g id="layer-groups" inkscape:groupmode="layer" inkscape:label="groups">
+    <g id="group-gas" data-label="Gas supply" data-role="group">
+      <rect id="group-gas-box" x="18.00" y="92.20" width="368.80" height="157.25" rx="10.00" fill="none" stroke="#8FA3BF" stroke-width="1.4" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="group-gas-label" data-label="Gas supply">
+        <text id="group-gas-label-r0" x="28.00" y="109.20" font-size="17.00" font-weight="bold" fill="#35506B" xml:space="preserve">Gas supply</text>
+      </g>
+    </g>
+    <g id="group-furnace" data-label="Heated zone (450 °C)" data-role="group">
+      <rect id="group-furnace-box" x="456.80" y="64.00" width="383.64" height="213.65" rx="10.00" fill="none" stroke="#8FA3BF" stroke-width="1.4" stroke-dasharray="7 5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="group-furnace-label" data-label="Heated zone (450 °C)">
+        <text id="group-furnace-label-r0" x="466.80" y="81.00" font-size="17.00" font-weight="bold" fill="#35506B" xml:space="preserve">Heated zone (450 °C)</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-edges" inkscape:groupmode="layer" inkscape:label="edges">
+    <g id="edge-e_heater_chamber" data-label="heater energy_flow chamber" data-src="E004.6" data-role="edge">
+      <line id="edge-e_heater_chamber-line" x1="614.04" y1="182.82" x2="652.00" y2="140.74" stroke="#924500" stroke-width="2.4" stroke-dasharray="10 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_heater_chamber-head" points="660.04,131.83 655.34,143.76 648.66,137.73" fill="#924500" stroke="none"/>
+    </g>
+    <g id="edge-e_cyl_mfc" data-label="cyl material_flow mfc" data-src="E004.1" data-role="edge">
+      <line id="edge-e_cyl_mfc-line" x1="182.65" y1="182.82" x2="216.65" y2="182.82" stroke="#005C56" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_cyl_mfc-head" points="228.65,182.82 216.65,187.32 216.65,178.32" fill="#005C56" stroke="none"/>
+    </g>
+    <g id="edge-e_mfc_chamber" data-label="mfc material_flow chamber" data-src="E004.2" data-role="edge">
+      <polyline id="edge-e_mfc_chamber-line" points="364.80,182.82 378.80,182.82 378.80,257.45 646.04,257.45 646.04,153.67 648.04,153.67" fill="none" stroke="#005C56" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_mfc_chamber-head" points="660.04,153.67 648.04,158.17 648.04,149.17" fill="#005C56" stroke="none"/>
+    </g>
+    <g id="edge-e_chamber_trap" data-label="chamber material_flow trap" data-src="E004.3" data-role="edge">
+      <line id="edge-e_chamber_trap-line" x1="818.44" y1="142.75" x2="876.10" y2="176.73" stroke="#005C56" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_chamber_trap-head" points="886.44,182.82 873.82,180.61 878.38,172.86" fill="#005C56" stroke="none"/>
+    </g>
+    <g id="edge-e_trap_ms" data-label="trap material_flow ms" data-src="E004.4" data-role="edge">
+      <line id="edge-e_trap_ms-line" x1="998.59" y1="182.82" x2="1032.59" y2="182.82" stroke="#005C56" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_trap_ms-head" points="1044.59,182.82 1032.59,187.32 1032.59,178.32" fill="#005C56" stroke="none"/>
+    </g>
+    <g id="edge-e_ms_pc" data-label="ms signal_flow pc" data-src="E004.5" data-role="edge">
+      <line id="edge-e_ms_pc-line" x1="1190.24" y1="182.82" x2="1224.24" y2="182.82" stroke="#433880" stroke-width="2.0" stroke-dasharray="2 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="edge-e_ms_pc-head" points="1236.24,182.82 1224.24,187.32 1224.24,178.32" fill="#433880" stroke="none"/>
+    </g>
+    <g id="edge-e_tc_chamber" data-label="tc association chamber" data-src="E002.2" data-role="edge">
+      <line id="edge-e_tc_chamber-line" x1="739.24" y1="213.90" x2="739.24" y2="175.50" stroke="#777777" stroke-width="1.6" stroke-dasharray="2 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect id="edge-e_tc_chamber-label-bg" x="748.24" y="184.07" width="71.50" height="21.25" rx="0.00" fill="#ffffff" stroke="none" opacity="0.85"/>
+      <g id="edge-e_tc_chamber-label" data-label="monitors">
+        <text id="edge-e_tc_chamber-label-r0" x="751.24" y="200.22" font-size="17.00" fill="#333" xml:space="preserve">monitors</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-nodes" inkscape:groupmode="layer" inkscape:label="nodes">
+    <g id="node-cyl" data-label="Nitrogen gas cylinder" data-src="E002.1 E004.1" data-role="node">
+      <rect id="node-cyl-box" x="40.00" y="150.07" width="142.65" height="65.50" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-cyl-label" data-label="Nitrogen gas cylinder">
+        <text id="node-cyl-label-r0" x="63.40" y="178.07" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Nitrogen gas</text>
+        <text id="node-cyl-label-r1" x="84.40" y="201.82" font-size="19.00" fill="#1a1a1a" xml:space="preserve">cylinder</text>
+      </g>
+      <circle id="node-cyl-badge" cx="44.00" cy="154.07" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-cyl-badge-t" data-label="1">
+        <text id="node-cyl-badge-t-r0" x="39.25" y="160.19" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">1</text>
+      </g>
+    </g>
+    <g id="node-mfc" data-label="Mass flow controller (50 mL/min)" data-src="E002.1 E004.1 E004.2" data-role="node">
+      <rect id="node-mfc-box" x="228.65" y="138.20" width="136.15" height="89.25" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-mfc-label" data-label="Mass flow controller (50 mL/min)">
+        <text id="node-mfc-label-r0" x="260.30" y="166.20" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Mass flow</text>
+        <text id="node-mfc-label-r1" x="263.55" y="189.95" font-size="19.00" fill="#1a1a1a" xml:space="preserve">controller</text>
+        <text id="node-mfc-label-r2" x="252.05" y="213.70" font-size="19.00" fill="#1a1a1a" xml:space="preserve">(50 mL/min)</text>
+      </g>
+      <circle id="node-mfc-badge" cx="232.65" cy="142.20" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-mfc-badge-t" data-label="2">
+        <text id="node-mfc-badge-t-r0" x="227.90" y="148.32" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">2</text>
+      </g>
+    </g>
+    <g id="node-chamber" data-label="Quartz sample chamber" data-src="E002.1 E002.2 E004.6 E004.2 E004.3" data-role="node">
+      <rect id="node-chamber-box" x="660.04" y="110.00" width="158.40" height="65.50" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-chamber-label" data-label="Quartz sample chamber">
+        <text id="node-chamber-label-r0" x="683.44" y="138.00" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Quartz sample</text>
+        <text id="node-chamber-label-r1" x="708.19" y="161.75" font-size="19.00" fill="#1a1a1a" xml:space="preserve">chamber</text>
+      </g>
+      <circle id="node-chamber-badge" cx="664.04" cy="114.00" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-chamber-badge-t" data-label="3">
+        <text id="node-chamber-badge-t-r0" x="659.29" y="120.12" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">3</text>
+      </g>
+    </g>
+    <g id="node-tc" data-label="Thermocouple" data-src="E002.2" data-role="node">
+      <rect id="node-tc-box" x="666.86" y="213.90" width="144.75" height="41.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-tc-label" data-label="Thermocouple">
+        <text id="node-tc-label-r0" x="678.86" y="241.90" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Thermocouple</text>
+      </g>
+    </g>
+    <g id="node-trap" data-label="Cold trap" data-src="E002.3 E004.3 E004.4" data-role="node">
+      <rect id="node-trap-box" x="886.44" y="161.95" width="112.15" height="41.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-trap-label" data-label="Cold trap">
+        <text id="node-trap-label-r0" x="909.84" y="189.95" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Cold trap</text>
+      </g>
+      <circle id="node-trap-badge" cx="890.44" cy="165.95" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-trap-badge-t" data-label="4">
+        <text id="node-trap-badge-t-r0" x="885.69" y="172.07" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">4</text>
+      </g>
+    </g>
+    <g id="node-ms" data-label="Quadrupole mass spectrometer" data-src="E002.3 E004.4 E004.5" data-role="node">
+      <rect id="node-ms-box" x="1044.59" y="138.20" width="145.65" height="89.25" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-ms-label" data-label="Quadrupole mass spectrometer">
+        <text id="node-ms-label-r0" x="1073.74" y="166.20" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Quadrupole</text>
+        <text id="node-ms-label-r1" x="1100.49" y="189.95" font-size="19.00" fill="#1a1a1a" xml:space="preserve">mass</text>
+        <text id="node-ms-label-r2" x="1067.99" y="213.70" font-size="19.00" fill="#1a1a1a" xml:space="preserve">spectrometer</text>
+      </g>
+      <circle id="node-ms-badge" cx="1048.59" cy="142.20" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-ms-badge-t" data-label="5">
+        <text id="node-ms-badge-t-r0" x="1043.84" y="148.32" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">5</text>
+      </g>
+    </g>
+    <g id="node-pc" data-label="Data-logging PC (every 2 s)" data-src="E002.4 E004.5" data-role="node">
+      <rect id="node-pc-box" x="1236.24" y="150.07" width="156.40" height="65.50" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-pc-label" data-label="Data-logging PC (every 2 s)">
+        <text id="node-pc-label-r0" x="1266.51" y="178.07" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Data-logging</text>
+        <text id="node-pc-label-r1" x="1259.64" y="201.82" font-size="19.00" fill="#1a1a1a" xml:space="preserve">PC (every 2 s)</text>
+      </g>
+      <circle id="node-pc-badge" cx="1240.24" cy="154.07" r="14.45" fill="#1F4E79" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-pc-badge-t" data-label="6">
+        <text id="node-pc-badge-t-r0" x="1235.49" y="160.19" font-size="17.00" font-weight="bold" fill="#ffffff" xml:space="preserve">6</text>
+      </g>
+    </g>
+    <g id="node-heater" data-label="Tube furnace" data-src="E004.6" data-role="node">
+      <rect id="node-heater-box" x="478.80" y="161.95" width="135.24" height="41.75" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="node-heater-label" data-label="Tube furnace">
+        <text id="node-heater-label-r0" x="490.80" y="189.95" font-size="19.00" fill="#1a1a1a" xml:space="preserve">Tube furnace</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-title" inkscape:groupmode="layer" inkscape:label="title">
+    <g id="title" data-label="Fictional thermal analysis set-up (test)">
+      <text id="title-r0" x="497.57" y="30.00" font-size="24.00" font-weight="bold" fill="#111" xml:space="preserve">Fictional thermal analysis set-up (test)</text>
+    </g>
+  </g>
+  <g id="layer-legend" inkscape:groupmode="layer" inkscape:label="legend">
+    <g id="legend" data-label="Legend" data-role="legend">
+      <rect id="legend-box" x="12.00" y="301.65" width="1408.64" height="52.00" rx="6.00" fill="#ffffff" stroke="#B7C3D3" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect id="legend-device-swatch" x="24.00" y="314.65" width="30.00" height="17.00" rx="2.00" fill="#EDEDED" stroke="#444444" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-device-label" data-label="Device / unit">
+        <text id="legend-device-label-r0" x="68.00" y="327.65" font-size="17.00" fill="#222" xml:space="preserve">Device / unit</text>
+      </g>
+      <line id="legend-energy_flow-line" x1="183.75" y1="322.65" x2="211.75" y2="322.65" stroke="#924500" stroke-width="2.4" stroke-dasharray="10 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="legend-energy_flow-head" points="219.75,322.65 210.75,326.15 210.75,319.15" fill="#924500" stroke="none"/>
+      <g id="legend-energy_flow-label" data-label="energy transfer">
+        <text id="legend-energy_flow-label-r0" x="227.75" y="327.65" font-size="17.00" fill="#222" xml:space="preserve">energy transfer</text>
+      </g>
+      <line id="legend-material_flow-line" x1="364.75" y1="322.65" x2="392.75" y2="322.65" stroke="#005C56" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="legend-material_flow-head" points="400.75,322.65 391.75,326.15 391.75,319.15" fill="#005C56" stroke="none"/>
+      <g id="legend-material_flow-label" data-label="material flow">
+        <text id="legend-material_flow-label-r0" x="408.75" y="327.65" font-size="17.00" fill="#222" xml:space="preserve">material flow</text>
+      </g>
+      <line id="legend-signal_flow-line" x1="526.50" y1="322.65" x2="554.50" y2="322.65" stroke="#433880" stroke-width="2.0" stroke-dasharray="2 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <polygon id="legend-signal_flow-head" points="562.50,322.65 553.50,326.15 553.50,319.15" fill="#433880" stroke="none"/>
+      <g id="legend-signal_flow-label" data-label="signal / data">
+        <text id="legend-signal_flow-label-r0" x="570.50" y="327.65" font-size="17.00" fill="#222" xml:space="preserve">signal / data</text>
+      </g>
+      <line id="legend-association-line" x1="684.50" y1="322.65" x2="712.50" y2="322.65" stroke="#777777" stroke-width="1.6" stroke-dasharray="2 4" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="legend-association-label" data-label="association">
+        <text id="legend-association-label-r0" x="728.50" y="327.65" font-size="17.00" fill="#222" xml:space="preserve">association</text>
+      </g>
+    </g>
+  </g>
+</svg>

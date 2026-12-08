@@ -1,0 +1,7 @@
+{
+ "name": "apparatus-route-ledger",
+ "default_kind": "apparatus",
+ "focus": "Experimental apparatus and technical-route diagram with a source ledger",
+ "version": "1.8.0",
+ "family": "SH figure ledger"
+}

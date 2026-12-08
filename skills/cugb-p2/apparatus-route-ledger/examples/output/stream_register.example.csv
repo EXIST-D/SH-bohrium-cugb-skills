@@ -1,0 +1,7 @@
+svg_id,from_device,to_device,medium,source_anchors
+edge-e_heater_chamber,Tube furnace,Quartz sample chamber,energy_flow,E004.6
+edge-e_cyl_mfc,Nitrogen gas cylinder,Mass flow controller (50 mL/min),material_flow,E004.1
+edge-e_mfc_chamber,Mass flow controller (50 mL/min),Quartz sample chamber,material_flow,E004.2
+edge-e_chamber_trap,Quartz sample chamber,Cold trap,material_flow,E004.3
+edge-e_trap_ms,Cold trap,Quadrupole mass spectrometer,material_flow,E004.4
+edge-e_ms_pc,Quadrupole mass spectrometer,Data-logging PC (every 2 s),signal_flow,E004.5
