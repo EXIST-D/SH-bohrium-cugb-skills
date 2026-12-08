@@ -321,7 +321,8 @@ def read_chart_csv(file_path, category_header, series_mapping):
             if not all(math.isfinite(value) for value in values):
                 raise ValueError("CSV line %d contains a nonfinite value" % line)
             categories.add(category)
-            rows.append({"line": line, "category": category, "values": values})
+            rows.append({"line": line, "category": category, "values": values,
+                         "display_values": [row[field].strip() for field in series_mapping.values()]})
     if not rows:
         raise ValueError("CSV contains no data rows")
     return rows
@@ -970,7 +971,50 @@ class Editor:
             "file": op["file"], "sha256": source_hash, "category": op["category"], "series": mapping, "rows": rows,
             "previous_shape_fp": old_fp, "shape_fp": native.element(updated_shape._element, slide.part),
             "workbook_sha256": workbook_hash, "values": after, "shape_id": updated_shape.shape_id})
+        if "chart_text" in op:
+            index = op.get("_ix")
+            if any(index is None or index.resolve(anchor) is None for anchor in op["anchors"]):
+                raise ValueError("chart text update contains an unknown source anchor")
+            self.update_chart_text(sid, op, record, rows, names)
         return record
+
+    def update_chart_text(self, sid, op, record, rows, names):
+        """Keep the cited slide wording in the same version as the chart edit."""
+        updates = json.loads(op["chart_text"])
+        if not isinstance(updates, list) or not updates:
+            raise ValueError("text_updates must be a nonempty JSON array")
+        by_category = {row["category"]: row for row in rows}
+        applied = record["chart_data"]["text_updates"] = []
+        required = ("shape", "series", "category", "match", "text")
+        for item in updates:
+            if not isinstance(item, dict) or not all(isinstance(item.get(key), str) and item[key].strip() for key in required):
+                raise ValueError("each text update needs shape, series, category, match and text")
+            if set(item) - {*required, "paragraph", "cell"}:
+                raise ValueError("unrecognized text update field")
+            shape = item["shape"]
+            paragraph, cell = item.get("paragraph", 1), item.get("cell")
+            if type(paragraph) is not int or paragraph < 1 or (
+                    cell is not None and (not isinstance(cell, str) or shape == "notes")):
+                raise ValueError("paragraph must be a one-based integer and cell is for a table only")
+            row, series = by_category.get(item["category"]), item["series"]
+            if row is None or series not in names:
+                raise ValueError("select a category and series from the updated chart")
+            if item["text"].count("{value}") != 1:
+                raise ValueError("the new phrase must include one {value} from the selected CSV cell")
+            value = row["display_values"][names.index(series)]
+            if not nlib.NUM_RE.fullmatch(value):
+                value = repr(row["values"][names.index(series)])
+            replacement = item["text"].replace("{value}", value)
+            edit = dict(op, shape=shape, paragraph=str(paragraph), cell=cell, match=item["match"],
+                        replacement=replacement, _verified_text=value)
+            rev = self.revise_notes_phrase(sid, edit) if shape == "notes" else self.revise_phrase(sid, edit)
+            record["issues"].extend(rev["issues"])
+            applied.append({"shape_id": rev["shape_id"], "paragraph": paragraph, "cell": cell,
+                            "before": rev["before"], "after": rev["after"], "phrase": replacement,
+                            "category": row["category"], "series": series, "csv_line": row["line"],
+                            "column": record["chart_data"]["series"][series], "value": value})
+            if any(issue["level"] == "error" for issue in rev["issues"]):
+                break
 
     def save(self, path):
         self.renumber()

@@ -491,6 +491,8 @@ def parse_edit_block(b):
                   cell=f.get("cell"), paragraph=f.get("paragraph"))
     if op["op"] == "replace_chart_data":
         op.update(category=f.get("category", ""), series=f.get("series", ""), expect=f.get("expect", ""))
+        if "text_updates" in f:
+            op["chart_text"] = f["text_updates"]
     if op["op"] == "replace_panel_bundle" or (
             op["op"] in ("replace_picture", "swap_picture") and any(k in f for k in ("box_pt", "pdf_page", "inside"))):
         op["panel"] = {key: f.get(key, "") for key in ("box_pt", "pdf_page", "inside", "quote", "expect")}
@@ -766,6 +768,9 @@ def cmd_edit(a):
                 recs = [{"op": "replace_panel_bundle" if op.get("bundle") is not None else "replace_picture",
                          "slide": op["slide"], "shape_id": int(target[1]),
                          "issues": [{"level": "error", "code": "PANEL_INPUT", "msg": str(e)[:200]}]}]
+            elif op.get("chart_text") is not None and target and isinstance(e, (ValueError, KeyError)):
+                recs = [{"op": "replace_chart_data", "slide": op["slide"], "shape_id": int(target[1]),
+                         "issues": [{"level": "error", "code": "CHART_TEXT_INPUT", "msg": str(e)[:200]}]}]
             else:
                 ed.restore(snap)
                 msg = "%s on %s: %s" % (op["op"] or "?", op["slide"] or "?", str(e)[:200])
@@ -902,6 +907,7 @@ def make_edit(a, quiet=False):
     rep["page_preservation"] = render.compare_pages(before_pdf, rep.get("pdf"), pairs,
                                                     start["n_slides"], now_snap["n_slides"])
     rep["picture_preservation"] = render.check_replacement_pictures(pptx, rep.get("pdf"), ids, vs)
+    rep["chart_text"] = render.check_chart_text(pptx, rep.get("pdf"), ids, vs)
     jsave(os.path.join(w, "render_report.json"), rep)
     edit_log = [r for v in vs for r in v.get("ops", [])]
     res, rows = editfinal.finalize_edit(w, out, case, cons, ev, ix, start, now_snap, touched, deleted,

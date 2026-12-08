@@ -51,6 +51,7 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     pres = deck.source_preservation(start, now, touched, deleted) if have else {"violations": ["no deck"], "untouched_slides_identical": 0, "untouched_shapes_identical": 0, "untouched_shapes_checked": 0}
     page_pixels = (render_rep or {}).get("page_preservation", {})
     picture_checks = (render_rep or {}).get("picture_preservation", [])
+    chart_text = (render_rep or {}).get("chart_text", [])
     panel_audit_path = os.path.join(out_dir, "panel_audit.json")
     if picture_checks:
         with open(panel_audit_path, "w", encoding="utf-8") as stream:
@@ -59,6 +60,8 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         os.unlink(panel_audit_path)
     pres["rendered_page_comparison"] = page_pixels
     pres["replacement_pictures"] = picture_checks
+    if chart_text:
+        pres["chart_text"] = chart_text
     scope = scope or deck.PageScope(constraints or {}, start)
     scope_violations = scope.audit(start, now)
     pres["protected_original_pages"] = [s["id"] for s in start["slides"] if s["id"] in scope.protected]
@@ -196,6 +199,12 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
         add("native_chart_data_verified", "fail" if flagged else "pass",
             "Chart cache or embedded workbook changed after the sourced update: " + ", ".join(flagged) if flagged
             else "%d editable chart(s) retain the sourced values and workbook" % len(chart_matches))
+    if chart_text:
+        flagged = [row for row in chart_text if row["status"] != "pass"]
+        status = "fail" if any(row["status"] == "fail" for row in flagged) else "unverified" if flagged else "pass"
+        add("native_chart_text_verified", status,
+            "; ".join("%s chart #%d line %d: %s" % (row["id"], row["chart_id"], row["csv_line"], row["detail"])
+                      for row in flagged) or "%d chart-linked text updates verified" % len(chart_text))
     add("facts_preserved_or_declared", "fail" if has("FACT_DROPPED") else "pass", "; ".join("%s: %s" % (i["slide"], i["msg"][:90]) for i in has("FACT_DROPPED")[:3]))
     add("new_numbers_have_a_source", "fail" if (has("NUMBER_UNSOURCED") or has("BAD_ANCHOR")) else "pass", "; ".join("%s: %s" % (i["slide"], i["msg"][:90]) for i in (has("NUMBER_UNSOURCED") + has("BAD_ANCHOR"))[:3]))
     add("required_terms_kept", "fail" if has("TERM_MISSING") else "pass")
@@ -250,7 +259,8 @@ def finalize_edit(w, out_dir, case, constraints, ev, ix, start, now, touched, de
     exceptions += ["[page scope] " + v for v in scope_violations]
     exceptions += ["[preservation] " + c["detail"] for c in checks if (
         c["check"].endswith("_pixel_identical") and c["status"] in ("fail", "review") or
-        c["check"] in ("replacement_pictures_verified", "native_chart_data_verified") and c["status"] != "pass")]
+        c["check"] in ("replacement_pictures_verified", "native_chart_data_verified", "native_chart_text_verified")
+        and c["status"] != "pass")]
     exceptions += ["[op failed] " + f for f in failed]
     exceptions += ["[op rejected, %s] %s on %s: %s" % (resolution(r), r["op"], r["slide"], "; ".join("%s %s" % (i["code"], i["msg"][:80]) for i in r["issues"] if i["level"] == "error")) for r in rej]
     if render_rep:

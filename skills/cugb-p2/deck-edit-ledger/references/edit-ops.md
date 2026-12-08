@@ -80,6 +80,15 @@ reason: Apply the measurements supplied in this workorder.
 
 This operation supports simple column, bar and line category charts. The tool refuses stale fingerprints, absent headers, duplicate categories, nonfinite values and unsupported chart types or overrides. Read the updated figure, axis units, caption and notes against the CSV. The evidence map records source rows, series columns and hashes for the CSV and embedded workbook. Run the native chart and shared-workbook check with `python examples/check-phrase-edit.py --chart-data`.
 
+When the workorder also updates a caption, slide text, table cell or speaker note, include `text_updates:` in the same block. Each entry selects a category and series and places that CSV cell through one `{value}` token. Identify the editable object by shape ID or use `"shape":"notes"`. An optional integer `paragraph` and a table-only `cell` select a paragraph and one-based cell. Use `drop:` for an old number explicitly being replaced.
+
+```text
+text_updates: [{"shape":"#8","category":"North","series":"Reading","match":"North reading was 15 mL","text":"North reading was {value} mL"},{"shape":"notes","category":"North","series":"Reading","match":"North reading was 15 mL","text":"North reading was {value} mL"}]
+drop: 15
+```
+
+The chart and these phrases form one edit. If a selected phrase is missing or fails a source check, the draft keeps the previous chart, workbook and text. The delivered evidence map gives the CSV line and column for each phrase, checks the editable text and verifies that visible phrases occur in the matching PDF region.
+
 ### Replace with an exact paper panel
 
 Use the source PDF's physical page number and a rectangle in points, measured from the unrotated page's top-left corner. The source quote must occur on the same page. Every required label in `inside` must appear within the crop. Copy the current picture fingerprint from the matching shape in `start_snapshot.json` or `current_snapshot.json`.

@@ -256,6 +256,94 @@ def check_replacement_pictures(pptx, pdf, ids, versions, strict=False):
     return rows
 
 
+def check_chart_text(pptx, pdf, ids, versions):
+    """Read chart-linked phrases from the actual saved deck and rendered pages."""
+    from pptx import Presentation
+    from template import effective_box
+
+    current_charts, updates = {}, {}
+    for version in versions:
+        for op in version.get("ops", []):
+            chart = op.get("chart_data")
+            if not chart or op["slide"] not in ids:
+                continue
+            key = (op["slide"], op["shape_id"])
+            current_charts[key] = chart
+            for rec in chart.get("text_updates", []):
+                text_key = (rec["shape_id"], rec["paragraph"], rec["cell"], rec["category"], rec["series"])
+                updates.setdefault(key, {})[text_key] = rec
+    if not updates:
+        return []
+    prs = Presentation(pptx)
+    mu = _mu()
+    try:
+        doc = mu.open(pdf) if pdf and mu else None
+    except (OSError, RuntimeError, ValueError):
+        doc = None
+    results = []
+    try:
+        for (sid, chart_id), records in updates.items():
+            index = ids.index(sid)
+            slide = prs.slides[index]
+            chart = current_charts[sid, chart_id]
+            values = {(r["category"], series): value for r in chart["rows"]
+                      for series, value in zip(chart["series"], r["values"])}
+            for rec in records.values():
+                shape_id = rec["shape_id"]
+                phrase = nlib.norm(rec["phrase"])
+                row = {"id": sid, "chart_id": chart_id, "shape_id": shape_id,
+                       "cell": rec["cell"], "csv_line": rec["csv_line"], "column": rec["column"],
+                       "status": "fail", "detail": "stored phrase does not match the current editable deck"}
+                results.append(row)
+                if values.get((rec["category"], rec["series"])) != float(rec["value"]):
+                    row["detail"] = "a later chart update changed the cited value without refreshing this phrase"
+                    continue
+                cell = None
+                if shape_id is None:
+                    frame = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
+                else:
+                    shape = next((s for s in slide.shapes if s.shape_id == shape_id), None)
+                    frame = shape.text_frame if shape is not None and shape.has_text_frame else None
+                    if rec["cell"]:
+                        frame = None
+                        if shape is not None and shape.has_table:
+                            r, c = (int(i) - 1 for i in rec["cell"].split(","))
+                            if r < len(shape.table.rows) and c < len(shape.table.columns):
+                                cell = shape.table.cell(r, c)
+                                frame = None if cell.is_spanned else cell.text_frame
+                p = rec["paragraph"] - 1
+                if frame is None or p >= len(frame.paragraphs) or nlib.norm(frame.paragraphs[p].text).count(phrase) != 1:
+                    continue
+                if shape_id is None:
+                    row.update(status="pass", detail="sourced phrase found in the native speaker notes")
+                elif doc is None or len(doc) != len(ids):
+                    row.update(status="unverified", detail="no matching PDF page for the sourced phrase")
+                else:
+                    page = doc[index]
+                    left, top, width, height = effective_box(slide, shape)
+                    if None in (left, top, width, height):
+                        row["detail"] = "the editable object's PDF bounds could not be identified"
+                        continue
+                    if cell is not None:
+                        columns, rows = shape.table.columns, shape.table.rows
+                        left += sum(columns[i].width for i in range(c))
+                        top += sum(rows[i].height for i in range(r))
+                        width = sum(columns[i].width for i in range(c, c + cell.span_width))
+                        height = sum(rows[i].height for i in range(r, r + cell.span_height))
+                    sx = page.rect.width / prs.slide_width
+                    sy = page.rect.height / prs.slide_height
+                    box = mu.Rect(left * sx - 1, top * sy - 1, (left + width) * sx + 1,
+                                  (top + height) * sy + 1)
+                    if phrase in nlib.norm(page.get_text(clip=box)):
+                        row.update(status="pass", detail="sourced phrase found in the editable object and PDF")
+                    else:
+                        row["detail"] = "sourced phrase is missing from its rendered PDF object"
+    finally:
+        if doc is not None:
+            doc.close()
+    return results
+
+
 def _norm_font(n):
     n = re.sub(r"^[A-Z]{6}\+", "", n or "")
     n = re.sub(r"[-_,](Regular|Bold|Italic|Oblique|Roman|Medium|Light|BoldItalic|MT|PS)\b", "", n, flags=re.I)

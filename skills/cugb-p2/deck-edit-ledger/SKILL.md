@@ -69,7 +69,7 @@ Other commands: `inspect`, `versions`, `rollback --to v001`, `mode edit|generate
 | `insert_slide` | at (position or `sN` to insert after), layout (`content` / `two` / `title_only`), title, bullets, figure `fig:3` or table `tab:1`, notes, source | new slide from the deck's layouts; the figure is cropped from the paper's PDF |
 | `replace_picture` | slide, shape, file path, figure anchor, or exact PDF panel | fits the complete new image in the existing box and can update alt text |
 | `replace_panel_bundle` | exact PDF panel fields, caption shape and wording, notes wording or keep reason, figure citation | one checked edit with final PDF visibility and optional workorder pointer |
-| `replace_chart_data` | slide, exact shape ID, CSV file, category column, series-to-column mapping, current fingerprint, reason | keeps the native chart style and updates its data and editable workbook |
+| `replace_chart_data` | slide, exact shape ID, CSV file, category column, series-to-column mapping, current fingerprint, reason, optional `text_updates` | updates the native chart and workbook, with linked captions and notes in the same edit when supplied |
 | `abandon` | slide, reason | withdraws a refused edit on purpose |
 
 ## Generate mode (no starting deck)
