@@ -1,0 +1,30 @@
+{
+  "kind": "pathway",
+  "source": [
+    "Pavo activates Rilo whereas Sora inhibits Tavi.",
+    "Rilo is inhibited by Pavo.",
+    "Pavo does not activate Rilo.",
+    "Pavo may activate Rilo.",
+    "Pavo regulates Rilo.",
+    "星甲被星乙抑制。",
+    "星甲并未激活星乙。",
+    "Pavo activates Rilo. Pavo inhibits Rilo."
+  ],
+  "checks": [
+    ["active", "Pavo", "activates", "Rilo", 1, "", ""],
+    ["wrong_sign", "Pavo", "inhibits", "Rilo", 1, "", "RELATION_TYPE_MISMATCH"],
+    ["spliced", "Pavo", "inhibits", "Tavi", 1, "", "INFLUENCE_NO_JOINT_CLAUSE"],
+    ["passive", "Pavo", "inhibits", "Rilo", 2, "", ""],
+    ["reversed", "Rilo", "inhibits", "Pavo", 2, "", "INFLUENCE_REVERSED"],
+    ["negated", "Pavo", "activates", "Rilo", 3, "", "INFLUENCE_NEGATED"],
+    ["overstated", "Pavo", "activates", "Rilo", 4, "", "INFLUENCE_TENTATIVE"],
+    ["still_tentative", "Pavo", "activates", "Rilo", 4, "indirect", "INFLUENCE_TENTATIVE"],
+    ["qualified", "Pavo", "activates", "Rilo", 4, "weak", ""],
+    ["unsigned", "Pavo", "unknown_influence", "Rilo", 5, "", ""],
+    ["invented_sign", "Pavo", "activates", "Rilo", 5, "", "RELATION_TYPE_MISMATCH"],
+    ["zh_passive", "星乙", "inhibits", "星甲", 6, "", ""],
+    ["zh_negated", "星甲", "activates", "星乙", 7, "", "INFLUENCE_NEGATED"],
+    ["conflict", "Pavo", "activates", "Rilo", "E008", "", "INFLUENCE_AMBIGUOUS"],
+    ["resolved", "Pavo", "inhibits", "Rilo", "E008.2", "", ""]
+  ]
+}

@@ -1,0 +1,48 @@
+# Source map
+
+Every drawn entity, relation, mark and claim with the source text it was drawn from.
+
+- **node axn  [complex] 'Axn-GSK'**
+  - `E003.1` (p.1): Active Dvlx inhibits the destruction complex Axn-GSK.
+  - `E003.2` (p.1): Axn-GSK regulates Bcat1 in the cytoplasm.
+- **node wnx7  [protein] 'Wnx7'**
+  - `E002.1` (p.1): The ligand Wnx7 is secreted into the extracellular space and binds the membrane receptor Frzl2.
+- **node frzl2  [protein] 'Frzl2'**
+  - `E002.1` (p.1): The ligand Wnx7 is secreted into the extracellular space and binds the membrane receptor Frzl2.
+  - `E002.2` (p.1): Binding of Wnx7 to Frzl2 activates the cytoplasmic adaptor Dvlx.
+  - `E004.4` (p.1): Dkkn1 blocks Frzl2 at the membrane, closing a feedback loop.
+- **node dvlx  [protein] 'Dvlx'**
+  - `E002.2` (p.1): Binding of Wnx7 to Frzl2 activates the cytoplasmic adaptor Dvlx.
+  - `E003.1` (p.1): Active Dvlx inhibits the destruction complex Axn-GSK.
+- **node bcat1  [protein] 'Bcat1'**
+  - `E003.2` (p.1): Axn-GSK regulates Bcat1 in the cytoplasm.
+  - `E004.1` (p.1): Accumulated Bcat1 translocates into the nucleus, where it binds the transcription factor Tcf9.
+- **node dkkn1  [protein] 'Dkkn1'**
+  - `E004.3` (p.1): Dkkn1 may be induced by Tcf9.
+  - `E004.4` (p.1): Dkkn1 blocks Frzl2 at the membrane, closing a feedback loop.
+- **node tcf9  [protein] 'Tcf9'**
+  - `E004.1` (p.1): Accumulated Bcat1 translocates into the nucleus, where it binds the transcription factor Tcf9.
+  - `E004.2` (p.1): Tcf9 activates MYCX.
+  - `E004.3` (p.1): Dkkn1 may be induced by Tcf9.
+- **node mycx  [gene] 'MYCX'**
+  - `E004.2` (p.1): Tcf9 activates MYCX.
+- **edge e_wnx7_frzl2  wnx7 -binds-> frzl2**
+  - `E002.1` (p.1): The ligand Wnx7 is secreted into the extracellular space and binds the membrane receptor Frzl2.
+- **edge e_frzl2_dvlx  frzl2 -activates-> dvlx**
+  - `E002.2` (p.1): Binding of Wnx7 to Frzl2 activates the cytoplasmic adaptor Dvlx.
+- **edge e_dvlx_axn  dvlx -inhibits-> axn**
+  - `E003.1` (p.1): Active Dvlx inhibits the destruction complex Axn-GSK.
+- **edge e_axn_bcat1  axn -unknown_influence-> bcat1**
+  - `E003.2` (p.1): Axn-GSK regulates Bcat1 in the cytoplasm.
+- **edge e_bcat1_tcf9  bcat1 -binds-> tcf9**
+  - `E004.1` (p.1): Accumulated Bcat1 translocates into the nucleus, where it binds the transcription factor Tcf9.
+- **edge e_tcf9_mycx  tcf9 -activates-> mycx**
+  - `E004.2` (p.1): Tcf9 activates MYCX.
+- **edge e_tcf9_dkkn1  tcf9 -activates-> dkkn1**
+  - `E004.3` (p.1): Dkkn1 may be induced by Tcf9.
+- **edge e_dkkn1_frzl2  dkkn1 -inhibits-> frzl2**
+  - `E004.4` (p.1): Dkkn1 blocks Frzl2 at the membrane, closing a feedback loop.
+- **group extra**
+- **group mem**
+- **group cyto**
+- **group nuc**

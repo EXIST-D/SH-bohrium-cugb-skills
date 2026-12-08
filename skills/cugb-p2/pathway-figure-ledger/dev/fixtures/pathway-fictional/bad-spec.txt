@@ -1,0 +1,10 @@
+=== node z1
+label: Zzzq9
+kind: protein
+group: cyto
+source: @E004.1
+=== edge ze
+from: z1
+to: mycx
+type: activates
+source: @E004.1

@@ -1,0 +1,22 @@
+=== figure
+kind: pathway
+title: Fictional Wnx7 signalling (test)
+species: human
+=== graph
+group extra | Extracellular space | compartment | 1
+group mem | Plasma membrane | compartment | 2
+group cyto | Cytoplasm | compartment | 3
+group nuc | Nucleus | compartment | 4
+node axn | Axn-GSK | complex | cyto | alias: destruction complex
+in extra: Wnx7
+in mem: Frzl2
+in cyto: Dvlx, Bcat1, Dkkn1
+in nuc: Tcf9, MYCX{gene}
+Wnx7 -- Frzl2 @E002.1
+Frzl2 -> Dvlx @E002.2
+Dvlx -| axn @E003.1
+axn -[unknown_influence]-> Bcat1 @E003.2
+Bcat1 -- Tcf9 @E004.1
+Tcf9 -> MYCX @E004.2
+Tcf9 -> Dkkn1 : proposed @E004.3 !weak
+Dkkn1 -| Frzl2 @E004.4 !feedback

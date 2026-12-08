@@ -1,0 +1,378 @@
+{
+ "case_id": "EX-PATHWAY",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-groups",
+   "layer-edges",
+   "layer-nodes",
+   "layer-title",
+   "layer-legend"
+  ],
+  "sha256": "a38dbe153a72b8875e8661a77434b2d3e12005ef2705fef5eb1889c9a69c1f9d",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   2126,
+   3886
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "arial.ttf",
+   "arialbd.ttf",
+   "ariali.ttf"
+  ],
+  "min_text_pt_at_print_width": 11.8,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": null,
+  "entities": [
+   {
+    "id": "axn",
+    "label": "Axn-GSK",
+    "kind": "complex",
+    "group": "cyto",
+    "sources": [
+     "E003.1",
+     "E003.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "wnx7",
+    "label": "Wnx7",
+    "kind": "protein",
+    "group": "extra",
+    "sources": [
+     "E002.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "frzl2",
+    "label": "Frzl2",
+    "kind": "protein",
+    "group": "mem",
+    "sources": [
+     "E002.1",
+     "E002.2",
+     "E004.4"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "dvlx",
+    "label": "Dvlx",
+    "kind": "protein",
+    "group": "cyto",
+    "sources": [
+     "E002.2",
+     "E003.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "bcat1",
+    "label": "Bcat1",
+    "kind": "protein",
+    "group": "cyto",
+    "sources": [
+     "E003.2",
+     "E004.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "dkkn1",
+    "label": "Dkkn1",
+    "kind": "protein",
+    "group": "cyto",
+    "sources": [
+     "E004.3",
+     "E004.4"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "tcf9",
+    "label": "Tcf9",
+    "kind": "protein",
+    "group": "nuc",
+    "sources": [
+     "E004.1",
+     "E004.2",
+     "E004.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "mycx",
+    "label": "MYCX",
+    "kind": "gene",
+    "group": "nuc",
+    "sources": [
+     "E004.2"
+    ],
+    "rendered": true
+   }
+  ],
+  "relations": [
+   {
+    "id": "e_wnx7_frzl2",
+    "from": "wnx7",
+    "to": "frzl2",
+    "type": "binds",
+    "confidence": null,
+    "sources": [
+     "E002.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_frzl2_dvlx",
+    "from": "frzl2",
+    "to": "dvlx",
+    "type": "activates",
+    "confidence": null,
+    "sources": [
+     "E002.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_dvlx_axn",
+    "from": "dvlx",
+    "to": "axn",
+    "type": "inhibits",
+    "confidence": null,
+    "sources": [
+     "E003.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_axn_bcat1",
+    "from": "axn",
+    "to": "bcat1",
+    "type": "unknown_influence",
+    "confidence": null,
+    "sources": [
+     "E003.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_bcat1_tcf9",
+    "from": "bcat1",
+    "to": "tcf9",
+    "type": "binds",
+    "confidence": null,
+    "sources": [
+     "E004.1"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_tcf9_mycx",
+    "from": "tcf9",
+    "to": "mycx",
+    "type": "activates",
+    "confidence": null,
+    "sources": [
+     "E004.2"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_tcf9_dkkn1",
+    "from": "tcf9",
+    "to": "dkkn1",
+    "type": "activates",
+    "confidence": "weak",
+    "sources": [
+     "E004.3"
+    ],
+    "rendered": true
+   },
+   {
+    "id": "e_dkkn1_frzl2",
+    "from": "dkkn1",
+    "to": "frzl2",
+    "type": "inhibits",
+    "confidence": null,
+    "sources": [
+     "E004.4"
+    ],
+    "rendered": true
+   }
+  ],
+  "charts": [],
+  "panels": [],
+  "figure_kind": "pathway",
+  "mode": "draw"
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "9 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[2126, 3886] px at 300 dpi, ink 8.3%, min text 11.8 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [510.2, 932.7] pt, fonts embedded: arial.ttf, arialbd.ttf, ariali.ttf, 23/23 labels selectable"
+  }
+ ],
+ "exceptions": [],
+ "_meta": {
+  "tool": "pathway-figure-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-12-03T03:36:07Z",
+  "elapsed_s": 6,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     2126,
+     3886
+    ],
+    "ink_fraction": 0.0832,
+    "ink_bbox": [
+     45,
+     58,
+     2080,
+     3825
+    ],
+    "color_bins": 54,
+    "min_text_pt_at_print": 11.8
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     510.2,
+     932.7
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "arial.ttf",
+      "arialbd.ttf",
+      "ariali.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Italic",
+      "Arial Regular"
+     ]
+    },
+    "labels": 23,
+    "labels_not_found_as_text": 0,
+    "vector_drawings": 48
+   },
+   "svg": {
+    "text_elements": 23,
+    "layers": [
+     "layer-groups",
+     "layer-edges",
+     "layer-nodes",
+     "layer-title",
+     "layer-legend"
+    ],
+    "ids": 120,
+    "duplicate_ids": [],
+    "data_src": 16
+   },
+   "fonts": {
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}
