@@ -1,0 +1,40 @@
+=== edit e1
+op: rewrite_slide
+slide: s2
+title: Why spotting tiny earthquakes is hard
+- Small man-made earthquakes matter for hazard monitoring @E002.2
+- Detectors often mistake local noise for a weak quake @E002.5
+- A single sensor can confuse a deep quake with surface noise @E019.5
+notes: For a general audience start with the everyday version of the problem: a weak signal from deep underground can look just like a passing truck on one sensor. Keep the story to one idea and move on quickly to how the paper tells the two apart.
+reason: general-public audience: plain wording, no jargon, same three ideas
+=== edit e2
+op: set_bullets
+slide: s5
+shape: body
+- CNN precision on two months of data: 88.9%
+- STA/LTA never exceeds 67% precision at any threshold
+reason: compress the third bullet (window counts) for a lay audience; the counts stay in the notes
+drop: 45, 40, 5
+=== edit e3
+op: set_notes
+slide: s5
+notes: Say it simply: the network is right 88.9% of the time on two months of real data, while the older method never gets above 67%. The window counts, 45 flagged, 40 true and 5 false, are in the paper if someone asks. The chart shows why the older method must trade missed events against false alarms.
+reason: the numbers removed from the slide are kept in the speaker notes
+=== edit e4
+op: delete_slide
+slide: s4
+reason: architecture details are dropped for a general-public talk
+=== edit e5
+op: delete_slide
+slide: s7
+reason: label-count detail is not needed for this audience
+=== edit e6
+op: insert_slide
+at: s5
+layout: two
+title: Backup: the older method trades misses for false alarms
+- The older method reaches 67% precision only at its strictest setting, with 6 events @E050.2
+figure: fig:9
+notes: Use this only if someone asks whether a different setting of the older method would close the gap. The bars show detections by class at each setting: loose settings pick many false detections, strict ones find almost nothing. Then return to the main comparison.
+reason: one backup figure requested by the task
+===

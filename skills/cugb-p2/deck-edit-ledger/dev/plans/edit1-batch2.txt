@@ -1,0 +1,25 @@
+=== edit x1
+op: set_text
+slide: s6
+shape: body
+text: It finds 73% more events than the catalog
+reason: test: a number that is not in the original or in a source
+=== edit x2
+op: set_title
+slide: s99
+text: unknown slide
+reason: test
+=== edit x3
+op: rewrite_slide
+slide: s3
+title: The depth pattern tells quakes from noise
+terms: moveout
+- Events and noise show opposite patterns across the depths
+=== edit x4
+op: set_bullets
+slide: s9
+shape: body
+- CNN beats the older methods
+reason: test: no numbers in the original, fine; but a required term is missing
+terms: real time
+===

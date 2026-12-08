@@ -1,0 +1,7 @@
+=== edit e3
+op: set_notes
+slide: s5
+notes: Say it simply: the network is right 88.9% of the time on two months of real data, while the older method never gets above 67%. The window counts, 45 flagged, 40 true and 5 false, are in the paper if someone asks. The chart shows why the older method must trade missed events against false alarms.
+source: @E046.1 @E046.2
+reason: the numbers removed from the slide are kept in the speaker notes, with their source
+===

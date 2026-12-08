@@ -1,0 +1,24 @@
+{
+ "ok": true,
+ "pages": 8,
+ "errors": 0,
+ "warnings": 0,
+ "unverified_boxes": 0,
+ "fonts_rendered": [
+  "Arial-BoldMT",
+  "Arial-ItalicMT",
+  "ArialMT",
+  "Georgia",
+  "LiberationSerif",
+  "STSongti-SC-Regular"
+ ],
+ "fonts_requested": [
+  "Arial",
+  "Georgia",
+  "Songti SC"
+ ],
+ "version": "LibreOffice 26.8.3.1 861effc5289d539f15c4c18d1ba8579ffd78728",
+ "seconds": 5.9,
+ "issues": [],
+ "_note": "EXAMPLE output of `pslide.py render` on a fictional deck - not an organiser case, not a score."
+}

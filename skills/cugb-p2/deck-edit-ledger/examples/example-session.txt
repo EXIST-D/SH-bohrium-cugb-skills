@@ -1,0 +1,48 @@
+$ pslide.py prepare
+MODE: edit  (starting deck starting-deck.pptx; slide count asked: 8; paper: yes)
+s1   #1  [Title Slide] Few-shot landslide identification from terrain and rainfall features  {title:1, subtitle:1}  +notes
+s2   #2  [Title and Content] With few labels, can slope and rainfall help optical imagery?  {title:1, body:1, text:1, footer:2}  +notes
+s3   #3  [Two Content] Three input layers are fused and passed to a random forest  {title:1, body:1, picture:1, text:2, footer:2}  +notes
+s4   #4  [Title and Content] 120 samples, a 70/30 split and a 312 km2 study area  {title:1, body:1, text:1, footer:2}  +notes
+s5   #5  [Two Content] The fused model reaches 91.2% accuracy, above both baselines  {title:1, body:1, picture:1, text:2, footer:2}  +notes
+s6   #6  [Two Content] Recall also rises: 88% against 81% for the optical baseline  {title:1, body:1, table:1, text:2, footer:2}  +notes
+s7   #7  [Title and Content] Accuracy falls to 76% where vegetation is sparse  {title:1, body:1, text:1, footer:2}  +notes
+s8   #8  [Title and Content] Fusion helps with 120 samples; generality is the open question  {title:1, body:1, text:1, footer:2}  +notes
+  early-save: deck=/app/output/presentation.pptx status=partial (starting deck, no edits yet; result.json written)
+
+$ pslide.py edit < example-wrong-edit.txt
+REJECTED set_bullets   s5    the deck was left as it was; send a corrected op  <- demonstration of a refused edit: 95.0 is not in the paper an
+   ERROR FACT_DROPPED: numbers of the original text are missing from the new text: 79.3, 84.7, 91.2 (keep them, or declare `drop: ...` with the reason)
+   ERROR NUMBER_UNSOURCED: new numbers 95 are neither in the original text nor in the cited source (add `source: @anchor`, or remove them)
+   WARN UNIT_DROPPED: value+unit pairs no longer present: 79.3 %, 84.7 %, 91.2 %
+nothing was applied (1 rejected, 0 failed)
+
+$ pslide.py edit < example-edits.txt
+OK     set_title       s2    Title 1  <- school audience: a question instead of a technical problem statement, 
+OK     set_bullets     s2    Content Placeholder 2  <- school audience: a question instead of a technical problem statement, 
+   WARN UNIT_DROPPED: value+unit pairs no longer present: 120 samples
+OK     set_notes       s2    notes  <- school audience: a question instead of a technical problem statement, 
+OK     delete_slide    s4      <- the data-split details are too technical for school visitors (kept in 
+OK     set_title       s7    Title 1  <- the limitation slide is given in Chinese for the visiting teacher; num
+OK     set_bullets     s7    Content Placeholder 2  <- the limitation slide is given in Chinese for the visiting teacher; num
+OK     set_notes       s7    notes  <- the limitation slide is given in Chinese for the visiting teacher; num
+OK     insert_slide    n1      <- one backup table requested by the task
+OK     abandon         s5      <- the refused demonstration edit (95.0% is not in the paper) is withdraw
+saved v001 (8 slides now: s1 s2 s3 s5 s6 n1 s7 s8). 9 op(s) applied, 0 rejected, 0 failed, 0 error(s), 1 warning(s). Fix an op by sending it again; `rollback --to v000` undoes the last batch. [elapsed 15s of 900]
+
+$ pslide.py diff
+s2       edited    With few labels, can slope and rainfall help optical imagery? / Most pipelines depend on thousands of hand labels / The paper asks
+          -> Can a computer spot a landslide with very few examples? / Most landslide maps are made from thousands of hand-labelled examples / 
+s4       deleted   120 samples, a 70/30 split and a 312 km2 study area / Study area of 312 km2 in an invented catchment / 120 labelled samples: 48 la
+          -> 
+s7       edited    Accuracy falls to 76% where vegetation is sparse / Trained on a single catchment / Accuracy drops to 76% where vegetation cover is
+          -> 植被稀疏的地方，精度会降到 76% / 模型只在单一流域上训练 / 植被覆盖度低于 15% 时，精度降到 76% / 能否推广到其他流
+n1       new       
+          -> Backup: accuracy and recall of each model / Fused model: 91.2% accuracy and 88% recall / Source: Sec. 3, p.2; Table 1, p.3 / Table
+untouched: 5 slides and 6/6 shapes identical to the starting deck; violations: none
+
+$ pslide.py make
+render: 8 pages in 5.9s | 0 errors, 0 warnings | unverified boxes 0
+result.json: status=success | 2 exceptions | failing checks: none
+  - [warn] UNIT_DROPPED slide s2 (set_bullets): value+unit pairs no longer present: 120 samples
+  - [op rejected, withdrawn on purpose] set_bullets on s5: FACT_DROPPED numbers of the original text are missing from the new text: 79.3, 84.7, 91.2 (ke; NUMBER_UNSOURCED new numbers 95 are neither in
