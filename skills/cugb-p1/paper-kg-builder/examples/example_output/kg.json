@@ -1,0 +1,1227 @@
+{
+ "schema": "paper-kg/1",
+ "tool_version": "1.0.0",
+ "created": "2026-11-20T02:29:06Z",
+ "updated": "2026-11-20T02:29:08Z",
+ "papers": {
+  "Pbbfba05c": {
+   "pid": "Pbbfba05c",
+   "file": "paper_a_cnn_cracks.md",
+   "sha256": "bbfba05c398423784f0f547569affe27c116c095c2bb18ec87c4c72d2968cdbd",
+   "title": "Crack Detection in Concrete with Convolutional Neural Networks",
+   "authors": [
+    "Ines Moreau",
+    "Paul Adeyemi"
+   ],
+   "year": 2023,
+   "doi": "10.9999/jice.2023.011",
+   "added": "2026-11-20T02:29:06Z",
+   "source_missing": [],
+   "units": 7
+  },
+  "P18f95842": {
+   "pid": "P18f95842",
+   "file": "paper_b_edge_devices.md",
+   "sha256": "18f9584239bff37e4e291d482db8432795e6bcea16ed0087cb213c69c8b41b79",
+   "title": "Low-Light Crack Detection on Edge Devices",
+   "authors": [
+    "Tomas Varga",
+    "Lena Okoro"
+   ],
+   "year": 2024,
+   "doi": "10.9999/jies.2024.027",
+   "added": "2026-11-20T02:29:07Z",
+   "source_missing": [],
+   "units": 6
+  },
+  "P2150be6a": {
+   "pid": "P2150be6a",
+   "file": "paper_c_news.md",
+   "sha256": "2150be6a417514d756bd3eac36e5045f1a41f8d39b011b385648758d6e7a13f1",
+   "title": "Television Coverage of Infrastructure Failures",
+   "authors": [
+    "Sofia Brandt"
+   ],
+   "year": 2022,
+   "doi": "10.9999/jims.2022.003",
+   "added": "2026-11-20T02:29:07Z",
+   "source_missing": [],
+   "units": 4
+  },
+  "P345b6c52": {
+   "pid": "P345b6c52",
+   "file": "paper_d_followup.md",
+   "sha256": "345b6c52c571c4ab67e4018eeddb46636f7e0b7154b4732e0d59d3c3f5e03313",
+   "title": "Crack Detection Revisited: A Follow-up Evaluation",
+   "authors": [
+    "Ines Moreau",
+    "Paul Adeyemi"
+   ],
+   "year": 2025,
+   "doi": "10.9999/jice.2025.019",
+   "added": "2026-11-20T02:29:08Z",
+   "source_missing": [],
+   "units": 4
+  }
+ },
+ "nodes": {
+  "Nbb0fd3f5": {
+   "id": "Nbb0fd3f5",
+   "type": "Researcher",
+   "name": "Adeyemi",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Adeyemi",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 77,
+     "char_end": 84,
+     "role": "author",
+     "entity": "Adeyemi"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "adeyemi"
+  },
+  "Nb4ba62bb": {
+   "id": "Nb4ba62bb",
+   "type": "Material",
+   "name": "bridge decks",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "bridge decks",
+     "unit": "E006",
+     "page": null,
+     "section": "§s3",
+     "char_start": 26,
+     "char_end": 38,
+     "role": "author",
+     "entity": "bridge decks"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "bridge decks",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 200,
+     "char_end": 212,
+     "role": "author",
+     "entity": "bridge decks"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "bridge deck"
+  },
+  "Nce746fe0": {
+   "id": "Nce746fe0",
+   "type": "Dataset",
+   "name": "ConcreteCracks-5k",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "ConcreteCracks-5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 133,
+     "char_end": 150,
+     "role": "author",
+     "entity": "ConcreteCracks-5k"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "ConcreteCracks 5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 114,
+     "char_end": 131,
+     "role": "author",
+     "entity": "ConcreteCracks 5k"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "ConcreteCracks-5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 122,
+     "char_end": 139,
+     "role": "author",
+     "entity": "ConcreteCracks-5k"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "concretecrack 5k"
+  },
+  "N376eed59": {
+   "id": "N376eed59",
+   "type": "Method",
+   "name": "Convolutional Neural Network",
+   "aliases": [
+    "CNN"
+   ],
+   "abbrevs": [
+    {
+     "short": "CNN",
+     "long": "Convolutional Neural Network",
+     "unit": "E004",
+     "sentence": 1,
+     "paper": "Pbbfba05c"
+    }
+   ],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Convolutional Neural Network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 13,
+     "char_end": 41,
+     "role": "author",
+     "entity": "Convolutional Neural Network"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 103,
+     "char_end": 106,
+     "role": "author",
+     "entity": "CNN"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "convolutional neural networks",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 7,
+     "char_end": 36,
+     "role": "author",
+     "entity": "convolutional neural networks"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "Convolutional Neural Network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 19,
+     "char_end": 47,
+     "role": "author",
+     "entity": "Convolutional Neural Network"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "convolutional neural network"
+  },
+  "Nc856792a": {
+   "id": "Nc856792a",
+   "type": "Task",
+   "name": "crack detection",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "crack detection",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 52,
+     "char_end": 67,
+     "role": "author",
+     "entity": "crack detection"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "crack detection"
+  },
+  "Nb746875b": {
+   "id": "Nb746875b",
+   "type": "Metric",
+   "name": "F1",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "F1",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 109,
+     "char_end": 111,
+     "role": "author",
+     "entity": "F1"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "F1",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 164,
+     "char_end": 166,
+     "role": "author",
+     "entity": "F1"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "f1"
+  },
+  "Ne4bc1182": {
+   "id": "Ne4bc1182",
+   "type": "Method",
+   "name": "Otsu thresholding",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 175,
+     "char_end": 192,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 69,
+     "char_end": 86,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 97,
+     "char_end": 114,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "otsu thresholding"
+  },
+  "N003be3c3": {
+   "id": "N003be3c3",
+   "type": "Tool",
+   "name": "Jetson-X board",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "Jetson-X board",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 220,
+     "char_end": 234,
+     "role": "author",
+     "entity": "Jetson-X board"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "jetson x board"
+  },
+  "N219abe48": {
+   "id": "N219abe48",
+   "type": "Material",
+   "name": "labelled images",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "labelled images",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 68,
+     "char_end": 83,
+     "role": "author",
+     "entity": "labelled images"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "labelled image"
+  },
+  "Nb428c380": {
+   "id": "Nb428c380",
+   "type": "Method",
+   "name": "quantised CNN",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "quantised CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 170,
+     "char_end": 183,
+     "role": "author",
+     "entity": "quantised CNN"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "quantised cnn"
+  },
+  "Nb78b9a42": {
+   "id": "Nb78b9a42",
+   "type": "Material",
+   "name": "training data",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "training data",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 123,
+     "char_end": 136,
+     "role": "author",
+     "entity": "training data"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "training data"
+  },
+  "N69ada8f2": {
+   "id": "N69ada8f2",
+   "type": "Organization",
+   "name": "CNN",
+   "aliases": [
+    "Cable News Network"
+   ],
+   "abbrevs": [
+    {
+     "short": "CNN",
+     "long": "Cable News Network",
+     "unit": "E004",
+     "sentence": 1,
+     "paper": "P2150be6a"
+    }
+   ],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P2150be6a",
+     "text": "CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 35,
+     "char_end": 38,
+     "role": "author",
+     "entity": "CNN"
+    }
+   ],
+   "papers": [
+    "P2150be6a"
+   ],
+   "created_in": "P2150be6a",
+   "key": "cnn"
+  },
+  "N0ca33b90": {
+   "id": "N0ca33b90",
+   "type": "Organization",
+   "name": "other network",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P2150be6a",
+     "text": "other network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 175,
+     "char_end": 188,
+     "role": "author",
+     "entity": "other network"
+    }
+   ],
+   "papers": [
+    "P2150be6a"
+   ],
+   "created_in": "P2150be6a",
+   "key": "other network"
+  }
+ },
+ "edges": {
+  "X6e4ee1fc4f": {
+   "id": "X6e4ee1fc4f",
+   "s": "N376eed59",
+   "p": "evaluated_on",
+   "o": "Nce746fe0",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X1",
+     "text": "",
+     "conditions": null,
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "evaluated_on",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset",
+       "unit": "E004",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 90,
+       "char_end": 158
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "Xe728fbdfea": {
+   "id": "Xe728fbdfea",
+   "s": "N376eed59",
+   "p": "measured_by",
+   "o": "Nb746875b",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X2",
+     "text": "",
+     "conditions": "F1 0.91 on ConcreteCracks-5k",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "measured_by",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "The CNN reaches an F1 score of 0.91",
+       "unit": "E004",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 90,
+       "char_end": 125
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [
+    "F1 0.91 on ConcreteCracks-5k"
+   ],
+   "condition_varies": false
+  },
+  "Xee104d3a19": {
+   "id": "Xee104d3a19",
+   "s": "N376eed59",
+   "p": "outperforms",
+   "o": "Ne4bc1182",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X3",
+     "text": "",
+     "conditions": "ConcreteCracks-5k; by 0.12 F1; daylight images",
+     "strength": "moderate",
+     "modality": "asserted",
+     "evidence_type": "indirect",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "medium",
+     "relation_text": "outperforms",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "The CNN reaches an F1 score of 0.91",
+       "unit": "E004",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 90,
+       "char_end": 125
+      },
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1",
+       "unit": "E004",
+       "sentences": "3",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 160,
+       "char_end": 224
+      }
+     ],
+     "issues": []
+    },
+    {
+     "paper": "P345b6c52",
+     "local_id": "X1",
+     "text": "",
+     "conditions": "ConcreteCracks-5k; by 0.10 F1; in daylight",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "outperforms",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P345b6c52",
+       "kind": "author_quote",
+       "quote": "The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight",
+       "unit": "E004",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 77,
+       "char_end": 170
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P345b6c52",
+    "Pbbfba05c"
+   ],
+   "conditions": [
+    "ConcreteCracks-5k; by 0.10 F1; in daylight",
+    "ConcreteCracks-5k; by 0.12 F1; daylight images"
+   ],
+   "condition_varies": true
+  },
+  "X4085763de1": {
+   "id": "X4085763de1",
+   "s": "N376eed59",
+   "p": "trained_on",
+   "o": "Nce746fe0",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X4",
+     "text": "",
+     "conditions": null,
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "trained_on",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "We trained the CNN on the ConcreteCracks-5k dataset",
+       "unit": "E005",
+       "sentences": "1",
+       "page": null,
+       "bbox": null,
+       "section_id": "§s2",
+       "section_path": "Methods",
+       "char_start": 0,
+       "char_end": 51
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "Xcafd25c0f1": {
+   "id": "Xcafd25c0f1",
+   "s": "N376eed59",
+   "p": "applies_to",
+   "o": "Nc856792a",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X5",
+     "text": "",
+     "conditions": null,
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "applies_to",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces",
+       "unit": "E004",
+       "sentences": "1",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 0,
+       "char_end": 88
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "Xa1de554550": {
+   "id": "Xa1de554550",
+   "s": "Nce746fe0",
+   "p": "proposed_by",
+   "o": "Nbb0fd3f5",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X6",
+     "text": "",
+     "conditions": null,
+     "strength": "weak",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "cited",
+     "cited": [
+      {
+       "marker": "[1]",
+       "ref_text": "[1] Adeyemi P, Moreau I. ConcreteCracks-5k: a benchmark for surface crack detection. Imaginary Data Journal. 2021;4:1-9. doi:10.9999/idj.2021.004",
+       "doi": "10.9999/idj.2021.004"
+      }
+     ],
+     "confidence": "high",
+     "relation_text": "proposed_by",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "which was introduced by Adeyemi and Moreau [1]",
+       "unit": "E005",
+       "sentences": "1",
+       "page": null,
+       "bbox": null,
+       "section_id": "§s2",
+       "section_path": "Methods",
+       "char_start": 53,
+       "char_end": 99
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "weak",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "X31622aecfd": {
+   "id": "X31622aecfd",
+   "s": "N376eed59",
+   "p": "applies_to",
+   "o": "Nb4ba62bb",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "local_id": "X7",
+     "text": "",
+     "conditions": null,
+     "strength": "moderate",
+     "modality": "hedged",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "applies_to",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "Pbbfba05c",
+       "kind": "author_quote",
+       "quote": "The CNN may generalise to bridge decks",
+       "unit": "E006",
+       "sentences": "1",
+       "page": null,
+       "bbox": null,
+       "section_id": "§s3",
+       "section_path": "Discussion",
+       "char_start": 0,
+       "char_end": 38
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "moderate",
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "Xdb0c1e43d1": {
+   "id": "Xdb0c1e43d1",
+   "s": "Ne4bc1182",
+   "p": "outperforms",
+   "o": "N376eed59",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "local_id": "X1",
+     "text": "",
+     "conditions": "ConcreteCracks 5k; under low light; by 0.08 F1",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "outperforms",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P18f95842",
+       "kind": "author_quote",
+       "quote": "Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1",
+       "unit": "E004",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 69,
+       "char_end": 166
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P18f95842"
+   ],
+   "conditions": [
+    "ConcreteCracks 5k; under low light; by 0.08 F1"
+   ],
+   "condition_varies": false
+  },
+  "X22b7ae709d": {
+   "id": "X22b7ae709d",
+   "s": "Nb428c380",
+   "p": "evaluated_on",
+   "o": "N003be3c3",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "local_id": "X2",
+     "text": "",
+     "conditions": "30 frames per second",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "evaluated_on",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P18f95842",
+       "kind": "author_quote",
+       "quote": "A quantised CNN runs at 30 frames per second on the Jetson-X board",
+       "unit": "E004",
+       "sentences": "3",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 168,
+       "char_end": 234
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P18f95842"
+   ],
+   "conditions": [
+    "30 frames per second"
+   ],
+   "condition_varies": false
+  },
+  "X5d96786f5a": {
+   "id": "X5d96786f5a",
+   "s": "N376eed59",
+   "p": "requires",
+   "o": "N219abe48",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "local_id": "X3",
+     "text": "",
+     "conditions": null,
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "requires",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P18f95842",
+       "kind": "author_quote",
+       "quote": "The CNN requires labelled images",
+       "unit": "E005",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§s2",
+       "section_path": "Methods",
+       "char_start": 51,
+       "char_end": 83
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P18f95842"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "Xf81e700278": {
+   "id": "Xf81e700278",
+   "s": "Ne4bc1182",
+   "p": "requires",
+   "o": "Nb78b9a42",
+   "polarity": "negative",
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "local_id": "X4",
+     "text": "",
+     "conditions": null,
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "requires",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P18f95842",
+       "kind": "author_quote",
+       "quote": "whereas Otsu thresholding requires no training data",
+       "unit": "E005",
+       "sentences": "2",
+       "page": null,
+       "bbox": null,
+       "section_id": "§s2",
+       "section_path": "Methods",
+       "char_start": 85,
+       "char_end": 136
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P18f95842"
+   ],
+   "conditions": [],
+   "condition_varies": false
+  },
+  "X28e9e02d6e": {
+   "id": "X28e9e02d6e",
+   "s": "N69ada8f2",
+   "p": "outperforms",
+   "o": "N0ca33b90",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "P2150be6a",
+     "local_id": "X1",
+     "text": "",
+     "conditions": "number of failures reported; in the authors' sample",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "outperforms",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P2150be6a",
+       "kind": "author_quote",
+       "quote": "CNN reported more failures than any other network in our sample",
+       "unit": "E004",
+       "sentences": "3",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 139,
+       "char_end": 202
+      }
+     ],
+     "issues": [
+      "type_signature"
+     ]
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P2150be6a"
+   ],
+   "conditions": [
+    "number of failures reported; in the authors' sample"
+   ],
+   "condition_varies": false
+  },
+  "Xc5ad47a2c8": {
+   "id": "Xc5ad47a2c8",
+   "s": "N376eed59",
+   "p": "evaluated_on",
+   "o": "Nb4ba62bb",
+   "polarity": "positive",
+   "evidence": [
+    {
+     "paper": "P345b6c52",
+     "local_id": "X2",
+     "text": "",
+     "conditions": "F1 0.84",
+     "strength": "strong",
+     "modality": "asserted",
+     "evidence_type": "direct",
+     "origin": "this_paper",
+     "cited": [],
+     "confidence": "high",
+     "relation_text": "evaluated_on",
+     "value": null,
+     "unit": null,
+     "quotes": [
+      {
+       "paper": "P345b6c52",
+       "kind": "author_quote",
+       "quote": "We also evaluate the CNN on bridge decks",
+       "unit": "E004",
+       "sentences": "3",
+       "page": null,
+       "bbox": null,
+       "section_id": "§abs",
+       "section_path": "Abstract",
+       "char_start": 172,
+       "char_end": 212
+      }
+     ],
+     "issues": []
+    }
+   ],
+   "strength": "strong",
+   "papers": [
+    "P345b6c52"
+   ],
+   "conditions": [
+    "F1 0.84"
+   ],
+   "condition_varies": false
+  }
+ },
+ "redirects": {},
+ "decisions": {
+  "forbid": [],
+  "keep_separate": [],
+  "merges": []
+ },
+ "candidates": [],
+ "conflicts": [
+  {
+   "kind": "reversed_comparison",
+   "edges": [
+    "Xee104d3a19",
+    "Xdb0c1e43d1"
+   ],
+   "papers": [
+    "P18f95842",
+    "P345b6c52",
+    "Pbbfba05c"
+   ],
+   "conditions": [
+    "ConcreteCracks 5k; under low light; by 0.08 F1",
+    "ConcreteCracks-5k; by 0.10 F1; in daylight",
+    "ConcreteCracks-5k; by 0.12 F1; daylight images"
+   ],
+   "detail": "Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+  }
+ ]
+}

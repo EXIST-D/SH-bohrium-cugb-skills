@@ -1,0 +1,16 @@
+edge,paper,kind,unit,sentences,page,section,char_start,char_end,quote,strength,modality,origin,conditions
+X6e4ee1fc4f,Pbbfba05c,author_quote,E004,2,,Abstract,90,158,The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset,strong,asserted,this_paper,
+Xe728fbdfea,Pbbfba05c,author_quote,E004,2,,Abstract,90,125,The CNN reaches an F1 score of 0.91,strong,asserted,this_paper,F1 0.91 on ConcreteCracks-5k
+Xee104d3a19,Pbbfba05c,author_quote,E004,2,,Abstract,90,125,The CNN reaches an F1 score of 0.91,moderate,asserted,this_paper,ConcreteCracks-5k; by 0.12 F1; daylight images
+Xee104d3a19,Pbbfba05c,author_quote,E004,3,,Abstract,160,224,It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1,moderate,asserted,this_paper,ConcreteCracks-5k; by 0.12 F1; daylight images
+Xee104d3a19,P345b6c52,author_quote,E004,2,,Abstract,77,170,The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight,strong,asserted,this_paper,ConcreteCracks-5k; by 0.10 F1; in daylight
+X4085763de1,Pbbfba05c,author_quote,E005,1,,Methods,0,51,We trained the CNN on the ConcreteCracks-5k dataset,strong,asserted,this_paper,
+Xcafd25c0f1,Pbbfba05c,author_quote,E004,1,,Abstract,0,88,We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces,strong,asserted,this_paper,
+Xa1de554550,Pbbfba05c,author_quote,E005,1,,Methods,53,99,which was introduced by Adeyemi and Moreau [1],weak,asserted,cited,
+X31622aecfd,Pbbfba05c,author_quote,E006,1,,Discussion,0,38,The CNN may generalise to bridge decks,moderate,hedged,this_paper,
+Xdb0c1e43d1,P18f95842,author_quote,E004,2,,Abstract,69,166,Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1,strong,asserted,this_paper,ConcreteCracks 5k; under low light; by 0.08 F1
+X22b7ae709d,P18f95842,author_quote,E004,3,,Abstract,168,234,A quantised CNN runs at 30 frames per second on the Jetson-X board,strong,asserted,this_paper,30 frames per second
+X5d96786f5a,P18f95842,author_quote,E005,2,,Methods,51,83,The CNN requires labelled images,strong,asserted,this_paper,
+Xf81e700278,P18f95842,author_quote,E005,2,,Methods,85,136,whereas Otsu thresholding requires no training data,strong,asserted,this_paper,
+X28e9e02d6e,P2150be6a,author_quote,E004,3,,Abstract,139,202,CNN reported more failures than any other network in our sample,strong,asserted,this_paper,number of failures reported; in the authors' sample
+Xc5ad47a2c8,P345b6c52,author_quote,E004,3,,Abstract,172,212,We also evaluate the CNN on bridge decks,strong,asserted,this_paper,F1 0.84

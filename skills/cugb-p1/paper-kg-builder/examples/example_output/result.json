@@ -1,0 +1,2049 @@
+{
+ "case_id": null,
+ "status": "success",
+ "sources": [
+  {
+   "pid": "Pbbfba05c",
+   "file": "paper_a_cnn_cracks.md",
+   "sha256": "bbfba05c398423784f0f547569affe27c116c095c2bb18ec87c4c72d2968cdbd",
+   "title": "Crack Detection in Concrete with Convolutional Neural Networks",
+   "authors": [
+    "Ines Moreau",
+    "Paul Adeyemi"
+   ],
+   "year": 2023,
+   "doi": "10.9999/jice.2023.011",
+   "added": "2026-11-20T02:29:06Z",
+   "source_missing": [],
+   "units": 7
+  },
+  {
+   "pid": "P18f95842",
+   "file": "paper_b_edge_devices.md",
+   "sha256": "18f9584239bff37e4e291d482db8432795e6bcea16ed0087cb213c69c8b41b79",
+   "title": "Low-Light Crack Detection on Edge Devices",
+   "authors": [
+    "Tomas Varga",
+    "Lena Okoro"
+   ],
+   "year": 2024,
+   "doi": "10.9999/jies.2024.027",
+   "added": "2026-11-20T02:29:07Z",
+   "source_missing": [],
+   "units": 6
+  },
+  {
+   "pid": "P2150be6a",
+   "file": "paper_c_news.md",
+   "sha256": "2150be6a417514d756bd3eac36e5045f1a41f8d39b011b385648758d6e7a13f1",
+   "title": "Television Coverage of Infrastructure Failures",
+   "authors": [
+    "Sofia Brandt"
+   ],
+   "year": 2022,
+   "doi": "10.9999/jims.2022.003",
+   "added": "2026-11-20T02:29:07Z",
+   "source_missing": [],
+   "units": 4
+  },
+  {
+   "pid": "P345b6c52",
+   "file": "paper_d_followup.md",
+   "sha256": "345b6c52c571c4ab67e4018eeddb46636f7e0b7154b4732e0d59d3c3f5e03313",
+   "title": "Crack Detection Revisited: A Follow-up Evaluation",
+   "authors": [
+    "Ines Moreau",
+    "Paul Adeyemi"
+   ],
+   "year": 2025,
+   "doi": "10.9999/jice.2025.019",
+   "added": "2026-11-20T02:29:08Z",
+   "source_missing": [],
+   "units": 4
+  }
+ ],
+ "uncertainty": [
+  {
+   "kind": "edge_conflicting",
+   "edge": "Xee104d3a19",
+   "detail": "Convolutional Neural Network -outperforms-> Otsu thresholding: conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k;"
+  },
+  {
+   "kind": "edge_weak_or_conditional",
+   "edge": "Xa1de554550",
+   "detail": "ConcreteCracks-5k -proposed_by-> Adeyemi: strength=weak (reported by the authors from cited work)"
+  },
+  {
+   "kind": "edge_conflicting",
+   "edge": "Xdb0c1e43d1",
+   "detail": "Otsu thresholding -outperforms-> Convolutional Neural Network: conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k;"
+  },
+  {
+   "kind": "reversed_comparison",
+   "detail": "Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ConcreteCracks-5k; b"
+  }
+ ],
+ "change_records": [
+  {
+   "ts": "2026-11-20T02:29:06Z",
+   "op": "add_paper",
+   "paper": "Pbbfba05c",
+   "title": "Crack Detection in Concrete with Convolutional Neural Networks",
+   "replaced": false,
+   "new_nodes": 7,
+   "merged": [],
+   "candidates": 0,
+   "flags": [],
+   "new_edges": 7,
+   "extended_edges": 0,
+   "conflicts": [],
+   "skipped": 0
+  },
+  {
+   "ts": "2026-11-20T02:29:07Z",
+   "op": "add_paper",
+   "paper": "P18f95842",
+   "title": "Low-Light Crack Detection on Edge Devices",
+   "replaced": false,
+   "new_nodes": 4,
+   "merged": [
+    {
+     "entity": "CNN",
+     "into": "N376eed59",
+     "reason": "acronym_defined_elsewhere"
+    },
+    {
+     "entity": "ConcreteCracks 5k",
+     "into": "Nce746fe0",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "convolutional neural networks",
+     "into": "N376eed59",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "F1",
+     "into": "Nb746875b",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "Otsu thresholding",
+     "into": "Ne4bc1182",
+     "reason": "exact_normalized"
+    }
+   ],
+   "candidates": 0,
+   "flags": [
+    "acronym_unverified_here"
+   ],
+   "new_edges": 4,
+   "extended_edges": 0,
+   "conflicts": [
+    "reversed_comparison"
+   ],
+   "skipped": 0
+  },
+  {
+   "ts": "2026-11-20T02:29:07Z",
+   "op": "add_paper",
+   "paper": "P2150be6a",
+   "title": "Television Coverage of Infrastructure Failures",
+   "replaced": false,
+   "new_nodes": 2,
+   "merged": [],
+   "candidates": 0,
+   "flags": [
+    "homonym"
+   ],
+   "new_edges": 1,
+   "extended_edges": 0,
+   "conflicts": [],
+   "skipped": 0
+  },
+  {
+   "ts": "2026-11-20T02:29:08Z",
+   "op": "add_paper",
+   "paper": "P345b6c52",
+   "title": "Crack Detection Revisited: A Follow-up Evaluation",
+   "replaced": false,
+   "new_nodes": 0,
+   "merged": [
+    {
+     "entity": "bridge decks",
+     "into": "Nb4ba62bb",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "ConcreteCracks-5k",
+     "into": "Nce746fe0",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "Convolutional Neural Network",
+     "into": "N376eed59",
+     "reason": "exact_normalized"
+    },
+    {
+     "entity": "Otsu thresholding",
+     "into": "Ne4bc1182",
+     "reason": "exact_normalized"
+    }
+   ],
+   "candidates": 0,
+   "flags": [],
+   "new_edges": 1,
+   "extended_edges": 1,
+   "conflicts": [
+    "reversed_comparison"
+   ],
+   "skipped": 0
+  }
+ ],
+ "nodes": [
+  {
+   "id": "Nbb0fd3f5",
+   "type": "Researcher",
+   "name": "Adeyemi",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Adeyemi",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 77,
+     "char_end": 84,
+     "role": "author",
+     "entity": "Adeyemi"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "adeyemi"
+  },
+  {
+   "id": "Nb4ba62bb",
+   "type": "Material",
+   "name": "bridge decks",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "bridge decks",
+     "unit": "E006",
+     "page": null,
+     "section": "§s3",
+     "char_start": 26,
+     "char_end": 38,
+     "role": "author",
+     "entity": "bridge decks"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "bridge decks",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 200,
+     "char_end": 212,
+     "role": "author",
+     "entity": "bridge decks"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "bridge deck"
+  },
+  {
+   "id": "Nce746fe0",
+   "type": "Dataset",
+   "name": "ConcreteCracks-5k",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "ConcreteCracks-5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 133,
+     "char_end": 150,
+     "role": "author",
+     "entity": "ConcreteCracks-5k"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "ConcreteCracks 5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 114,
+     "char_end": 131,
+     "role": "author",
+     "entity": "ConcreteCracks 5k"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "ConcreteCracks-5k",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 122,
+     "char_end": 139,
+     "role": "author",
+     "entity": "ConcreteCracks-5k"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "concretecrack 5k"
+  },
+  {
+   "id": "N376eed59",
+   "type": "Method",
+   "name": "Convolutional Neural Network",
+   "aliases": [
+    "CNN"
+   ],
+   "abbrevs": [
+    {
+     "short": "CNN",
+     "long": "Convolutional Neural Network",
+     "unit": "E004",
+     "sentence": 1,
+     "paper": "Pbbfba05c"
+    }
+   ],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Convolutional Neural Network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 13,
+     "char_end": 41,
+     "role": "author",
+     "entity": "Convolutional Neural Network"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 103,
+     "char_end": 106,
+     "role": "author",
+     "entity": "CNN"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "convolutional neural networks",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 7,
+     "char_end": 36,
+     "role": "author",
+     "entity": "convolutional neural networks"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "Convolutional Neural Network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 19,
+     "char_end": 47,
+     "role": "author",
+     "entity": "Convolutional Neural Network"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "convolutional neural network"
+  },
+  {
+   "id": "Nc856792a",
+   "type": "Task",
+   "name": "crack detection",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "crack detection",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 52,
+     "char_end": 67,
+     "role": "author",
+     "entity": "crack detection"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "crack detection"
+  },
+  {
+   "id": "Nb746875b",
+   "type": "Metric",
+   "name": "F1",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "F1",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 109,
+     "char_end": 111,
+     "role": "author",
+     "entity": "F1"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "F1",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 164,
+     "char_end": 166,
+     "role": "author",
+     "entity": "F1"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "f1"
+  },
+  {
+   "id": "Ne4bc1182",
+   "type": "Method",
+   "name": "Otsu thresholding",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "Pbbfba05c",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 175,
+     "char_end": 192,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    },
+    {
+     "paper": "P18f95842",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 69,
+     "char_end": 86,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    },
+    {
+     "paper": "P345b6c52",
+     "text": "Otsu thresholding",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 97,
+     "char_end": 114,
+     "role": "author",
+     "entity": "Otsu thresholding"
+    }
+   ],
+   "papers": [
+    "Pbbfba05c",
+    "P18f95842",
+    "P345b6c52"
+   ],
+   "created_in": "Pbbfba05c",
+   "key": "otsu thresholding"
+  },
+  {
+   "id": "N003be3c3",
+   "type": "Tool",
+   "name": "Jetson-X board",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "Jetson-X board",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 220,
+     "char_end": 234,
+     "role": "author",
+     "entity": "Jetson-X board"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "jetson x board"
+  },
+  {
+   "id": "N219abe48",
+   "type": "Material",
+   "name": "labelled images",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "labelled images",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 68,
+     "char_end": 83,
+     "role": "author",
+     "entity": "labelled images"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "labelled image"
+  },
+  {
+   "id": "Nb428c380",
+   "type": "Method",
+   "name": "quantised CNN",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "quantised CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 170,
+     "char_end": 183,
+     "role": "author",
+     "entity": "quantised CNN"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "quantised cnn"
+  },
+  {
+   "id": "Nb78b9a42",
+   "type": "Material",
+   "name": "training data",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P18f95842",
+     "text": "training data",
+     "unit": "E005",
+     "page": null,
+     "section": "§s2",
+     "char_start": 123,
+     "char_end": 136,
+     "role": "author",
+     "entity": "training data"
+    }
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "created_in": "P18f95842",
+   "key": "training data"
+  },
+  {
+   "id": "N69ada8f2",
+   "type": "Organization",
+   "name": "CNN",
+   "aliases": [
+    "Cable News Network"
+   ],
+   "abbrevs": [
+    {
+     "short": "CNN",
+     "long": "Cable News Network",
+     "unit": "E004",
+     "sentence": 1,
+     "paper": "P2150be6a"
+    }
+   ],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P2150be6a",
+     "text": "CNN",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 35,
+     "char_end": 38,
+     "role": "author",
+     "entity": "CNN"
+    }
+   ],
+   "papers": [
+    "P2150be6a"
+   ],
+   "created_in": "P2150be6a",
+   "key": "cnn"
+  },
+  {
+   "id": "N0ca33b90",
+   "type": "Organization",
+   "name": "other network",
+   "aliases": [],
+   "abbrevs": [],
+   "definition": null,
+   "mentions": [
+    {
+     "paper": "P2150be6a",
+     "text": "other network",
+     "unit": "E004",
+     "page": null,
+     "section": "§abs",
+     "char_start": 175,
+     "char_end": 188,
+     "role": "author",
+     "entity": "other network"
+    }
+   ],
+   "papers": [
+    "P2150be6a"
+   ],
+   "created_in": "P2150be6a",
+   "key": "other network"
+  }
+ ],
+ "edges": [
+  {
+   "id": "X6e4ee1fc4f",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "evaluated_on",
+   "polarity": "positive",
+   "o": "Nce746fe0",
+   "o_name": "ConcreteCracks-5k",
+   "strength": "strong",
+   "conditions": [],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "2",
+     "quote": "The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset"
+    }
+   ]
+  },
+  {
+   "id": "Xe728fbdfea",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "measured_by",
+   "polarity": "positive",
+   "o": "Nb746875b",
+   "o_name": "F1",
+   "strength": "strong",
+   "conditions": [
+    "F1 0.91 on ConcreteCracks-5k"
+   ],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "F1 0.91 on ConcreteCracks-5k",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "2",
+     "quote": "The CNN reaches an F1 score of 0.91"
+    }
+   ]
+  },
+  {
+   "id": "Xee104d3a19",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "outperforms",
+   "polarity": "positive",
+   "o": "Ne4bc1182",
+   "o_name": "Otsu thresholding",
+   "strength": "strong",
+   "conditions": [
+    "ConcreteCracks-5k; by 0.10 F1; in daylight",
+    "ConcreteCracks-5k; by 0.12 F1; daylight images"
+   ],
+   "papers": [
+    "P345b6c52",
+    "Pbbfba05c"
+   ],
+   "condition_varies": true,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "moderate",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "ConcreteCracks-5k; by 0.12 F1; daylight images",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "2",
+     "quote": "The CNN reaches an F1 score of 0.91 ||| It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1"
+    },
+    {
+     "paper": "P345b6c52",
+     "paper_title": "Crack Detection Revisited: A Follow-up Evaluation",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "ConcreteCracks-5k; by 0.10 F1; in daylight",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "2",
+     "quote": "The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight"
+    }
+   ]
+  },
+  {
+   "id": "X4085763de1",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "trained_on",
+   "polarity": "positive",
+   "o": "Nce746fe0",
+   "o_name": "ConcreteCracks-5k",
+   "strength": "strong",
+   "conditions": [],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Methods",
+     "page": null,
+     "unit": "E005",
+     "sentences": "1",
+     "quote": "We trained the CNN on the ConcreteCracks-5k dataset"
+    }
+   ]
+  },
+  {
+   "id": "Xcafd25c0f1",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "applies_to",
+   "polarity": "positive",
+   "o": "Nc856792a",
+   "o_name": "crack detection",
+   "strength": "strong",
+   "conditions": [],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "1",
+     "quote": "We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces"
+    }
+   ]
+  },
+  {
+   "id": "Xa1de554550",
+   "s": "Nce746fe0",
+   "s_name": "ConcreteCracks-5k",
+   "p": "proposed_by",
+   "polarity": "positive",
+   "o": "Nbb0fd3f5",
+   "o_name": "Adeyemi",
+   "strength": "weak",
+   "conditions": [],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "weak",
+     "origin": "cited",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Methods",
+     "page": null,
+     "unit": "E005",
+     "sentences": "1",
+     "quote": "which was introduced by Adeyemi and Moreau [1]"
+    }
+   ]
+  },
+  {
+   "id": "X31622aecfd",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "applies_to",
+   "polarity": "positive",
+   "o": "Nb4ba62bb",
+   "o_name": "bridge decks",
+   "strength": "moderate",
+   "conditions": [],
+   "papers": [
+    "Pbbfba05c"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "Pbbfba05c",
+     "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+     "strength": "moderate",
+     "origin": "this_paper",
+     "modality": "hedged",
+     "conditions": null,
+     "section": "Discussion",
+     "page": null,
+     "unit": "E006",
+     "sentences": "1",
+     "quote": "The CNN may generalise to bridge decks"
+    }
+   ]
+  },
+  {
+   "id": "Xdb0c1e43d1",
+   "s": "Ne4bc1182",
+   "s_name": "Otsu thresholding",
+   "p": "outperforms",
+   "polarity": "positive",
+   "o": "N376eed59",
+   "o_name": "Convolutional Neural Network",
+   "strength": "strong",
+   "conditions": [
+    "ConcreteCracks 5k; under low light; by 0.08 F1"
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "paper_title": "Low-Light Crack Detection on Edge Devices",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "ConcreteCracks 5k; under low light; by 0.08 F1",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "2",
+     "quote": "Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1"
+    }
+   ]
+  },
+  {
+   "id": "X22b7ae709d",
+   "s": "Nb428c380",
+   "s_name": "quantised CNN",
+   "p": "evaluated_on",
+   "polarity": "positive",
+   "o": "N003be3c3",
+   "o_name": "Jetson-X board",
+   "strength": "strong",
+   "conditions": [
+    "30 frames per second"
+   ],
+   "papers": [
+    "P18f95842"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "paper_title": "Low-Light Crack Detection on Edge Devices",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "30 frames per second",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "3",
+     "quote": "A quantised CNN runs at 30 frames per second on the Jetson-X board"
+    }
+   ]
+  },
+  {
+   "id": "X5d96786f5a",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "requires",
+   "polarity": "positive",
+   "o": "N219abe48",
+   "o_name": "labelled images",
+   "strength": "strong",
+   "conditions": [],
+   "papers": [
+    "P18f95842"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "paper_title": "Low-Light Crack Detection on Edge Devices",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Methods",
+     "page": null,
+     "unit": "E005",
+     "sentences": "2",
+     "quote": "The CNN requires labelled images"
+    }
+   ]
+  },
+  {
+   "id": "Xf81e700278",
+   "s": "Ne4bc1182",
+   "s_name": "Otsu thresholding",
+   "p": "requires",
+   "polarity": "negative",
+   "o": "Nb78b9a42",
+   "o_name": "training data",
+   "strength": "strong",
+   "conditions": [],
+   "papers": [
+    "P18f95842"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P18f95842",
+     "paper_title": "Low-Light Crack Detection on Edge Devices",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": null,
+     "section": "Methods",
+     "page": null,
+     "unit": "E005",
+     "sentences": "2",
+     "quote": "whereas Otsu thresholding requires no training data"
+    }
+   ]
+  },
+  {
+   "id": "X28e9e02d6e",
+   "s": "N69ada8f2",
+   "s_name": "CNN",
+   "p": "outperforms",
+   "polarity": "positive",
+   "o": "N0ca33b90",
+   "o_name": "other network",
+   "strength": "strong",
+   "conditions": [
+    "number of failures reported; in the authors' sample"
+   ],
+   "papers": [
+    "P2150be6a"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P2150be6a",
+     "paper_title": "Television Coverage of Infrastructure Failures",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "number of failures reported; in the authors' sample",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "3",
+     "quote": "CNN reported more failures than any other network in our sample"
+    }
+   ]
+  },
+  {
+   "id": "Xc5ad47a2c8",
+   "s": "N376eed59",
+   "s_name": "Convolutional Neural Network",
+   "p": "evaluated_on",
+   "polarity": "positive",
+   "o": "Nb4ba62bb",
+   "o_name": "bridge decks",
+   "strength": "strong",
+   "conditions": [
+    "F1 0.84"
+   ],
+   "papers": [
+    "P345b6c52"
+   ],
+   "condition_varies": false,
+   "evidence": [
+    {
+     "paper": "P345b6c52",
+     "paper_title": "Crack Detection Revisited: A Follow-up Evaluation",
+     "strength": "strong",
+     "origin": "this_paper",
+     "modality": "asserted",
+     "conditions": "F1 0.84",
+     "section": "Abstract",
+     "page": null,
+     "unit": "E004",
+     "sentences": "3",
+     "quote": "We also evaluate the CNN on bridge decks"
+    }
+   ]
+  }
+ ],
+ "queries": [
+  {
+   "query": "edges rel=outperforms s=None o=Otsu thresholding",
+   "status": "answered",
+   "subgraph": {
+    "nodes": [
+     {
+      "id": "N376eed59",
+      "name": "Convolutional Neural Network",
+      "type": "Method",
+      "aliases": [
+       "CNN"
+      ],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Ne4bc1182",
+      "name": "Otsu thresholding",
+      "type": "Method",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     }
+    ],
+    "edges": [
+     {
+      "id": "Xee104d3a19",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "outperforms",
+      "polarity": "positive",
+      "o": "Ne4bc1182",
+      "o_name": "Otsu thresholding",
+      "strength": "strong",
+      "conditions": [
+       "ConcreteCracks-5k; by 0.10 F1; in daylight",
+       "ConcreteCracks-5k; by 0.12 F1; daylight images"
+      ],
+      "papers": [
+       "P345b6c52",
+       "Pbbfba05c"
+      ],
+      "condition_varies": true,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "moderate",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "ConcreteCracks-5k; by 0.12 F1; daylight images",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN reaches an F1 score of 0.91 ||| It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1"
+       },
+       {
+        "paper": "P345b6c52",
+        "paper_title": "Crack Detection Revisited: A Follow-up Evaluation",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "ConcreteCracks-5k; by 0.10 F1; in daylight",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight"
+       }
+      ]
+     }
+    ]
+   },
+   "undetermined": [
+    {
+     "edge": "Xee104d3a19",
+     "label": "Convolutional Neural Network -outperforms-> Otsu thresholding",
+     "why": [
+      "conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ",
+      "holds under different conditions in different papers: ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+     ]
+    }
+   ],
+   "note": ""
+  },
+  {
+   "query": "node CNN",
+   "status": "answered",
+   "subgraph": {
+    "nodes": [
+     {
+      "id": "N376eed59",
+      "name": "Convolutional Neural Network",
+      "type": "Method",
+      "aliases": [
+       "CNN"
+      ],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nce746fe0",
+      "name": "ConcreteCracks-5k",
+      "type": "Dataset",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nb746875b",
+      "name": "F1",
+      "type": "Metric",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Ne4bc1182",
+      "name": "Otsu thresholding",
+      "type": "Method",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nc856792a",
+      "name": "crack detection",
+      "type": "Task",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nb4ba62bb",
+      "name": "bridge decks",
+      "type": "Material",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "N219abe48",
+      "name": "labelled images",
+      "type": "Material",
+      "aliases": [],
+      "papers": [
+       "P18f95842"
+      ],
+      "definition": null
+     },
+     {
+      "id": "N69ada8f2",
+      "name": "CNN",
+      "type": "Organization",
+      "aliases": [
+       "Cable News Network"
+      ],
+      "papers": [
+       "P2150be6a"
+      ],
+      "definition": null
+     },
+     {
+      "id": "N0ca33b90",
+      "name": "other network",
+      "type": "Organization",
+      "aliases": [],
+      "papers": [
+       "P2150be6a"
+      ],
+      "definition": null
+     }
+    ],
+    "edges": [
+     {
+      "id": "X6e4ee1fc4f",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "evaluated_on",
+      "polarity": "positive",
+      "o": "Nce746fe0",
+      "o_name": "ConcreteCracks-5k",
+      "strength": "strong",
+      "conditions": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": null,
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN reaches an F1 score of 0.91 on the ConcreteCracks-5k dataset"
+       }
+      ]
+     },
+     {
+      "id": "Xe728fbdfea",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "measured_by",
+      "polarity": "positive",
+      "o": "Nb746875b",
+      "o_name": "F1",
+      "strength": "strong",
+      "conditions": [
+       "F1 0.91 on ConcreteCracks-5k"
+      ],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "F1 0.91 on ConcreteCracks-5k",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN reaches an F1 score of 0.91"
+       }
+      ]
+     },
+     {
+      "id": "Xee104d3a19",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "outperforms",
+      "polarity": "positive",
+      "o": "Ne4bc1182",
+      "o_name": "Otsu thresholding",
+      "strength": "strong",
+      "conditions": [
+       "ConcreteCracks-5k; by 0.10 F1; in daylight",
+       "ConcreteCracks-5k; by 0.12 F1; daylight images"
+      ],
+      "papers": [
+       "P345b6c52",
+       "Pbbfba05c"
+      ],
+      "condition_varies": true,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "moderate",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "ConcreteCracks-5k; by 0.12 F1; daylight images",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN reaches an F1 score of 0.91 ||| It outperforms Otsu thresholding on ConcreteCracks-5k by 0.12 F1"
+       },
+       {
+        "paper": "P345b6c52",
+        "paper_title": "Crack Detection Revisited: A Follow-up Evaluation",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "ConcreteCracks-5k; by 0.10 F1; in daylight",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "The CNN outperforms Otsu thresholding on the ConcreteCracks-5k dataset by 0.10 F1 in daylight"
+       }
+      ]
+     },
+     {
+      "id": "X4085763de1",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "trained_on",
+      "polarity": "positive",
+      "o": "Nce746fe0",
+      "o_name": "ConcreteCracks-5k",
+      "strength": "strong",
+      "conditions": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": null,
+        "section": "Methods",
+        "page": null,
+        "unit": "E005",
+        "sentences": "1",
+        "quote": "We trained the CNN on the ConcreteCracks-5k dataset"
+       }
+      ]
+     },
+     {
+      "id": "Xcafd25c0f1",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "applies_to",
+      "polarity": "positive",
+      "o": "Nc856792a",
+      "o_name": "crack detection",
+      "strength": "strong",
+      "conditions": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": null,
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "1",
+        "quote": "We propose a Convolutional Neural Network (CNN) for crack detection in concrete surfaces"
+       }
+      ]
+     },
+     {
+      "id": "X31622aecfd",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "applies_to",
+      "polarity": "positive",
+      "o": "Nb4ba62bb",
+      "o_name": "bridge decks",
+      "strength": "moderate",
+      "conditions": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "moderate",
+        "origin": "this_paper",
+        "modality": "hedged",
+        "conditions": null,
+        "section": "Discussion",
+        "page": null,
+        "unit": "E006",
+        "sentences": "1",
+        "quote": "The CNN may generalise to bridge decks"
+       }
+      ]
+     },
+     {
+      "id": "Xdb0c1e43d1",
+      "s": "Ne4bc1182",
+      "s_name": "Otsu thresholding",
+      "p": "outperforms",
+      "polarity": "positive",
+      "o": "N376eed59",
+      "o_name": "Convolutional Neural Network",
+      "strength": "strong",
+      "conditions": [
+       "ConcreteCracks 5k; under low light; by 0.08 F1"
+      ],
+      "papers": [
+       "P18f95842"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "P18f95842",
+        "paper_title": "Low-Light Crack Detection on Edge Devices",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "ConcreteCracks 5k; under low light; by 0.08 F1",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "2",
+        "quote": "Otsu thresholding outperforms the CNN on the ConcreteCracks 5k dataset under low light by 0.08 F1"
+       }
+      ]
+     },
+     {
+      "id": "X5d96786f5a",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "requires",
+      "polarity": "positive",
+      "o": "N219abe48",
+      "o_name": "labelled images",
+      "strength": "strong",
+      "conditions": [],
+      "papers": [
+       "P18f95842"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "P18f95842",
+        "paper_title": "Low-Light Crack Detection on Edge Devices",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": null,
+        "section": "Methods",
+        "page": null,
+        "unit": "E005",
+        "sentences": "2",
+        "quote": "The CNN requires labelled images"
+       }
+      ]
+     },
+     {
+      "id": "X28e9e02d6e",
+      "s": "N69ada8f2",
+      "s_name": "CNN",
+      "p": "outperforms",
+      "polarity": "positive",
+      "o": "N0ca33b90",
+      "o_name": "other network",
+      "strength": "strong",
+      "conditions": [
+       "number of failures reported; in the authors' sample"
+      ],
+      "papers": [
+       "P2150be6a"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "P2150be6a",
+        "paper_title": "Television Coverage of Infrastructure Failures",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "number of failures reported; in the authors' sample",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "3",
+        "quote": "CNN reported more failures than any other network in our sample"
+       }
+      ]
+     },
+     {
+      "id": "Xc5ad47a2c8",
+      "s": "N376eed59",
+      "s_name": "Convolutional Neural Network",
+      "p": "evaluated_on",
+      "polarity": "positive",
+      "o": "Nb4ba62bb",
+      "o_name": "bridge decks",
+      "strength": "strong",
+      "conditions": [
+       "F1 0.84"
+      ],
+      "papers": [
+       "P345b6c52"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "P345b6c52",
+        "paper_title": "Crack Detection Revisited: A Follow-up Evaluation",
+        "strength": "strong",
+        "origin": "this_paper",
+        "modality": "asserted",
+        "conditions": "F1 0.84",
+        "section": "Abstract",
+        "page": null,
+        "unit": "E004",
+        "sentences": "3",
+        "quote": "We also evaluate the CNN on bridge decks"
+       }
+      ]
+     }
+    ]
+   },
+   "undetermined": [
+    {
+     "edge": "Xee104d3a19",
+     "label": "Convolutional Neural Network -outperforms-> Otsu thresholding",
+     "why": [
+      "conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ",
+      "holds under different conditions in different papers: ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+     ]
+    },
+    {
+     "edge": "Xdb0c1e43d1",
+     "label": "Otsu thresholding -outperforms-> Convolutional Neural Network",
+     "why": [
+      "conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | "
+     ]
+    }
+   ],
+   "note": "ambiguous name: 2 nodes (N376eed59 Method; N69ada8f2 Organization)",
+   "nodes": [
+    {
+     "id": "N376eed59",
+     "name": "Convolutional Neural Network",
+     "type": "Method",
+     "aliases": [
+      "CNN"
+     ],
+     "papers": [
+      "Pbbfba05c",
+      "P18f95842",
+      "P345b6c52"
+     ],
+     "definition": null,
+     "mentions": [
+      {
+       "paper": "Pbbfba05c",
+       "text": "Convolutional Neural Network",
+       "unit": "E004",
+       "page": null,
+       "section": "§abs",
+       "char_start": 13,
+       "char_end": 41,
+       "role": "author",
+       "entity": "Convolutional Neural Network"
+      },
+      {
+       "paper": "P18f95842",
+       "text": "CNN",
+       "unit": "E004",
+       "page": null,
+       "section": "§abs",
+       "char_start": 103,
+       "char_end": 106,
+       "role": "author",
+       "entity": "CNN"
+      },
+      {
+       "paper": "P18f95842",
+       "text": "convolutional neural networks",
+       "unit": "E005",
+       "page": null,
+       "section": "§s2",
+       "char_start": 7,
+       "char_end": 36,
+       "role": "author",
+       "entity": "convolutional neural networks"
+      },
+      {
+       "paper": "P345b6c52",
+       "text": "Convolutional Neural Network",
+       "unit": "E004",
+       "page": null,
+       "section": "§abs",
+       "char_start": 19,
+       "char_end": 47,
+       "role": "author",
+       "entity": "Convolutional Neural Network"
+      }
+     ],
+     "abbrevs": [
+      {
+       "short": "CNN",
+       "long": "Convolutional Neural Network",
+       "unit": "E004",
+       "sentence": 1,
+       "paper": "Pbbfba05c"
+      }
+     ]
+    },
+    {
+     "id": "N69ada8f2",
+     "name": "CNN",
+     "type": "Organization",
+     "aliases": [
+      "Cable News Network"
+     ],
+     "papers": [
+      "P2150be6a"
+     ],
+     "definition": null,
+     "mentions": [
+      {
+       "paper": "P2150be6a",
+       "text": "CNN",
+       "unit": "E004",
+       "page": null,
+       "section": "§abs",
+       "char_start": 35,
+       "char_end": 38,
+       "role": "author",
+       "entity": "CNN"
+      }
+     ],
+     "abbrevs": [
+      {
+       "short": "CNN",
+       "long": "Cable News Network",
+       "unit": "E004",
+       "sentence": 1,
+       "paper": "P2150be6a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "query": "path Jetson-X board -> ConcreteCracks-5k (<= 4 hops)",
+   "status": "no_result",
+   "subgraph": {
+    "nodes": [
+     {
+      "id": "N003be3c3",
+      "name": "Jetson-X board",
+      "type": "Tool",
+      "aliases": [],
+      "papers": [
+       "P18f95842"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nce746fe0",
+      "name": "ConcreteCracks-5k",
+      "type": "Dataset",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     }
+    ],
+    "edges": []
+   },
+   "undetermined": [],
+   "note": "no path of <= 4 hops between the nodes in this graph (strength >= speculative): the link is undetermined, not refuted",
+   "paths": []
+  },
+  {
+   "query": "edges rel=proposed_by s=None o=None",
+   "status": "answered",
+   "subgraph": {
+    "nodes": [
+     {
+      "id": "Nce746fe0",
+      "name": "ConcreteCracks-5k",
+      "type": "Dataset",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c",
+       "P18f95842",
+       "P345b6c52"
+      ],
+      "definition": null
+     },
+     {
+      "id": "Nbb0fd3f5",
+      "name": "Adeyemi",
+      "type": "Researcher",
+      "aliases": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "definition": null
+     }
+    ],
+    "edges": [
+     {
+      "id": "Xa1de554550",
+      "s": "Nce746fe0",
+      "s_name": "ConcreteCracks-5k",
+      "p": "proposed_by",
+      "polarity": "positive",
+      "o": "Nbb0fd3f5",
+      "o_name": "Adeyemi",
+      "strength": "weak",
+      "conditions": [],
+      "papers": [
+       "Pbbfba05c"
+      ],
+      "condition_varies": false,
+      "evidence": [
+       {
+        "paper": "Pbbfba05c",
+        "paper_title": "Crack Detection in Concrete with Convolutional Neural Networks",
+        "strength": "weak",
+        "origin": "cited",
+        "modality": "asserted",
+        "conditions": null,
+        "section": "Methods",
+        "page": null,
+        "unit": "E005",
+        "sentences": "1",
+        "quote": "which was introduced by Adeyemi and Moreau [1]"
+       }
+      ]
+     }
+    ]
+   },
+   "undetermined": [
+    {
+     "edge": "Xa1de554550",
+     "label": "ConcreteCracks-5k -proposed_by-> Adeyemi",
+     "why": [
+      "strength=weak (reported by the authors from cited work)"
+     ]
+    }
+   ],
+   "note": ""
+  },
+  {
+   "query": "undetermined",
+   "status": "answered",
+   "subgraph": {
+    "nodes": [],
+    "edges": []
+   },
+   "undetermined": [
+    {
+     "edge": "Xee104d3a19",
+     "label": "Convolutional Neural Network -outperforms-> Otsu thresholding",
+     "why": [
+      "conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ",
+      "holds under different conditions in different papers: ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+     ]
+    },
+    {
+     "edge": "Xa1de554550",
+     "label": "ConcreteCracks-5k -proposed_by-> Adeyemi",
+     "why": [
+      "strength=weak (reported by the authors from cited work)"
+     ]
+    },
+    {
+     "edge": "Xdb0c1e43d1",
+     "label": "Otsu thresholding -outperforms-> Convolutional Neural Network",
+     "why": [
+      "conflicting edge in the graph: Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | "
+     ]
+    }
+   ],
+   "note": "3 edge(s) are weak, speculative, conflicting or condition-dependent; 0 merge candidate(s) await a decision",
+   "candidates": [],
+   "conflicts": [
+    {
+     "kind": "reversed_comparison",
+     "edges": [
+      "Xee104d3a19",
+      "Xdb0c1e43d1"
+     ],
+     "papers": [
+      "P18f95842",
+      "P345b6c52",
+      "Pbbfba05c"
+     ],
+     "conditions": [
+      "ConcreteCracks 5k; under low light; by 0.08 F1",
+      "ConcreteCracks-5k; by 0.10 F1; in daylight",
+      "ConcreteCracks-5k; by 0.12 F1; daylight images"
+     ],
+     "detail": "Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+    }
+   ]
+  }
+ ],
+ "alignment": {
+  "merged_across_papers": [
+   {
+    "id": "Nb4ba62bb",
+    "name": "bridge decks",
+    "aliases": [],
+    "papers": [
+     "Pbbfba05c",
+     "P345b6c52"
+    ],
+    "abbreviations": []
+   },
+   {
+    "id": "Nce746fe0",
+    "name": "ConcreteCracks-5k",
+    "aliases": [],
+    "papers": [
+     "Pbbfba05c",
+     "P18f95842",
+     "P345b6c52"
+    ],
+    "abbreviations": []
+   },
+   {
+    "id": "N376eed59",
+    "name": "Convolutional Neural Network",
+    "aliases": [
+     "CNN"
+    ],
+    "papers": [
+     "Pbbfba05c",
+     "P18f95842",
+     "P345b6c52"
+    ],
+    "abbreviations": [
+     {
+      "short": "CNN",
+      "long": "Convolutional Neural Network",
+      "unit": "E004",
+      "sentence": 1,
+      "paper": "Pbbfba05c"
+     }
+    ]
+   },
+   {
+    "id": "Nb746875b",
+    "name": "F1",
+    "aliases": [],
+    "papers": [
+     "Pbbfba05c",
+     "P18f95842"
+    ],
+    "abbreviations": []
+   },
+   {
+    "id": "Ne4bc1182",
+    "name": "Otsu thresholding",
+    "aliases": [],
+    "papers": [
+     "Pbbfba05c",
+     "P18f95842",
+     "P345b6c52"
+    ],
+    "abbreviations": []
+   }
+  ],
+  "candidates_not_merged": [],
+  "manual_decisions": {
+   "forbid": [],
+   "keep_separate": [],
+   "merges": []
+  },
+  "redirects": {}
+ },
+ "conflicts": [
+  {
+   "kind": "reversed_comparison",
+   "edges": [
+    "Xee104d3a19",
+    "Xdb0c1e43d1"
+   ],
+   "papers": [
+    "P18f95842",
+    "P345b6c52",
+    "Pbbfba05c"
+   ],
+   "conditions": [
+    "ConcreteCracks 5k; under low light; by 0.08 F1",
+    "ConcreteCracks-5k; by 0.10 F1; in daylight",
+    "ConcreteCracks-5k; by 0.12 F1; daylight images"
+   ],
+   "detail": "Convolutional Neural Network -outperforms-> Otsu thresholding versus Otsu thresholding -outperforms-> Convolutional Neural Network; conditions differ: ConcreteCracks 5k; under low light; by 0.08 F1 | ConcreteCracks-5k; by 0.10 F1; in daylight | ConcreteCracks-5k; by 0.12 F1; daylight images"
+  }
+ ],
+ "verification": {
+  "ok": true,
+  "nodes": 13,
+  "edges": 13,
+  "papers": 4,
+  "errors": [],
+  "warnings": []
+ },
+ "human_review": [
+  {
+   "edge": "Xa1de554550",
+   "strength": "weak",
+   "why": "verify direction/conditions"
+  },
+  {
+   "edge": "X31622aecfd",
+   "strength": "moderate",
+   "why": "verify direction/conditions"
+  }
+ ],
+ "files": [
+  "kg.json",
+  "nodes.csv",
+  "edges.csv",
+  "evidence.csv",
+  "graph.graphml",
+  "graph.cypher",
+  "graph.mmd",
+  "queries.json",
+  "changes.jsonl",
+  "graph_report.md"
+ ],
+ "_meta": {
+  "generator": "paper-kg-builder/kgb.py 1.0.0",
+  "contract_fields": [],
+  "unfilled_fields": [],
+  "contract_found": false,
+  "files": [
+   "kg.json",
+   "nodes.csv",
+   "edges.csv",
+   "evidence.csv",
+   "graph.graphml",
+   "graph.cypher",
+   "graph.mmd",
+   "queries.json",
+   "changes.jsonl",
+   "graph_report.md"
+  ]
+ }
+}

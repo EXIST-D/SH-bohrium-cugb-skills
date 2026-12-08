@@ -1,0 +1,67 @@
+=== entity
+name: residual nets
+type: Method
+aliases: ResNets
+ev: E007.4
+=== entity
+name: residual learning framework
+type: Method
+ev: E007.2
+=== entity
+name: ImageNet dataset
+type: Dataset
+ev: E007.5
+=== entity
+name: VGG nets
+type: Method
+ev: E007.5
+=== entity
+name: 34-layer ResNet
+type: Method
+ev: E067.1
+=== entity
+name: 18-layer ResNet
+type: Method
+ev: E067.1
+=== entity
+name: 34-layer plain net
+type: Method
+ev: E053.1
+=== entity
+name: 18-layer plain net
+type: Method
+ev: E053.1
+
+=== edge
+s: residual nets
+p: evaluated_on
+o: ImageNet dataset
+ev: E007.5
+quote: On the ImageNet dataset we evaluate residual nets with a depth of up to 152 layers
+=== edge
+s: residual nets
+p: compares_with
+o: VGG nets
+cond: 8x deeper than VGG nets but lower complexity
+ev: E007.5
+quote: 8× deeper than VGG nets [41] but still having lower complexity
+=== edge
+s: residual learning framework
+p: enables
+o: residual nets
+ev: E007.2
+quote: We present a residual learning framework to ease the training of networks that are substantially deeper
+=== edge
+s: 34-layer ResNet
+p: outperforms
+o: 18-layer ResNet
+cond: ImageNet, Table 2; by 2.8%
+ev: E067.1
+quote: the 34-layer ResNet is better than the 18-layer ResNet (by 2.8%)
+=== edge
+s: 18-layer plain net
+p: outperforms
+o: 34-layer plain net
+cond: ImageNet validation error, Table 2
+ev: E053.1
+quote: the deeper 34-layer plain net has higher validation error than the shallower 18-layer plain net

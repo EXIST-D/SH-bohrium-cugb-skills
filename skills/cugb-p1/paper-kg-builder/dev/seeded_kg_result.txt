@@ -1,0 +1,15 @@
+items checked: 88 | unmodified items: error-level false alarms 0 (0%), any warning 6 (7%)
+injected defect                                                           cases    caught caught(err)
+fabricated quote (2 words changed)                                           36      100%        100%
+evidence anchor points to another place (with quote)                         31      100%        100%
+evidence anchor points to another place (no quote)                           31      100%         90%
+subject replaced by an entity named elsewhere                                30       53%         40%
+object replaced by an entity named elsewhere                                 30       77%         53%
+polarity flipped                                                             36      100%          0%
+relation replaced by 'causes' (relation type error)                          36       92%         25%
+relation replaced by 'proposed_by' (type signature)                          36       97%         25%
+evidence replaced by a random sentence of the paper (co-occurrence at best)     36      100%         78%
+subject and object swapped (direction error)                                 11       73%          0%
+entity supplied from common knowledge (not in the paper)                     52      100%         92%
+entity with a fabricated alias                                               52       94%          0%
+entity anchored in the wrong unit                                            52       69%          0%

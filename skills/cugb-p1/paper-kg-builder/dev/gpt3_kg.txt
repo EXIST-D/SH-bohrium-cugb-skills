@@ -1,0 +1,52 @@
+=== entity
+name: GPT-3
+type: Method
+ev: E020.1
+=== entity
+name: GPT-2
+type: Method
+ev: E040.1
+=== entity
+name: autoregressive language model
+type: Method
+ev: E020.1
+=== entity
+name: transformer
+type: Method
+surface: transformer
+ev: E040.1
+=== entity
+name: two dozen NLP datasets
+type: Dataset
+ev: E020.2
+=== entity
+name: state-of-the-art
+type: Concept
+ev: E022.1
+
+=== edge
+s: GPT-3
+p: derived_from
+o: GPT-2
+evtype: indirect
+ev: E020.1, E040.1
+quote: which we call GPT-3 ||| We use the same model and architecture as GPT-2
+=== edge
+s: GPT-3
+p: is_a
+o: autoregressive language model
+ev: E020.1
+quote: a 175 billion parameter autoregressive language model, which we call GPT-3
+=== edge
+s: GPT-3
+p: evaluated_on
+o: two dozen NLP datasets
+ev: E020.2
+quote: we evaluate GPT-3 on over two dozen NLP datasets
+=== edge
+s: GPT-3
+p: outperforms
+o: state-of-the-art
+cond: few-shot setting; only on some tasks
+ev: E022.1
+quote: in the the few-shot setting is sometimes competitive with or even occasionally surpasses state-of-the-art
