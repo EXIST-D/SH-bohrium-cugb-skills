@@ -150,6 +150,47 @@ def classify(s, first):
 
 ROLE_FOR = {"title": "title", "section": "section", "text": "content", "mixed": "two", "media": "title_only"}
 
+# Require a caption separator for generic PowerPoint text boxes. A sentence such
+# as "Figure 2 shows the sample" is ordinary content even beside a picture.
+CAPTION_PREFIX = re.compile(
+    r"^\s*(?P<kind>fig(?:ure)?\.?|table|图|表)\s*"
+    r"(?:[A-Za-z]?\d+(?:[.-]\d+)*[A-Za-z]?|[一二三四五六七八九十百]+)"
+    r"\s*[:：.．、—–](?=\s|[^0-9.])\s*\S", re.IGNORECASE)
+
+
+def media_captions(slide, media_items):
+    """Associate a short, caption-like text box with nearby source media."""
+    captions = {}
+    for index, frame in enumerate(slide["free"]):
+        if frame["kind"] != "text":
+            continue
+        text = frame["text"]
+        if frame["name"].casefold().startswith("caption"):
+            captions[index] = None
+            continue
+        prefix = CAPTION_PREFIX.match(text)
+        if not prefix or len(text) > 220 or len(frame["paras"]) > 2:
+            continue
+        x, y, width, height = frame["geom"]
+        candidates = []
+        for media_index, (kind, media) in enumerate(media_items):
+            if (prefix["kind"].lower() in ("table", "表")) != (kind == "table"):
+                continue
+            mx, my, mw, mh = media["geom"]
+            gap_below = y - (my + mh)
+            gap_above = my - (y + height)
+            overlap = min(x + width, mx + mw) - max(x, mx)
+            if min(width, mw, height, mh) <= 0 or overlap < .6 * min(width, mw):
+                continue
+            if not (-.04 * EMU <= gap_below <= .45 * EMU
+                    or kind == "table" and -.04 * EMU <= gap_above <= .45 * EMU):
+                continue
+            above = kind == "table" and gap_above >= -.04 * EMU
+            candidates.append((media_index, above))
+        if len(candidates) == 1:
+            captions[index] = candidates[0]
+    return captions
+
 
 def write_paras(tf, paras, size=None, ea_font=None, slide_links=None, bold_default=None):
     """Write semantic formatting and reuse the target template's visual styles."""
@@ -478,13 +519,14 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         # Captions and source lines belong with the remapped content even when
         # their coordinates in the starting deck cross the target title.
         annotation_boxes = {}
+        captions = media_captions(s, media_items) if media_box else {}
         for family, box in (("caption", media_box), ("source", (
                 [text_target.left, text_target.top, text_target.width, text_target.height]
                 if text_target is not None else None))):
             if not box:
                 continue
             items = [i for i, fr in enumerate(s["free"]) if fr["kind"] == "text"
-                     and (fr["name"].casefold().startswith("caption") if family == "caption"
+                     and (i in captions and captions[i] is None if family == "caption"
                           else fr["name"].casefold() == "source line")]
             if not items:
                 continue
@@ -526,7 +568,23 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
         pending_groups = []
         if media_items and media_box:
             cells = _grid(media_box, len(media_items))
-            for (mk, item), cell in zip(media_items, cells):
+            for media_index, ((mk, item), cell) in enumerate(zip(media_items, cells)):
+                associated = [(index, target[1]) for index, target in captions.items()
+                              if target is not None and target[0] == media_index]
+                if associated:
+                    left, top, width, height = cell
+                    bands = [max(int(.32 * EMU), int(s["free"][i]["geom"][3] * sy)) for i, _ in associated]
+                    desired = sum(bands)
+                    band = min(int(height * .35), desired)
+                    boxes = [(index, above, max(1, int(band * requested / desired)))
+                             for (index, above), requested in zip(associated, bands)]
+                    top_used = sum(slot for _, above, slot in boxes if above)
+                    bottom_used = sum(slot for _, above, slot in boxes if not above)
+                    offsets = {True: top, False: top + height - bottom_used}
+                    for index, above, slot in boxes:
+                        annotation_boxes[index] = (left, offsets[above], width, slot)
+                        offsets[above] += slot
+                    cell = (left, top + top_used, width, height - top_used - bottom_used)
                 L, T, W, H = cell
                 if mk == "picture":
                     g = item["geom"]
@@ -608,7 +666,14 @@ def adapt_deck(src, tpl_path, out_path, overrides=None, env=None, footer_text=No
                 callout.name = fr["name"]
                 write_paras(callout.text_frame, fr["paras"], 10 if moved else 14, ea_font, slide_links)
                 mark_endpoint(fr["shape_id"], callout)
-                rec["free_shapes"].append({"name": fr["name"], "kept_as": "caption or source line below its content" if moved else "text box at the scaled position"})
+                placement = {"name": fr["name"], "kept_as": "caption or source line next to its content" if moved else "text box at the scaled position"}
+                association = captions.get(free_index)
+                if moved and association is not None:
+                    media_index, above = association
+                    media_kind, source_media = media_items[media_index]
+                    placement["attached_to"] = {"kind": media_kind, "name": source_media["name"],
+                                                "side": "above" if above else "below"}
+                rec["free_shapes"].append(placement)
             else:
                 rec["free_shapes"].append({"name": fr["name"], "kept_as": "NOT carried over (%s)" % fr["kind"]})
                 rec["fallbacks"].append("free shape '%s' (%s) could not be carried over" % (fr["name"], fr["kind"]))
