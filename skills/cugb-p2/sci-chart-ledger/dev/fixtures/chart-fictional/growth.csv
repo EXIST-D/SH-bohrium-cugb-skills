@@ -1,0 +1,11 @@
+Time (h),OD600 (a.u.),Strain
+0,0.05,WT
+2,0.12,WT
+4,0.35,WT
+6,0.81,WT
+8,1.40,WT
+0,0.05,mutant
+2,0.09,mutant
+4,0.21,mutant
+6,0.44,mutant
+8,0.70,mutant

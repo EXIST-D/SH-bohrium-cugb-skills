@@ -1,0 +1,206 @@
+{
+ "case_id": "EX-CHART",
+ "status": "success",
+ "editable_source": {
+  "svg": "/app/output/figure.svg",
+  "spec": "/app/output/figure.source.json",
+  "format": "layered SVG (named layers, text as <text>, ids and data-src on every entity) + JSON spec that rebuilds it (figctl.py make)",
+  "layers": [
+   "layer-axes",
+   "layer-labels",
+   "layer-marks",
+   "layer-errorbars",
+   "layer-significance",
+   "layer-legend",
+   "layer-panel-letters",
+   "layer-marks-lines"
+  ],
+  "sha256": "4143ae0f6b24826254cae617e3c774c29281dd0e95d4ad12c6596121d8fa0dd1",
+  "edit_record": "/app/output/edit_record.md"
+ },
+ "export_artifact": {
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf",
+  "svg": "/app/output/figure.svg",
+  "extra": {},
+  "dpi": 300,
+  "png_size_px": [
+   2950,
+   1175
+  ],
+  "print_width_mm": 180.0,
+  "colour_space": "sRGB (RGB)",
+  "fonts_embedded_in_pdf": [
+   "arial.ttf",
+   "arialbd.ttf"
+  ],
+  "min_text_pt_at_print_width": 6.5,
+  "rendered": true
+ },
+ "content_map": {
+  "file": "/app/output/source_map.json",
+  "markdown": "/app/output/source_map.md",
+  "datamap": "/app/output/datamap.csv",
+  "entities": [],
+  "relations": [],
+  "charts": [
+   "a",
+   "b"
+  ],
+  "panels": [],
+  "figure_kind": "chart",
+  "mode": "chart"
+ },
+ "compliance_checks": [
+  {
+   "check": "source_grounding",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "relation_type_and_direction",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "numbers_units_provenance",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "data_mapping_readback",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "layout_and_text_fit",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "contrast_and_print_size",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "png_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "pdf_export",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "editable_svg",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "fonts",
+   "status": "pass",
+   "detail": "no problem found"
+  },
+  {
+   "check": "legend_present",
+   "status": "pass",
+   "detail": "4 legend item(s), built from what is drawn"
+  },
+  {
+   "check": "deterministic_rebuild",
+   "status": "pass",
+   "detail": "rebuilding from the saved spec gives the identical SVG"
+  },
+  {
+   "check": "edit_record_present",
+   "status": "pass",
+   "detail": "edit_record.json / .md list every version with its element-level diff"
+  },
+  {
+   "check": "png_facts",
+   "status": "pass",
+   "detail": "[2950, 1175] px at 300 dpi, ink 8.7%, min text 6.5 pt at print width"
+  },
+  {
+   "check": "pdf_facts",
+   "status": "pass",
+   "detail": "1 page, [708.0, 282.0] pt, fonts embedded: arial.ttf, arialbd.ttf, 30/30 labels selectable"
+  }
+ ],
+ "exceptions": [],
+ "_meta": {
+  "tool": "sci-chart-ledger",
+  "unfilled_fields": [],
+  "edit_record": "/app/output/edit_record.json",
+  "source_map": "/app/output/source_map.json",
+  "issues": "/app/output/issues.json",
+  "generated_at": "2026-12-03T03:35:40Z",
+  "elapsed_s": 5,
+  "final": true,
+  "constraints": {
+   "formats": []
+  },
+  "facts": {
+   "png": {
+    "size_px": [
+     2950,
+     1175
+    ],
+    "ink_fraction": 0.0869,
+    "ink_bbox": [
+     69,
+     79,
+     2835,
+     1050
+    ],
+    "color_bins": 29,
+    "min_text_pt_at_print": 6.5
+   },
+   "pdf": {
+    "pages": 1,
+    "size_pt": [
+     708.0,
+     282.0
+    ],
+    "fonts": {
+     "embedded_font_files": [
+      "arial.ttf",
+      "arialbd.ttf"
+     ],
+     "fonts_in_pdf": [
+      "Arial Bold",
+      "Arial Regular"
+     ]
+    },
+    "labels": 30,
+    "labels_not_found_as_text": 0,
+    "vector_drawings": 78
+   },
+   "svg": {
+    "text_elements": 33,
+    "layers": [
+     "layer-axes",
+     "layer-labels",
+     "layer-marks",
+     "layer-errorbars",
+     "layer-significance",
+     "layer-legend",
+     "layer-panel-letters",
+     "layer-marks-lines"
+    ],
+    "ids": 170,
+    "duplicate_ids": [],
+    "data_src": 33
+   },
+   "fonts": {
+    "regular": "arial.ttf",
+    "italic": "ariali.ttf",
+    "bold": "arialbd.ttf",
+    "cjk": "msyh.ttc"
+   },
+   "deterministic_rebuild": true
+  }
+ },
+ "_example_notice": "EXAMPLE produced from invented material by the skill author - not an organiser case, not a score"
+}
