@@ -1,0 +1,3 @@
+# dev/ - plans used while developing and testing (not part of the Skill's runtime)
+`plans/arxiv-talk.plan.txt` (English, open-access physics-style paper, expert audience, 12 min, 9 main slides + 1 backup) and `plans/zh-talk.plan.txt` (fictional Chinese paper) are the brief + slides + question banks used in the tests.
+They refer to anchors of specific papers (the real paper is not in this repository: see the p2-06 sibling repository's `dev/fixtures/real/SOURCES.md` for the open-access sources) and to a fictional Chinese PDF that can be regenerated with the sibling repository's `dev/make_zh_paper.py`.

@@ -1,0 +1,123 @@
+=== brief
+goal: Persuade the journal club that adding slope and rainfall to optical imagery helps when labels are scarce, and leave them clear that transfer to other catchments is unproven.
+success_test: Each listener can state the gain (about 6.5 points) and the one thing the paper does not show (other catchments).
+venue: journal club
+audience: a geoscience journal club (students and faculty from several sub-fields)
+expertise: mixed
+concerns: transfer to other catchments; small test set
+minutes: 10
+=== story
+problem: Early landslide identification has to work with very few labelled samples. @E002.1 @E003.3
+approach: Fuse optical imagery, slope and seven-day rainfall in a random forest. @E002.2 @E004.4
+finding: With 120 samples the fused model reaches 91.2% accuracy, 6.5 points above the optical baseline. @E002.3
+limit: Trained on one catchment; accuracy falls to 76% where vegetation cover is below 15%. @E002.4 @E006.2
+conclusion: Fusion helps; transfer to other catchments is untested. @E006.3 @E007.2
+=== slide s1
+role: title
+seconds: 30
+title: Few-shot landslide identification from terrain and rainfall features
+notes: Introduce the paper and say it is a fictional study used to demonstrate the workflow. State the one question of the talk: with only 120 labelled samples, do slope and rainfall add anything to optical imagery? Mention that the talk ends with where the method fails.
+transition: First, why labels are the bottleneck.
+=== slide s2
+role: problem
+seconds: 70
+title: With few labels, can slope and rainfall help optical imagery?
+- Most pipelines depend on thousands of hand labels @E003.2
+- The paper asks what happens with only 120 samples @E003.3
+notes: For a mixed audience spend a little time on why label scarcity is the real constraint, not model size. The number to keep in mind is 120, because every result later is conditional on it. If asked why not label more, the paper simply fixes the budget to make the question sharp.
+transition: So what exactly was built?
+=== slide s3
+role: method
+seconds: 70
+title: Three input layers are fused and passed to a random forest
+- Inputs: optical imagery, slope, seven-day rainfall @E002.2
+- Classifier: random forest with 200 trees @E004.4
+figure: fig:1 schematic
+gloss: random forest = many small decision trees that vote on the answer
+notes: Walk the schematic left to right: three feature sources, one fusion step, one classifier. This is a design diagram, not a result, so do not read numbers from it. Say in plain words that a random forest is many small decision trees voting.
+transition: Next, how much data there was.
+=== slide s8
+role: method
+order: 3.5
+seconds: 60
+title: 120 samples, a 70/30 split and a 312 km2 study area
+- Study area of 312 km2 in an invented catchment @E004.1
+- 120 labelled samples: 48 landslide, 72 non-landslide @E004.3
+- 70% of samples for training, 30% for testing @E004.3
+notes: This is the whole data budget in one slide, so the audience can judge every later number against it. Stress that the test set is only about a third of 120 samples, which is why differences of a few points should be read with care.
+transition: Now the evidence on the test set.
+=== slide s4
+role: result
+seconds: 90
+strength: moderate
+title: The fused model reaches 91.2% accuracy, above both baselines
+- Fused model: 91.2% overall accuracy @E005.2 || "The fused model reaches 91.2%"
+- Optical-only baseline: 84.7% @E005.2
+- Slope-only baseline: 79.3% @E005.2
+figure: fig:2 own
+notes: Read the bar chart left to right and stop at the gap between the first two bars: that gap is what slope and rainfall add. Say plainly that this is one catchment and one split, so the evidence is moderate, not strong.
+transition: Does it also find the landslides, not just classify correctly?
+=== slide s5
+role: result
+seconds: 80
+strength: moderate
+title: Recall also rises: 88% against 81% for the optical baseline
+- Fused model recovers 88% of landslides @E005.3
+- Optical baseline recovers 81% @E005.3
+table: tab:1
+notes: The table gives accuracy and recall together; point at the recall column only. The practical meaning is fewer missed landslides for the same labelling effort. If asked about false alarms, the paper does not report them.
+transition: Now the part the authors are honest about.
+=== slide s6
+role: limitation
+seconds: 90
+strength: none
+title: Accuracy falls to 76% where vegetation is sparse
+- Trained on a single catchment @E006.2
+- Accuracy drops to 76% where vegetation cover is below 15% @E006.2
+- Transfer to other catchments needs testing @E006.3
+notes: Say plainly that the model has seen one catchment only. The authors suggest optical features separate poorly on bare ground, which is an explanation, not a tested cause. This is the boundary of the claim and should get time.
+transition: To close.
+=== slide s7
+role: conclusion
+seconds: 50
+strength: moderate
+title: Fusion helps with 120 samples; generality is the open question
+- 91.2% accuracy with 120 labelled samples, 6.5 points above optical only @E007.1
+- Next: more catchments and a vegetation index @E007.2
+notes: Close on two sentences: the fusion helps under a tight label budget, and nobody should assume it transfers. Invite questions on the split, the baselines or why the test set is small, and point to the backup answers prepared for each.
+=== qa q1
+category: mechanism
+q: Why would rainfall help identify landslides?
+a: The paper says terrain and trigger information are complementary; it does not test the mechanism itself. @E006.1
+jump: s3
+=== qa q2
+category: data
+q: How was the data split?
+a: 48 landslide and 72 non-landslide samples; 70% for training and 30% for testing. @E004.3
+jump: s8
+=== qa q3
+category: control
+q: What are the baselines?
+a: An optical-only model at 84.7% and a slope-only model at 79.3%, against 91.2% for the fused model. @E005.2
+jump: s4
+=== qa q4
+category: limitation
+q: What happens where vegetation is sparse?
+a: Accuracy falls to 76% where vegetation cover is below 15%. @E006.2
+jump: s6
+=== qa q5
+category: scope
+concern: transfer to other catchments
+q: Does it transfer to other catchments?
+a: The result cannot be transferred to other catchments without testing. @E006.3
+jump: s6
+=== qa q6
+category: data
+concern: small test set
+q: How big is the test set?
+a: 30% of the 120 labelled samples were held out for testing. @E004.3
+jump: s8
+=== omit
+- E003.2 :: the claim about thousands of hand labels is kept to one bullet on slide 2
+- E005.1 :: the sentence introducing Figure 2 adds nothing beyond the slide
+===
